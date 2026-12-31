@@ -1,0 +1,380 @@
+"""Installs agent engines and measures usage on the Docker host.
+
+Runs beside Docker, never in the app. It reads one small request from the console
+and accepts only an engine listed in engines.py and an existing slot number.
+
+    python engine_host.py start   run in the background
+    python engine_host.py stop    stop after the current step
+    python engine_host.py run     run here, for troubleshooting
+"""
+
+import importlib
+import json
+import os
+import secrets
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import host_usage
+import adopt
+from engines import CATALOG, names, valid_find, valid_job, valid_slots
+
+ROOT = Path(__file__).resolve().parent
+WINDOWS = os.name == "nt"
+DATA = Path(os.environ["LOCALAPPDATA"]) / "Genesis" if WINDOWS else ROOT
+COMPOSE = (
+    ["docker", "compose", "-p", os.getenv("GENESIS_PROJECT", "genesis-win"), "-f", "compose.yaml"]
+    if WINDOWS
+    else ["./genesis"]
+)
+TOKEN = DATA / ".helper"
+CHOICES = DATA / ".engines"
+RECEIPT = DATA / ".helper-last"
+HIDDEN = dict(creationflags=subprocess.CREATE_NO_WINDOW) if WINDOWS else {}
+# Fixed program. The status goes in on stdin and the request comes back as JSON.
+EXCHANGE = """
+from pathlib import Path
+import json,sys,time
+s=Path('/state')
+t=s/'engines-status.tmp'
+t.write_text(sys.stdin.read())
+t.replace(s/'engines-status.json')
+p=s/'engines.json'
+w=s/'usage-watch'
+print(json.dumps(dict(
+ scans=[json.loads(q.read_text()) for q in s.glob('scan-*.json') if q.is_file()],
+ job=json.loads(p.read_text()) if p.exists() else {},
+ watched=w.exists() and w.stat().st_mtime>time.time()-20)))
+"""
+
+
+def run(*args, timeout=600):
+    subprocess.run(
+        args, cwd=DATA, check=True, timeout=timeout, stdin=subprocess.DEVNULL, **HIDDEN
+    )
+
+
+def exchange(status):
+    result = subprocess.run(
+        [*COMPOSE, "exec", "-T", "console", "python", "-c", EXCHANGE],
+        cwd=DATA,
+        input=json.dumps({**status, "can_sync": True, "can_control": True, "can_adopt": True, "can_wipe": True, "seen": int(time.time())}),
+        text=True,
+        stdout=subprocess.PIPE,
+        timeout=30,
+        check=True,
+        **HIDDEN,
+    )
+    return json.loads(result.stdout)
+
+
+def services():
+    return list(json.loads((DATA / "compose.yaml").read_text())["services"])
+
+
+def slots():
+    return sum(name[:3] == "bot" and name[3:].isdigit() for name in services())
+
+
+def choices():
+    return json.loads(CHOICES.read_text()) if CHOICES.exists() else {}
+
+
+def store(value):
+    temp = CHOICES.with_name(".engines.tmp")
+    temp.write_text(json.dumps(value))
+    temp.replace(CHOICES)
+
+
+def apply():
+    if WINDOWS:
+        run(sys.executable, str(ROOT / "windows_launcher.py"), "apply")
+    else:
+        run(sys.executable, "deploy.py")
+        run(*COMPOSE, "up", "-d", "--remove-orphans")
+
+
+def set_slots(count):
+    env = DATA / ".env"
+    before = env.read_text()
+    lines = [r for r in before.splitlines() if not r.startswith("SLOTS=")]
+    temp = DATA / ".env.tmp"
+    temp.write_text("\n".join([*lines, f"SLOTS={count}"]) + "\n")
+    temp.chmod(0o600)
+    temp.replace(env)
+    try:
+        apply()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        env.write_text(before)
+        apply()
+        raise
+
+
+def output(*args):
+    return subprocess.run(
+        args, cwd=DATA, check=True, timeout=60, text=True, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, **HIDDEN,
+    ).stdout.split()
+
+
+def wipe(slot, say):
+    """Remove a deleted agent's engine, and the notes of every engine it ever used."""
+    before, mine = choices(), [names(slot, engine) for engine in CATALOG]
+    if set(mine) & set(services()):
+        say("Removing the engine")
+        try:
+            store({**before, slot: ""})
+            apply()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            store(before)
+            apply()
+            raise
+    say("Removing its notes")
+    console = output(*COMPOSE, "ps", "-q", "console")[0]
+    project = output("docker", "inspect", "--format", '{{index .Config.Labels "com.docker.compose.project"}}', console)[0]
+    for name in mine:
+        # Matched by the labels Compose wrote, so only this installation's own volume can be hit.
+        for volume in output("docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={project}",
+                             "--filter", f"label=com.docker.compose.volume={name}"):
+            run("docker", "volume", "rm", volume, timeout=60)
+
+
+def perform(job, say):
+    if "slots" in job:
+        say("Making room for more agents")
+        return set_slots(job["slots"])
+    if "find" in job:
+        say("Looking for agents on this computer")
+        return adopt.find(HIDDEN)
+    slot, engine = job["slot"], job["engine"]
+    if "wipe" in job:
+        return wipe(slot, say)
+    if "adopt" in job:
+        if names(slot, engine) not in services():
+            raise ValueError("Engine not installed")
+        say("Copying memory and skills")
+        return adopt.copy(COMPOSE, DATA, HIDDEN, slot, engine, job["adopt"])
+    if "controls" in job:
+        from native_controls import read, apply as change
+        from engines import valid_controls
+        if (engine not in CATALOG or names(slot,engine) not in services()
+                or not valid_controls(job["controls"],job["changes"],engine)):
+            raise ValueError("Invalid engine settings")
+        args = (COMPOSE, DATA, HIDDEN, slot, engine)
+        if job["controls"] == "read":
+            say("Reading engine settings")
+            return read(*args)
+        say("Saving engine settings")
+        result = change(*args,job["changes"])
+        name = names(slot,engine)
+        say("Restarting " + CATALOG[engine]["title"])
+        run(*COMPOSE,"restart",name)
+        run(*COMPOSE,"up","-d","--no-recreate","--no-deps","--wait","--wait-timeout","240",name)
+        return result
+    if job.get("sync") is True:
+        if engine not in CATALOG or names(slot, engine) not in services():
+            raise ValueError("Engine no longer installed")
+        name = names(slot, engine)
+        module = importlib.import_module(CATALOG[engine]["module"])
+        say("Syncing the model route and Genesis tools")
+        run(*COMPOSE, "exec", "-T", name, *module.SYNC, timeout=45)
+        say("Restarting " + CATALOG[engine]["title"])
+        run(*COMPOSE, "restart", name)
+        run(*COMPOSE, "up", "-d", "--no-recreate", "--no-deps", "--wait", "--wait-timeout", "240", name)
+        return
+    before = choices()
+    title = CATALOG[engine]["title"] if engine else ""
+    if engine:
+        image = importlib.import_module(CATALOG[engine]["module"]).IMAGE
+        present = subprocess.run(
+            ["docker", "image", "inspect", image],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            **HIDDEN,
+        )
+        if present.returncode:
+            say(f"Downloading {title}, about {CATALOG[engine]['size']}")
+            run("docker", "pull", "--quiet", image, timeout=7200)
+    say(f"Starting {title}" if engine else "Removing the engine")
+    try:
+        store({**before, slot: engine})
+        apply()
+        if engine:
+            run(*COMPOSE, "up", "-d", "--no-deps", "--wait", "--wait-timeout", "240", names(slot, engine))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        say("Undoing the change")
+        store(before)
+        apply()
+        raise
+
+
+class Reporter:
+    """Keeps the console informed while a long step runs."""
+
+    def __init__(self):
+        # A restarted helper must not repeat a request it already took.
+        try:
+            self.state = json.loads(RECEIPT.read_text())
+        except (OSError, ValueError):
+            self.state = {"message": ""}
+        self.lock = threading.Lock()
+
+    def record(self, ident, failed, message):
+        result = dict(job=ident, done=ident, failed=failed, message=message)
+        RECEIPT.write_text(json.dumps(result))
+        return result
+
+    def send(self, **changes):
+        with self.lock:
+            self.state.update(changes)
+            return exchange(self.state)
+
+    def quietly(self, **changes):
+        try:
+            self.send(**changes)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass  # the console may be restarting
+
+    def during(self, job):
+        stop = threading.Event()
+
+        def beat():
+            while not stop.wait(10):
+                self.quietly()
+
+        thread = threading.Thread(target=beat, daemon=True)
+        thread.start()
+        try:
+            return perform(job, lambda text: self.quietly(message=text))
+        finally:
+            stop.set()
+            thread.join()
+
+
+def current(token):
+    try:
+        return TOKEN.read_text() == token
+    except OSError:
+        return False
+
+
+def lock():
+    """One helper per installation. The lock ends with the process."""
+    handle = open(DATA / ".helper-lock", "a+")
+    for _ in range(60):
+        try:
+            if WINDOWS:
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return handle
+        except OSError:
+            time.sleep(1)
+    sys.exit("Another Genesis helper is still working. Try again in a minute.")
+
+
+def watch(token):
+    held = lock()
+    report = Reporter()
+    forget = 0  # found agents' instructions are not kept around
+    print("Genesis helper is running", flush=True)
+    while current(token):
+        try:
+            answer = report.send()
+            job = answer["job"]
+            kind = job if isinstance(job, dict) else {}
+            valid = valid_slots if "slots" in kind else valid_find if "find" in kind else valid_job
+            if time.time() > forget:
+                report.state.pop("found", None)
+            if valid(job, slots(), time.time()) and job["id"] != report.state.get("done"):
+                report.record(job["id"], True, "The helper stopped before finishing. Try again.")
+                report.send(job=job["id"], failed=False, message="Preparing")
+                print("Request", {k: v for k, v in job.items() if k != "id"}, flush=True)
+                failed, text = False, "Ready"
+                try:
+                    result = report.during(job)
+                    if "find" in job:
+                        report.state["found"], forget = result, time.time() + 1800
+                    else:
+                        report.state["native"] = result
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    print("Failed:", type(exc).__name__, exc, flush=True)
+                    failed = True
+                    text = ("Sync failed. Check the engine settings and helper log. A copy of the previous config is saved before writing."
+                            if job.get("sync") else "That did not work, so nothing was changed. Check the helper log and free disk space.")
+                    if "find" in job or "adopt" in job:
+                        text = "Could not read that agent. The original was not changed. Check the helper log."
+                    if "wipe" in job:
+                        text = "The agent was deleted, but its engine or notes could not be removed. Check the helper log."
+                    if "controls" in job:
+                        text = "Could not read or apply the engine settings. Check the engine panel for custom tool policies and reload before retrying."
+                report.state.update(report.record(job["id"], failed, text))
+                continue
+            for scan in answer.get("scans", []):
+                if not valid_job(scan, slots(), time.time()) or scan["engine"] not in CATALOG:
+                    continue
+                saved = report.state.setdefault("snapshots", {})
+                slot = scan["slot"]
+                if saved.get(slot, {}).get("id") != scan["id"]:
+                    from engine_snapshot import snapshot
+                    settings = snapshot(COMPOSE, DATA, HIDDEN, slot, scan["engine"])
+                    saved[slot] = dict(id=scan["id"],settings=settings)
+                    report.send()
+            if answer["watched"]:
+                report.state["usage"] = host_usage.sample(COMPOSE, DATA, services(), HIDDEN)
+                report.send()
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            print("Console unavailable:", type(exc).__name__, flush=True)
+        for _ in range(5):
+            if current(token):
+                time.sleep(1)
+    held.close()
+
+
+def new_token():
+    token = secrets.token_hex(8)
+    TOKEN.write_text(token)
+    return token
+
+
+def main(action):
+    if action == "stop":
+        TOKEN.unlink(missing_ok=True)
+    elif action == "run":
+        watch(new_token())
+    elif action == "start":
+        token = new_token()
+        log = open(DATA / ".helper.log", "w")
+        options = (
+            dict(creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
+            if WINDOWS
+            else dict(start_new_session=True)
+        )
+        subprocess.Popen(
+            [sys.executable, str(ROOT / "engine_host.py"), "watch", token],
+            cwd=ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            **options,
+        )
+    elif action == "watch" and len(sys.argv) == 3:
+        watch(sys.argv[2])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        main(sys.argv[1] if len(sys.argv) > 1 else "")
+    except KeyboardInterrupt:
+        pass

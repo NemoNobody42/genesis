@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+project=genesis
+# Existing installations keep their original Compose volume namespace.
+if [ -f .orbit-upgrade ]; then project=orbit; fi
+if [ -f terminal/.env ]; then
+  exec docker compose -p "$project" -f compose.yaml -f terminal/compose.terminal.yaml "$@"
+fi
+exec docker compose -p "$project" -f compose.yaml "$@"

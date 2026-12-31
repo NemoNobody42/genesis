@@ -1,0 +1,88 @@
+let teamState={}
+function shell(id,active,free){
+ const n=active.reduce((sum,b)=>sum+(b.pending||0),0)
+ const link=(key,title,ico,on=id===key)=>btn(key,title,ico,on?"selected":"")
+ const agent=b=>`<div class="agent-link"><button type="button" data-act="bot:${b.id}" class="${id===b.id?"selected":""}">${lamp(b)}<span>${esc(b.name)}<small data-status>${quietText(b)}</small></span></button>${agentConfig(b)}</div>`
+ const lead=active.find(b=>b.id===teamState.overseer)
+ const titles={templates:"Templates",approvals:"Approvals",settings:"Settings",updates:"Updates",endpoints:"Endpoints",comms:"Communications",connections:"Connections",guided:"Set up an agent",handbook:"Handbook"}
+ app.innerHTML=`<aside>${brand}<button type="button" class="menu" data-menu aria-expanded="false">Menu</button>
+ ${link("home","Overview","grid",id===null)}${link("approvals",`Approvals <b>${n||""}</b>`,"key")}${link("comms",`Communications <b>${mail.waiting.length||""}</b>`,"mail")}${link("connections","Connections","link")}${link("templates","Templates","web")}
+ ${lead?"<small>Overseer</small>"+agent(lead):""}<small>Agents</small>${active.filter(b=>b!==lead).map(agent).join("")}
+ ${link("new","Deploy agent","add",id==="guided")}<div class="push"></div>${link("handbook","Handbook","book",id==="handbook")}${link("settings","Settings","genesis",["settings","updates","endpoints"].includes(id))}${btn("logout","Sign out","exit")}</aside>
+ <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["updates","endpoints"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
+}
+function workspaceSettings(){
+ renderSettings()
+ showSession()
+ $(".settings").insertAdjacentHTML("beforeend",`<form class="box" id="team"><h2>Overseer</h2>
+ <p>Choose one Genesis agent to see team status and delegate tasks from chat. Each recipient uses its own permissions. Results return to the overseer.</p>
+ <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}</option>`).join("")}</select></label><button class="primary">Save overseer</button></form>
+ <div class="box"><h2>Software updates</h2><p>Review GitHub releases and install signed upgrades.</p>${btn("updates","Manage updates")}</div>`)
+}
+async function saveTeam(f){
+ await api("team",{overseer:f.elements.lead.value||null})
+ await load("settings");notice("Overseer saved")
+}
+function roster(){
+ if(current!==teamState.overseer)return ""
+ return `<details class="box"><summary>Overseer · Team status</summary><p>Ask me to coordinate work or open any agent directly.</p>${bots.filter(b=>b.name&&b.id!==current).map(b=>`<div class="row between">${btn("bot:"+b.id,esc(b.name))}${status(b)}</div>`).join("")}</details>`
+}
+function removalCards(slot){
+ return (bots.find(b=>b.id===slot)?.removals||[]).map(r=>`<article class="box review"><h3>Delete ${esc(r.name)}?</h3>
+ <p>${esc(bots.find(b=>b.id===slot).name)} asks to delete this agent for good. Its reason:</p><pre>${esc(r.reason)}</pre><p>Nothing is deleted until you approve this and then type its name.</p>
+ <div class="row">${btn("room-drop:"+r.slot+","+r.id,"Approve deletion","","danger")}${btn("room-spare:"+slot+","+r.id,"Deny")}</div></article>`).join("")
+}
+function cards(slot,s){
+ return removalCards(slot)+[s.draft,...s.requests].filter(Boolean).map(r=>{
+ const draft=r===s.draft
+ return `<article class="box review"><h3>${draft?"Review standing instructions":esc(r.tool)}</h3>
+ ${draft?`<pre>${esc(r.instructions)}</pre><p>Approval enables autonomous protocols within the configured permissions.</p>`:`<p>${esc(r.method)} ${esc(r.url)} · Expires ${date(r.expires)}</p><pre>${esc(JSON.stringify(r.args,null,2))}</pre>`}
+ <div class="row">${r.ok?`<strong class="queued" role="status"><span class="lamp busy" aria-hidden="true"></span>Approved. ${draft?"Applies":"Runs"} when the current task ends</strong>`:btn("room-yes:"+slot+","+r.id,draft?"Approve instructions":"Allow once","","primary")}${btn("room-no:"+slot+","+r.id,r.ok?"Cancel":draft?"Discard":"Deny")}${draft&&current===slot?btn("room-edit","Revise"):""}</div></article>`
+ }).join("")
+}
+async function approvals(active){
+ const list=await Promise.all(active.filter(b=>b.pending||b.queued).map(async b=>`<section class="from">${btn("bot:"+b.id,esc(b.name))}<div class="fit cards">${cards(b.id,await api(b.id+"/pending",{}))}</div></section>`))
+ if(current==="approvals")$("section").innerHTML=`<div class="row between"><h1>Approvals</h1>${btn("approvals","Refresh")}</div><div class="fit cards">${mailCards()}</div>${list.join("")||(mail.waiting.length?"":"<p>No requests waiting for review.</p>")}`
+}
+function roomReview(){
+ $("#review").innerHTML=setupCards(current)+cards(current,state)+(!state.approved&&!state.draft?`<div class="box review"><p>Chat about what I should do, then review my standing instructions to enable protocols.</p><div class="row">${btn("room-draft","Draft from chat")}${btn("room-edit","Write instructions")}</div></div>`:"")
+}
+function protocolPanel(){
+ const c=state.config
+ return `<div class="box review"><h2>Standing instructions</h2><pre>${esc(c.prompt)}</pre><div class="row">${btn("room-edit","Edit instructions")}${state.approved?btn("room-plan","Create protocol","","primary"):"Review instructions in Chat first."}</div></div>
+ <div class="fit cards">${c.interval&&c.task?`<div class="box review">${repeats(c)}${c.at?` (${esc(c.timezone||"UTC")})`:""}: ${esc(c.task)}</div>`:""}
+ ${state.jobs.map(j=>`<article class="box review"><h2>${esc(j.name)}</h2><p>${j.cron?esc(j.cron+" · "+j.timezone):j.interval?"Every "+j.interval+" minutes":"On demand"} · ${j.enabled?"Enabled":"Paused"}</p>
+ <ol>${j.steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol><p>${j.next?"Next run "+date(j.next):""} ${j.last?"Last run "+date(j.last):""}</p><div class="row">${(state.runs||[]).includes(j.id)?"<strong>Runs when the current task ends</strong>":j.enabled?btn("room-run:"+j.id,"Run now"):""}${btn("room-toggle:"+j.id,j.enabled?"Pause":"Enable")}${btn("room-delete:"+j.id,"Delete")}</div></article>`).join("")||"<p>No protocols yet. Describe a routine and when to run it in chat.</p>"}</div>`
+}
+async function roomAction(act,arg){
+ if(act==="room-edit"){
+ modal.innerHTML=`<form id="instructions"><h2>Draft instructions</h2><textarea required maxlength="12000" rows="6" aria-label="Instructions">${esc(state.draft?.instructions||state.config.prompt)}</textarea><div class="row">${btn("close","Cancel")}<button class="primary">Review draft</button></div></form>`
+ return modal.showModal()
+ }
+ if(act==="room-plan"){
+ tab="Chat";await panel();$("#chat").elements.mode.value="manage";$("#chat textarea").focus();return
+ }
+ if(act==="room-draft"){
+ await request("chat",{text:"Draft my standing instructions from our conversation.",mode:"draft"})
+ }else if(act==="room-drop"){
+ const [slot,id]=arg.split(",")
+ await api("team/removal",{id,approve:true})
+ configured={...await api(slot+"/state",{}),id:slot,request:id}
+ return deleteForm()
+ }else if(act==="room-spare"){
+ await api("team/removal",{id:arg.split(",")[1],approve:false})
+ }else if(["room-yes","room-no"].includes(act)){
+ const [slot,id]=arg.split(",")
+ const done=await api(slot+"/decision",{id,approve:act==="room-yes"})
+ if(done.queued)notice("Approved. It goes ahead when the current task ends")
+ }else{
+ if(act==="room-delete"&&!confirm("Delete this protocol?"))return
+ await request("protocol",{id:arg,command:act.slice(5)})
+ }
+ if(current===null)return await refreshHome()
+ await load(current)
+}
+async function saveInstructions(f){
+ await request("draft",{instructions:f.querySelector("textarea").value})
+ modal.close();tab="Chat";await load(current)
+}

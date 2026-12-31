@@ -1,0 +1,15 @@
+{
+    auto_https disable_redirects
+    skip_install_trust
+    admin off
+}
+
+https://genesis.local{$PANELS} {
+    tls internal
+    respond /memory/* 404
+    respond /inference/* 404
+    respond /team/* 404
+    respond /comms/* 404
+    respond /mcp/* 404
+    reverse_proxy console:8000
+}

@@ -1,0 +1,256 @@
+"""The owner's connections, set up once and given to agents one by one.
+
+The library is the source of truth. Each agent's worker gets a copy of only the
+connections it was given. Genesis agents use them directly. OpenClaw and Hermes
+reach them through the worker's /mcp address, so permissions, approvals and
+stored credentials stay in Genesis whatever an agent runs on.
+"""
+
+import asyncio
+import json
+import re
+import secrets
+from urllib.parse import urlsplit, urlunsplit
+
+import httpx
+from fastapi import HTTPException
+
+import integrations
+
+HIDDEN = "********"
+FIELDS = ("name", "kind", "url", "token", "allow", "method", "description", "write")
+LIMIT = 12  # connections for one agent
+TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API"}
+
+
+def reachable(url):
+    """Inside a container "localhost" is the container, not the owner's computer."""
+    u = urlsplit(url.strip())
+    if u.hostname in ("localhost", "127.0.0.1", "::1"):
+        u = u._replace(netloc="host.docker.internal" + (f":{u.port}" if u.port else ""))
+    return urlunsplit(u)
+
+
+class Library:
+    def __init__(self, path, keys, forward):
+        self.path, self.keys, self.forward = path, keys, forward
+        self.items = json.loads(path.read_text(encoding="utf8")) if path.exists() else []
+        self.lock = asyncio.Lock()
+
+    def save(self):
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.items), encoding="utf8")
+        temp.chmod(0o600)
+        temp.replace(self.path)
+
+    def public(self):
+        return [{**i, "token": HIDDEN if i["token"] else ""} for i in self.items]
+
+    def find(self, key):
+        found = next((i for i in self.items if i["id"] == key), None)
+        if not found:
+            raise HTTPException(404, "This connection no longer exists")
+        return found
+
+    def given(self, slot):
+        return [
+            {**{f: i[f] for f in FIELDS}, "ref": i["id"], "policy": i["agents"][slot],
+             "allow": i.get("scopes", {}).get(slot, i["allow"])}
+            for i in self.items
+            if slot in i["agents"]
+        ]
+
+    async def push(self, slot):
+        reply = await self.forward(slot, "connections", {"items": self.given(slot)})
+        if reply.status_code != 200:
+            detail = json.loads(reply.body)
+            raise HTTPException(409, (isinstance(detail, dict) and detail.get("detail")) or "The agent did not accept this")
+
+    def clear(self, slot):
+        for i in self.items:
+            i["agents"].pop(slot, None)
+            i.get("scopes", {}).pop(slot, None)
+        self.save()
+
+    def build(self, body):
+        old = self.find(body["id"]) if body.get("id") else None
+        try:
+            item = {
+                "name": str(body.get("name") or "").strip()[:48] or TITLES[body["kind"]],
+                "kind": body["kind"],
+                "url": reachable(body["url"]),
+                "token": str(body.get("token") or ""),
+                "allow": list(dict.fromkeys(x.strip() for x in body.get("allow") or [] if x.strip()))[:400],
+                "method": body.get("method") or "GET",
+                "description": str(body.get("description") or "")[:500],
+                "write": body.get("write") is True,
+            }
+            if item["token"] == HIDDEN:
+                # A stored credential never follows a changed address.
+                if not old or (old["url"], old["kind"]) != (item["url"], item["kind"]):
+                    raise HTTPException(400, "The address changed. Enter the access token again.")
+                item["token"] = old["token"]
+            integrations.validate(item)
+            if "?" in item["url"]:
+                raise ValueError
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise HTTPException(400, "Check the address, the token and the chosen items")
+        return item, old
+
+    async def discover(self, body):
+        """What a service offers, so the owner can tick items instead of typing them."""
+        item, _ = self.build({**body, "allow": []})
+        headers = {"Authorization": "Bearer " + item["token"]} if item["token"] else {}
+        try:
+            if item["kind"] == "ha":
+                async with httpx.AsyncClient(timeout=15, trust_env=False, headers=headers) as client:
+                    r = await client.get(item["url"].rstrip("/") + "/api/states")
+                    r.raise_for_status()
+                    return [
+                        dict(id=e["entity_id"], name=str((e.get("attributes") or {}).get("friendly_name") or e["entity_id"])[:80])
+                        for e in r.json()
+                        if re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", e["entity_id"])
+                    ][:2000]
+            if item["kind"] == "mcp":
+                return [dict(id=t[0], name=t[1][:160]) for t in await integrations.offered(item)]
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code in (401, 403):
+                raise HTTPException(400, "The service refused this token")
+            raise HTTPException(400, f"The service answered with error {error.response.status_code}")
+        except Exception:
+            raise HTTPException(400, "Could not reach this service. Check the address and token.")
+        raise HTTPException(400, "This kind has nothing to list")
+
+    async def adopt(self):
+        """Bring in connections that were typed into an agent before the library existed."""
+
+        async def look(slot):
+            reply = await self.forward(slot, "connections", {})
+            return slot, reply.status_code, json.loads(reply.body)
+
+        for slot, status, found in await asyncio.gather(*(look(s) for s in self.keys)):
+            if status != 200:
+                continue
+            loose = [c for c in found if not c.get("ref")]
+            for c in loose:
+                same = next(
+                    (i for i in self.items if all(i[f] == c.get(f) for f in FIELDS if f != "name")), None
+                )
+                if not same:
+                    same = {f: c.get(f) for f in FIELDS}
+                    same.update(id=secrets.token_hex(8), agents={})
+                    same["name"] = c.get("name") or f"{TITLES[c['kind']]} {urlsplit(c['url']).hostname}"[:48]
+                    self.items.append(same)
+                same["agents"][slot] = c.get("policy", "ask")
+            if loose:
+                for i in self.items:
+                    if i["agents"].get(slot) == "deny":
+                        del i["agents"][slot]
+                self.save()
+            if loose or {c.get("ref"): (c.get("policy"), c.get("allow")) for c in found} != {c["ref"]: (c["policy"], c["allow"]) for c in self.given(slot)}:
+                try:
+                    await self.push(slot)
+                except HTTPException:
+                    pass  # shown as it should be, and tried again on the next visit
+
+    async def act(self, body):
+        action = body.get("action")
+        if action == "discover":
+            return await self.discover(body)
+        if action == "save":
+            item, old = self.build(body)
+            if item["kind"] != "api" and not item["allow"]:
+                raise HTTPException(400, "Choose at least one item agents may use")
+            if old:
+                before = dict(old)
+                if old["agents"] and old["kind"] != item["kind"]:
+                    raise HTTPException(409, "Remove agent access before changing the connection type")
+                old.update(item)
+                # Editing the shared inventory must never broaden a restricted grant.
+                old["agents"] = dict(before["agents"])
+                old["scopes"] = {}
+                for slot, scope in before.get("scopes", {}).items():
+                    keep = [x for x in scope if x in item["allow"]]
+                    if keep:
+                        old["scopes"][slot] = keep
+                    else:
+                        old["agents"].pop(slot, None)
+                for slot in before["agents"]:
+                    try:
+                        await self.push(slot)
+                    except HTTPException:
+                        old.clear()
+                        old.update(before)
+                        for s in before["agents"]:
+                            try:
+                                await self.push(s)
+                            except HTTPException:
+                                pass
+                        raise
+            else:
+                self.items.append(dict(item, id=secrets.token_hex(8), agents={}))
+        elif action == "delete":
+            item = self.find(body.get("id"))
+            slots, item["agents"] = item["agents"], {}
+            for slot in slots:
+                try:
+                    await self.push(slot)
+                except HTTPException:
+                    item["agents"] = slots
+                    raise HTTPException(409, "An agent did not respond, so nothing was removed")
+            self.items.remove(item)
+        elif action == "assign":
+            item, slot, policy = self.find(body.get("id")), body.get("slot"), body.get("policy")
+            if slot not in self.keys or policy not in (None, "ask", "allow"):
+                raise HTTPException(400, "Choose an agent and a permission")
+            if policy and slot not in item["agents"] and len(self.given(slot)) >= LIMIT:
+                raise HTTPException(409, f"An agent can have {LIMIT} connections")
+            if policy and item["kind"] != "api" and slot not in item["agents"] and "scope" not in body:
+                raise HTTPException(400, "Select which tools or devices this agent may use")
+            scopes = item.setdefault("scopes", {})
+            prior = scopes.get(slot)
+            scope = body.get("scope", prior) if policy else None
+            if policy and ("scope" in body or prior is not None):
+                if (item["kind"] == "api" or not isinstance(scope, list) or not scope
+                        or any(not isinstance(x, str) or x not in item["allow"] for x in scope)):
+                    raise HTTPException(400, "Choose tools or devices from this connection")
+                scopes[slot] = list(dict.fromkeys(scope))
+            else:
+                scopes.pop(slot, None)
+            before = item["agents"].get(slot)
+            item["agents"].pop(slot, None)
+            if policy:
+                item["agents"][slot] = policy
+            try:
+                await self.push(slot)
+            except HTTPException:
+                item["agents"].pop(slot, None)
+                scopes.pop(slot, None)
+                if prior:
+                    scopes[slot] = prior
+                if before:
+                    item["agents"][slot] = before
+                raise
+        else:
+            raise HTTPException(400, "Unknown action")
+        self.save()
+        return self.public()
+
+
+def install(app, path, keys, forward):
+    library = Library(path, keys, forward)
+
+    @app.get("/api/connections")
+    async def read():
+        async with library.lock:
+            await library.adopt()
+            return library.public()
+
+    @app.post("/api/connections")
+    async def change(body: dict):
+        if body.get("action") == "discover":
+            return await library.act(body)
+        async with library.lock:
+            return await library.act(body)
+
+    return library

@@ -1,0 +1,182 @@
+/* Internet access and engine settings on an agent's Tools tab. Loaded after ui.css. */
+.access {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.access > .box {
+  min-width: 0;
+}
+.access [aria-busy="true"] {
+  opacity: 0.65;
+}
+.access-rows,
+.knob-rows,
+.tool-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 0 36px;
+}
+.tool-rows {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 0 28px;
+  padding-bottom: 10px;
+}
+.access-row {
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+}
+:is(.access, .guide) .switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  color: var(--ink);
+  font-size: inherit;
+  cursor: pointer;
+}
+:is(.access, .guide) .switch strong,
+:is(.access, .guide) .switch small {
+  display: block;
+}
+:is(.access, .guide) .switch small {
+  margin-top: 3px;
+  max-width: 68ch;
+}
+:is(.access, .guide) .switch input {
+  flex: none;
+  appearance: none;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--sub);
+  border-radius: 13px;
+  background: radial-gradient(circle at 12px 50%, var(--sub) 8px, transparent 8.5px);
+  cursor: pointer;
+}
+:is(.access, .guide) .switch input:checked {
+  border-color: var(--btn);
+  background: radial-gradient(circle at 30px 50%, var(--on-btn) 8px, transparent 8.5px) var(--btn);
+}
+.access-row form,
+.access-test {
+  margin: 14px 0 0 58px;
+}
+.access-row form {
+  max-width: 460px;
+}
+.access-row a {
+  color: var(--accent);
+}
+.access-test p {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.access-test p:empty {
+  display: none;
+}
+.access-note {
+  margin: 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.access .setting label {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.access .setting > select,
+.access .setting > input {
+  width: 190px;
+  margin: 0;
+}
+.access-save {
+  margin-top: 20px;
+}
+.access-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.access-wait .lamp {
+  flex: none;
+}
+/* Built-in tools, grouped. The page scrolls, never the list. */
+.tool-library {
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.knob-rows + .tool-library {
+  margin-top: 16px;
+}
+.tool-library h3 {
+  margin: 0;
+}
+.tool-group {
+  border-top: 1px solid var(--border);
+}
+.tool-group summary {
+  padding: 14px 0;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tool-group summary small {
+  margin-left: 10px;
+  font-weight: 400;
+}
+:is(.access, .guide) .tool {
+  padding: 11px 0;
+}
+:is(.access, .guide) .tool[hidden],
+.tool-group[hidden] {
+  display: none;
+}
+.tool > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.access, .guide) .tool.fixed {
+  padding-left: 58px;
+  cursor: default;
+}
+.tool em {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--amber);
+}
+.dirty .access-save {
+  position: sticky;
+  bottom: 12px;
+  z-index: 1;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.access-review ul {
+  margin: 4px 0 14px;
+  padding-left: 22px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  :is(.access, .guide) .tool.fixed {
+    padding-left: 0;
+  }
+  .access-row form,
+  .access-test {
+    margin-left: 0;
+  }
+  .access .setting > select,
+  .access .setting > input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+@media (forced-colors: active) {
+  :is(.access, .guide) .switch input {
+    appearance: auto;
+  }
+}

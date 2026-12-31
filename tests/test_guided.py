@@ -1,0 +1,318 @@
+"""Guided setup: the overseer drafts, the owner confirms, and Genesis creates in recorded steps."""
+
+import asyncio
+import json
+import time
+import unittest
+
+import httpx
+
+from test_boundary import CSRF, KEYS, ServerCase, WorkerCase, fake_http
+
+import native_tools
+
+FULL = dict(
+    role=dict(name="Scout", instructions="Watch the lamp"),
+    engine=dict(engine="genesis", endpoint=""),
+    internet=dict(fetch=True, search=False),
+    tools=dict(tools=["remember"]),
+    connections=dict(connections=[]),
+    contacts=dict(contacts=[]),
+    schedule=dict(interval=0, task="", timezone="UTC"),
+)
+
+
+class Guided(ServerCase):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.root = self.server.password.parent
+        lead = dict(name="Lead", active=True, busy=False, engine="genesis", gateway="")
+        self.bots = {s: dict(lead) if s == "0" else dict(name=None, active=False, busy=False, engine="genesis", gateway="") for s in KEYS}
+        self.calls, self.broken = [], {}
+        self.seen, self.fails = None, []
+        fake = fake_http(self.server, self.worker)
+        fake.start() if hasattr(fake, "start") else fake.__enter__()
+        self.addCleanup(fake.stop if hasattr(fake, "stop") else lambda: fake.__exit__(None, None, None))
+        self.guided = self.server.guided_state
+        self.guided.pause = 0.01
+        self.server.team_state.store("0")
+        await self.login()
+
+    def worker(self, request):
+        slot, action = request.url.host.removeprefix("bot"), request.url.path.split("/")[-1]
+        body, bot = json.loads(request.content or b"{}"), self.bots[slot]
+        if action in self.broken:
+            return httpx.Response(409, json={"detail": self.broken[action]})
+        if action == "status":
+            return httpx.Response(200, json=bot)
+        self.calls.append((slot, action, body))
+        if action == "save":
+            bot.update(name=body["name"], active=True)
+        if action == "pending":
+            return httpx.Response(200, json=dict(draft=dict(id="d1"), requests=[]))
+        if action in ("pause", "resume"):
+            bot["active"] = action == "resume"
+        if action == "engine":
+            bot["want"] = body["engine"]
+        if action == "own-tools":
+            return httpx.Response(200, json=dict(engine="genesis", tools={}) if bot["engine"] == "genesis" else {})
+        if action == "web-settings":
+            return httpx.Response(200, json=dict(fetch=body.get("fetch", False), search=False, has_key=False))
+        if action == "connections" and "items" not in body:
+            return httpx.Response(200, json=[])
+        return httpx.Response(200, json=True)
+
+    async def post(self, code=200, **body):
+        r = await self.http.post("/api/guided", json=body, headers=CSRF)
+        self.assertEqual(r.status_code, code, r.text)
+        return r.json()
+
+    async def confirm(self, key, **changes):
+        for page, values in {**FULL, **changes}.items():
+            await self.post(action="confirm", id=key, page=page, values=values)
+
+    async def finish(self):
+        while self.guided.jobs:
+            await asyncio.wait_for(asyncio.gather(*self.guided.jobs.values()), 10)
+        return self.guided.items[-1]
+
+    async def test_needs_a_session(self):
+        self.http.cookies.clear()
+        self.assertEqual((await self.http.get("/api/guided")).status_code, 401)
+        self.assertEqual((await self.http.post("/api/guided", json={"action": "start"}, headers=CSRF)).status_code, 401)
+
+    async def test_pages_are_confirmed_in_order(self):
+        key = (await self.post(action="start"))["id"]
+        await self.post(409, action="confirm", id=key, page="engine", values=FULL["engine"])
+        await self.post(409, action="create", id=key)
+        for page, bad in (
+            ("role", dict(name="", instructions="x")), ("role", dict(name="x", instructions=" ")), ("role", None),
+        ):
+            await self.post(400, action="confirm", id=key, page=page, values=bad)
+        await self.confirm(key)
+        for page, bad in (
+            ("engine", dict(engine="other")), ("internet", dict(fetch=True, search=True)), ("internet", dict(fetch=1, search=False)),
+            ("tools", dict(tools=["exec"])), ("connections", dict(connections=[dict(id="x")])),
+            ("contacts", dict(contacts=[dict(slot="99", to="ask", **{"from": None})])),
+            ("schedule", dict(interval=5, task="", timezone="UTC")), ("schedule", dict(interval=0, task="", timezone="Nowhere")),
+            ("schedule", dict(interval=60, at="07:00", task="x", timezone="UTC")), ("schedule", dict(interval=1440, at="7am", task="x", timezone="UTC")),
+        ):
+            r = await self.http.post("/api/guided", json=dict(action="confirm", id=key, page=page, values=bad), headers=CSRF)
+            self.assertIn(r.status_code, (400, 404), (page, bad))
+        # Another engine has other tools, so that page must be looked at again.
+        got = await self.post(action="confirm", id=key, page="engine", values=dict(engine="openclaw"))
+        self.assertNotIn("tools", got["confirmed"])
+        self.assertEqual(got["plan"]["tools"], ["session_status"])
+        self.assertEqual([c for c in self.calls if c[1] not in ("own-tools", "connections")], [])
+
+    async def test_creates_a_genesis_agent(self):
+        house = (await self.http.post("/api/connections", headers=CSRF, json=dict(
+            action="save", kind="ha", name="House", url="http://home.test:8123", token="fake-secret", allow=["light.desk", "light.bed"], write=True))).json()[0]
+        key = (await self.post(action="start"))["id"]
+        await self.confirm(
+            key,
+            connections=dict(connections=[dict(id=house["id"], policy="ask", scope=["light.desk"])]),
+            contacts=dict(contacts=[{"slot": "0", "to": "ask", "from": "allow"}]),
+            schedule=dict(interval=1440, at="07:00", task="Check", timezone="Europe/Paris"),
+        )
+        await self.post(action="create", id=key)
+        done = await self.finish()
+        self.assertEqual((done["state"], done["error"], done["slot"]), ("done", "", "1"))
+        mine = [(a, b) for s, a, b in self.calls if s == "1"]
+        order = [a for a, _ in mine if a not in ("connections", "own-tools", "web-settings")]
+        self.assertEqual(order, ["save", "pending", "decision", "pause", "resume"])
+        calls = dict(mine)
+        self.assertEqual([calls["save"][k] for k in ("interval", "at", "timezone")], [1440, "07:00", "Europe/Paris"])
+        self.assertEqual(calls["decision"], dict(id="d1", approve=True))
+        self.assertEqual((calls["connections"]["items"][0]["allow"], calls["connections"]["items"][0]["policy"]), (["light.desk"], "ask"))
+        self.assertEqual({t for t, on in calls["own-tools"]["tools"].items() if on}, {"remember"})
+        self.assertEqual({(l["src"], l["dst"], l["mode"]) for l in self.server.comms_state.links()}, {("1", "0", "ask"), ("0", "1", "allow")})
+
+    async def test_failure_can_be_retried_without_repeating(self):
+        key = (await self.post(action="start"))["id"]
+        await self.confirm(key, internet=dict(fetch=True, search=True, key="brave-secret"))
+        self.assertNotIn("brave-secret", (await self.http.get("/api/guided")).text)
+        self.broken["web-settings"] = "Not now"
+        await self.post(action="create", id=key)
+        got = await self.finish()
+        self.assertEqual((got["state"], got["error"]), ("failed", "Not now"))
+        self.broken.clear()
+        await self.post(action="create", id=key)
+        got = await self.finish()
+        self.assertEqual((got["state"], got["key"]), ("done", ""))
+        self.assertEqual(sum(a == "save" for _, a, _ in self.calls), 1)
+        self.assertEqual(next(b for _, a, b in self.calls if a == "web-settings" and b)["key"], "brave-secret")
+
+    async def test_carries_on_after_a_restart(self):
+        key = (await self.post(action="start"))["id"]
+        await self.confirm(key)
+        item = self.guided.find(key)
+        item.update(state="creating", slot="1", done=["slot"])
+        self.bots["1"].update(name="Scout", active=True)  # saved just before the restart
+        self.guided.save()
+        self.guided.items = json.loads(self.guided.path.read_text())
+        self.guided.wake()
+        self.assertEqual((await self.finish())["state"], "done")
+        self.assertNotIn("save", [a for _, a, _ in self.calls])
+
+    async def helper(self):
+        """Stands in for engine_host.py: installs, reads and changes."""
+        rows = {t: False for t in native_tools.switchable("openclaw")}
+        rows["session_status"] = True
+        self.jobs, last, self.fail = [], None, False
+        while True:
+            path = self.root / "engines.json"
+            job = json.loads(path.read_text()) if path.exists() else None
+            status = dict(seen=time.time(), can_control=True, can_sync=True, can_adopt=True, message="Ready", found=self.seen)
+            if job:
+                if job["id"] != last:
+                    last = job["id"]
+                    self.jobs.append(job)
+                    self.fail = bool(self.fails and self.fails.pop(0))
+                    if "find" in job:
+                        self.seen = [dict(id="f" * 32, engine="openclaw", name="Molty", where="C:/home/.openclaw", instructions="Be kind", memory=2, skills=1, bytes=9)]
+                        status["found"] = self.seen
+                    elif "adopt" in job or self.fail:
+                        pass
+                    elif "controls" in job:
+                        rows.update({k: v for k, v in job["changes"].items() if k != "tools"}, **job["changes"].get("tools", {}))
+                    else:
+                        self.bots[job["slot"]].update(engine=job["engine"], gateway=job["engine"])
+                quick = {k: rows[k] for k in ("web_fetch", "web_search")}
+                rest = [r for r in native_tools.catalog("openclaw", rows) if r["id"] not in quick]
+                status.update(job=last, done=last, failed=self.fail, native={**quick, "catalog": rest})
+            (self.root / "engines-status.json").write_text(json.dumps(status))
+            await asyncio.sleep(0.005)
+
+    async def test_installs_an_engine_then_sets_its_tools(self):
+        task = asyncio.create_task(self.helper())
+        try:
+            await asyncio.sleep(0.02)
+            key = (await self.post(action="start"))["id"]
+            await self.confirm(key, engine=dict(engine="openclaw", endpoint=""), tools=dict(tools=["web_fetch", "exec"]))
+            await self.post(action="create", id=key)
+            got = await self.finish()
+            self.assertEqual((got["state"], got["error"]), ("done", ""))
+            change = self.jobs[-1]
+            self.assertEqual(change["changes"], {"web_fetch": True, "tools": {"exec": True, "session_status": False}})
+            self.assertEqual([j.get("controls", "install") for j in self.jobs], ["install", "read", "apply"])
+            self.assertTrue(self.bots["1"]["active"])
+        finally:
+            task.cancel()
+
+    async def test_adopts_a_found_agent(self):
+        await self.post(409, action="look")
+        task = asyncio.create_task(self.helper())
+        try:
+            await asyncio.sleep(0.02)
+            await self.post(404, action="adopt", found="f" * 32)
+            await self.post(action="look")
+            await asyncio.sleep(0.05)
+            (found,) = (await self.http.get("/api/guided")).json()["found"]
+            draft = await self.post(action="adopt", found=found["id"])
+            self.assertEqual([draft["plan"][k] for k in ("name", "instructions", "engine")], ["Molty", "Be kind", "openclaw"])
+            self.assertEqual(draft["confirmed"], [])
+            key = draft["id"]
+            await self.post(action="confirm", id=key, page="role", values=FULL["role"])
+            await self.post(400, action="confirm", id=key, page="engine", values=dict(engine="hermes"))
+            await self.confirm(key, engine=dict(engine="openclaw", endpoint=""), tools=dict(tools=["session_status"]))
+            self.fails = [False, True]  # the engine installs, then copying fails
+            await self.post(action="create", id=key)
+            got = await self.finish()
+            self.assertEqual((got["state"], got["done"][-1]), ("failed", "engine"))
+            await self.post(action="create", id=key)
+            got = await self.finish()
+            self.assertEqual((got["state"], got["error"]), ("done", ""))
+            copies = [j for j in self.jobs if "adopt" in j]
+            self.assertEqual([(j["slot"], j["engine"], j["adopt"]) for j in copies], [("1", "openclaw", "f" * 32)] * 2)
+        finally:
+            task.cancel()
+
+    async def test_no_room_and_no_helper(self):
+        for b in self.bots.values():
+            b["name"] = b["name"] or "Taken"
+        key = (await self.post(action="start"))["id"]
+        await self.confirm(key)
+        await self.post(action="create", id=key)
+        got = await self.finish()
+        self.assertEqual(got["state"], "failed")
+        self.assertIn("helper", got["error"])
+        self.assertIsNone(got["slot"])
+        await self.post(action="discard", id=key)
+        self.assertEqual(self.guided.items, [])
+
+    async def overseer(self, action, body, key=None, code=200):
+        r = await self.http.post("/team/0/" + action, json=body, headers={"x-key": key or KEYS["0"], "x-genesis": "1"})
+        self.assertEqual(r.status_code, code, r.text)
+        return r.json()
+
+    async def test_overseer_can_only_draft(self):
+        await self.http.post("/api/connections", headers=CSRF, json=dict(
+            action="save", kind="ha", name="House", url="http://home.test:8123", token="fake-secret", allow=["light.desk", "light.bed"], write=True))
+        seen = await self.overseer("setup-options", {"engine": "openclaw"})
+        self.assertIn("exec", seen["tools"])
+        self.assertNotIn("fake-secret", json.dumps(seen))
+        self.assertNotIn("home.test", json.dumps(seen))
+        ask = dict(
+            name="Scout", instructions="Watch", engine="openclaw", internet="search", tools=["exec", "nope", 3],
+            connections=[dict(name="house", items=["light.desk", "light.garage"], policy="allow"), "Missing"],
+            can_message=["Lead", "Ghost"], repeat_at="07:00", timezone="America/Chicago", repeat_task="Look", reasons=dict(tools="Runs a script", other="x"),
+            confirmed=["role"], state="creating",
+        )
+        got = await self.overseer("setup-draft", ask)
+        self.assertEqual(len(got["left_out"]), 4)
+        item = self.guided.find(got["id"])
+        self.assertEqual((item["state"], item["confirmed"], item["source"]), ("draft", [], "0"))
+        self.assertEqual((item["plan"]["connections"][0]["policy"], item["plan"]["connections"][0]["scope"]), ("ask", ["light.desk"]))
+        self.assertEqual(item["plan"]["contacts"], [{"slot": "0", "to": "ask", "from": None}])
+        self.assertEqual([item["plan"][k] for k in ("interval", "at", "timezone")], [1440, "07:00", "America/Chicago"])
+        self.assertEqual(item["notes"], {"tools": "Runs a script"})
+        self.assertEqual({a for _, a, _ in self.calls} - {"connections", "own-tools"}, set())
+        # A revision keeps what the owner confirmed, unless it changed.
+        for page in ("role", "engine"):
+            await self.post(action="confirm", id=got["id"], page=page, values=dict(FULL[page], engine="openclaw", name="Scout", instructions="Watch"))
+        again = await self.overseer("setup-draft", dict(ask, instructions="Watch closely"))
+        self.assertEqual(again["id"], got["id"])
+        self.assertEqual(self.guided.find(got["id"])["confirmed"], ["engine"])
+        # Under a new name, with only what changes. The rest stays.
+        (open_,) = (await self.overseer("setup-options", {}))["open_drafts"]
+        await self.overseer("setup-draft", dict(draft_id=open_["draft_id"], name="Scout Two", internet="read", repeat_at="08:15"))
+        (item,) = self.guided.items
+        self.assertEqual([item["plan"][k] for k in ("name", "engine", "fetch", "search", "at", "task")], ["Scout Two", "openclaw", True, False, "08:15", "Look"])
+        self.assertIn("exec", item["plan"]["tools"])
+        self.assertEqual(item["plan"]["contacts"], [{"slot": "0", "to": "ask", "from": None}])
+        await self.overseer("setup-draft", dict(draft_id="gone", name="X"), code=400)
+        got = await self.overseer("setup-draft", dict(name="Other", instructions="x", repeat_at="09:00"))
+        self.assertIn("repeat_task", got["left_out"][0])
+        await self.overseer("setup-draft", dict(ask, name=""), code=400)
+        await self.overseer("setup-draft", ask, key="wrong", code=403)
+        r = await self.http.post("/team/1/setup-draft", json=ask, headers={"x-key": KEYS["1"], "x-genesis": "1"})
+        self.assertEqual(r.status_code, 403)
+
+
+class OverseerChat(WorkerCase):
+    async def test_setup_tools_reach_the_model(self):
+        from unittest import mock
+
+        import team
+
+        await self.run_action("save", self.config())
+        done = {"role": "assistant", "content": "Ready"}
+        sent = mock.AsyncMock(return_value={"id": "x", "result": "ok"})
+        with mock.patch.object(self.worker, "team_tools", mock.AsyncMock(return_value=team.SETUP_TOOLS)), \
+                mock.patch.object(self.worker, "team_call", sent), \
+                self.model(self.tool_call("draft_agent_setup", {"name": "Scout"}), done):
+            await self.run_action("chat", {"text": "Set up an agent"})
+            await self.worker.running
+        self.assertIn("set up a new agent", self.requests[0]["messages"][0]["content"])
+        self.assertEqual(sent.await_args.args[2:], ("draft_agent_setup", {"name": "Scout"}))
+        await self.run_action("own-tools", {"tools": {"draft_agent_setup": False}})
+        self.requests.clear()
+        with mock.patch.object(self.worker, "team_tools", mock.AsyncMock(return_value=team.SETUP_TOOLS)), self.model(done):
+            await self.run_action("chat", {"text": "Set up an agent"})
+            await self.worker.running
+        self.assertNotIn("set up a new agent", self.requests[0]["messages"][0]["content"])
+
+
+if __name__ == "__main__":
+    unittest.main()

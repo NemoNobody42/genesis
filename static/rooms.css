@@ -1,0 +1,22 @@
+.review,#team button{margin-block:1rem}
+.review pre,.review li,#updates{white-space:pre-wrap;overflow-wrap:anywhere}
+.review pre{font:inherit;line-height:1.65}
+summary{cursor:pointer;padding-block:.65rem}
+#chat select{width:auto;max-width:100%;padding:.45rem}
+#updates{display:block;white-space:normal;height:auto}
+.template-grid .box{min-width:0;overflow-wrap:anywhere}
+#review:empty{display:none}
+#review .review,.needs .review{border-color:var(--amber)}
+#review .review:not(article){border-color:var(--border)}
+.agent-link {display:grid;grid-template-columns:minmax(0,1fr) 38px;align-items:center}
+.agent-link button:first-child{min-width:0}
+.agent-config,.controls .agent-config{display:inline-flex;padding:7px;justify-content:center;color:var(--sub);background:transparent;border-color:transparent}
+.agent-config:hover,.agent-config:focus-visible{color:var(--accent);background:var(--glow)}
+.channel .controls{display:grid;grid-template-columns:auto auto;justify-content:end;align-content:center;align-items:center}
+.channel .controls small{grid-row:1;grid-column:1/-1}
+.channel .controls small:empty{display:none}
+@media(max-width:800px){
+ aside .agent-link{display:none}
+ aside.open .agent-link{display:grid;width:100%;grid-template-columns:minmax(0,1fr) 44px}
+}
+@media(prefers-reduced-motion:reduce){.point.busy .halo{animation:none}}

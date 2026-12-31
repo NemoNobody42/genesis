@@ -1,0 +1,583 @@
+const $ = (s) => document.querySelector(s),
+  app = $("#app"),
+  modal = $("#modal");
+const esc = (s) =>
+  String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const paths = {
+  book: "M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2c2-1.500 5-2 9-2V4c-4 0-7 .5-9 2v14",
+  genesis: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M5 11C-9 31 33 3 20 5L17 6",
+  grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  bot: "M4 7h16v13H4zM12 7V3M10 3h4M9 12v3M15 12v3M2 12v3M22 12v3",
+  theme: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 3v18M15 5v14M18 6v12",
+  exit: "M10 4H4v16h6M10 12h12M17 7l5 5-5 5",
+  add: "M12 4v16M4 12h16",
+  key: "M2 8a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11 11l10 10M16 16l3-3M19 19l3-3",
+  go: "M3 12h18M14 5l7 7-7 7",
+  sky: "M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z",
+  web: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3q-8 8 0 18q8-10 0-18",
+  link: "M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3",
+  tune: "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+  mail: "M3 5h13v9H9l-4 4v-4H3zM19 9h2v9h-2v3l-3-3h-5",
+  home: "M3 11l9-8 9 8v10H3zM9 21v-7h6v7",
+};
+const icon = (k) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
+const brand = `<div class="brand">${icon("genesis")}Genesis</div>`;
+const btn = (act, text, ico = "", cls = "") =>
+  `<button type="button" class="${cls}" data-act="${act}">${ico ? icon(ico) : ""}${text}</button>`;
+const glyph = (n) =>
+  /web/i.test(n)
+      ? "web"
+      : /house|home/i.test(n)
+        ? "home"
+        : "bot";
+let bots = [],
+  profile = {},
+  current = null,
+  state,
+  tab = "Chat",
+  timer,
+  noticeTimer;
+document.body.classList.toggle("light", localStorage.theme === "light");
+function notice(text) {
+  let out = $("#notice");
+  (modal.open ? modal : document.body).append(out);
+  out.textContent = text;
+  out.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (out.hidden = true), 4500);
+}
+modal.onclose = () => {
+  let out = $("#notice");
+  if (out) document.body.append(out);
+};
+async function api(path, body) {
+  let r = await fetch("/api/" + path, {
+    method: body ? "POST" : "GET",
+    headers:
+      body instanceof FormData
+        ? { "x-genesis": "1" }
+        : { "x-genesis": "1", "Content-Type": "application/json" },
+    body: body instanceof FormData ? body : JSON.stringify(body),
+  });
+  let value = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401 && path !== "login") login();
+    throw Error(value.detail || "Request failed");
+  }
+  return value;
+}
+const request = (action, data = {}) => api(current + "/" + action, data);
+function login() {
+  clearInterval(timer);
+  current = "login";
+  profile = {};
+  modal.close();
+  app.innerHTML = `<form class="login" id="login">${brand}<h2>Welcome back</h2><p>Sign in to run your agents.</p>${passwordField("Owner password", "password", true)}
+    <label>Stay signed in on this device<select name="duration">${durationOptions("session")}</select></label>
+    <button class="primary">Sign in</button></form>`;
+}
+const status = (b) =>
+  `<span class="tag ${b.pausing ? "pausing" : b.active ? "" : "paused"}">${b.pausing ? "Pausing" : b.busy ? "Working" : b.active ? "Running" : "Paused"}</span>`;
+// While it is pausing, the same button calls the pause off.
+const powerLabel = (b) => (b.pausing ? "Cancel pause" : b.active ? "Pause" : "Resume");
+const powerAction = (b) => (b.active && !b.pausing ? "pause" : "resume");
+const power = () =>
+  `${state.busy && tab !== "Chat" ? btn("stop", "Stop work") : ""}${btn("toggle", powerLabel(state))}${btn("edit", "Settings", "tune")}`;
+// The open agent in the same shape as the agent list.
+const shown = (id) => ({ ...state, id, pending: bots.find((b) => b.id === id)?.removals?.length || [...(state.requests || []), state.draft].some((r) => r && !r.ok) });
+// Shows a new state without redrawing the page, so a half-written message stays.
+async function follow(id = current) {
+  const next = await request("state");
+  if (id !== current) return;
+  const changed =
+    next.busy !== state.busy ||
+    next.pausing !== state.pausing ||
+    next.active !== state.active ||
+    next.logs[0]?.id !== state.logs[0]?.id;
+  state = next;
+  $("#status").innerHTML = status(state);
+  $(".agent-who .lamp").outerHTML = lamp(shown(id));
+  paintLink(shown(id));
+  if (!changed) return;
+  if (id === teamState.overseer) [setups, bots] = await Promise.all([api("guided"), api("bots")]);
+  if (id !== current) return;
+  paintLink(shown(id));
+  const focused = $("#power").contains(document.activeElement) && document.activeElement.dataset.act;
+  $("#power").innerHTML = power();
+  if (focused) $(`#power [data-act="${focused}"]`)?.focus();
+  if (tab === "Chat") feed();
+  else if (!["Memory", "Tools"].includes(tab)) await panel();
+}
+async function load(id = null) {
+  clearInterval(timer);
+  if (!profile.name) {
+    profile = await api("profile");
+    if (!profile.name) return editProfile(true);
+  }
+  [bots,endpoints,templates,teamState,engineState,mail]=await Promise.all(["bots","endpoints","templates","team","engines","comms?brief=1"].map(path=>api(path)));
+  current = id;
+  let active = bots.filter((b) => b.name),
+    free = bots.find((b) => b.name === null);
+  shell(id,active,free);
+  if(id==="settings") return workspaceSettings();
+  if(id==="templates") return renderLibrary();
+  if(id==="approvals") return await approvals(active);
+  if(id==="comms") return await renderComms();
+  if(id==="connections") return await renderConnections();
+  if(id==="guided") return await renderGuided();
+  if(id==="handbook") return await renderHandbook();
+  if(id==="updates") return await renderUpdates();
+  if (id === "endpoints") {
+    drawEndpoints();
+    await refreshEndpoints();
+    if (current === "endpoints")
+      timer = setInterval(() => {
+        if (!modal.open && !document.hidden && !$("#discoveries")?.textContent)
+          refreshEndpoints().catch((e) => notice(e.message));
+      }, 30000);
+    return;
+  }
+  if (id === null) {
+    await renderHome();
+    if(current===null) offerReconnect();
+    return;
+  }
+  state = await request("state");
+  if (id === teamState.overseer) setups = await api("guided");
+  if (id !== current) return;
+  $("section").innerHTML =
+    `<div class="agent-bar"><div class="row between"><div class="agent-who">${lamp(shown(id))}<h1>${esc(state.config.name)}</h1><span id="status">${status(state)}</span> <button type="button" class="plain" data-pick="${id}">Runs on ${engineTitle(state.config.engine)}<span class="sr-only">, change engine</span></button>${state.config.engine==="genesis"?"":`<button type="button" class="panel-open" data-panel="${id}">${icon("tune")}${engineTitle(state.config.engine)} settings</button>`}</div><div class="row" id="power">${power()}</div></div><nav>${["Chat", "Tools", "Memory", "Protocols", "Activity"].map((t) => btn("tab:" + t, t, "", t === tab ? "selected" : "")).join("")}</nav></div><div id="engine-job" role="status"></div><div id="panel"></div>`;
+  await panel();
+  watchEngine(id);
+  timer = setInterval(async () => {
+    if (current !== id || modal.open) return;
+    try {
+      let summary = await request("status");
+      if (
+        summary.busy === state.busy &&
+        summary.revision === state.logs[0]?.id &&
+        state.active === summary.active &&
+        state.pausing === summary.pausing
+      )
+        return;
+      await follow(id);
+    } catch {}
+  }, 3500);
+}
+const date = (t) => new Date(t * 1000).toLocaleString();
+function setupFiles() {
+  const input = $("#chat input"),
+    list = $("#files"),
+    zone = $("#panel");
+  let files = [];
+  $("#chat").addEventListener("clearfiles", () => {
+    files = [];
+  });
+  function render() {
+    let data = new DataTransfer();
+    list.replaceChildren();
+    files.forEach((f, i) => {
+      data.items.add(f);
+      let chip = document.createElement("button");
+      chip.type = "button";
+      chip.textContent = f.name + " ×";
+      chip.title = "Remove " + f.name;
+      chip.onclick = () => {
+        files.splice(i, 1);
+        render();
+      };
+      list.append(chip);
+    });
+    input.files = data.files;
+    if (files.length) {
+      let info = document.createElement("small");
+      info.textContent =
+        "Tools off · 6 files / 50 MB total. Video uses sampled frames without sound. Large documents are excerpted.";
+      list.append(info);
+    }
+  }
+  function add(incoming) {
+    let next = files.concat([...incoming]);
+    if (next.length > 6 || next.reduce((n, f) => n + f.size, 0) > 50000000)
+      notice("Choose up to six files totaling 50 MB.");
+    else files = next;
+    render();
+  }
+  input.onchange = () => add(input.files);
+  zone.ondragover = (e) => e.preventDefault();
+  zone.ondrop = (e) => {
+    e.preventDefault();
+    add(e.dataTransfer.files);
+  };
+  $("#chat textarea").onpaste = (e) => {
+    if (e.clipboardData.files.length) {
+      e.preventDefault();
+      add(e.clipboardData.files);
+    }
+  };
+}
+function feed() {
+  const node = $("#feed");
+  node.innerHTML =
+    state.messages
+      .map(
+        (m) =>
+          `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(current)}>${esc(state.config.name)}</strong>`} · ${date(m.t)}</small><br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${esc(m.text)}</div>`,
+      )
+      .join("") + (state.busy ? `<p role="status">${state.pausing ? "Finishing the current step, then pausing. Stop ends it now." : "Working…"}</p>` : "") ||
+    '<div class="empty"><h2>Start a conversation</h2><p>Ask a question, paste an image or drop files here.</p></div>';
+  roomReview();
+  const send = $("#send"),
+    stop = $("#stop"),
+    focused = [send, stop].includes(document.activeElement);
+  send.disabled = !state.active;
+  send.hidden = state.busy;
+  stop.hidden = !state.busy;
+  if (focused) (state.busy ? stop : send).focus();
+  $("#chat textarea").placeholder = state.active
+    ? "Message " + state.config.name + "…"
+    : "Resume this agent to chat";
+}
+async function panel() {
+  let p = $("#panel"),
+    c = state.config;
+  if (tab === "Chat") {
+    p.innerHTML = `${roster()}<div id="feed"></div><div id="review"></div><form id="chat" class="box composer"><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="2"></textarea><div class="row between"><label class="attach">+ Attach files<input type="file" multiple hidden accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><small>Images, video, PDF, Office & text</small><button id="send" class="primary">Send</button><button type="button" id="stop" class="primary stop" data-act="stop" hidden>Stop</button></div><div id="files"></div></form>`;
+    setupFiles();
+    feed();
+  } else if (tab === "Tools") await toolsPanel(p);
+  else if (tab === "Activity")
+    p.innerHTML = `<div class="log">${state.logs
+      .map(
+        (l) =>
+          `<div class="line"><small>${date(l.t)}</small> &nbsp; ${esc(l.text.replace(/^Bot (paused|resumed)$/, "Agent $1"))}</div>`,
+      )
+      .join("")}</div>`;
+  else if(tab==="Protocols") p.innerHTML=protocolPanel();
+  else {
+    let facts = await request("graph");
+    if (tab !== "Memory") return;
+    let names = [...new Set(facts.slice(0, 10).flatMap(([a, b, c]) => [a, c]))];
+    let point = (n) => {
+      let t = (2 * Math.PI * names.indexOf(n)) / names.length;
+      return [300 + 210 * Math.cos(t), 145 + 115 * Math.sin(t)];
+    };
+    p.innerHTML = `<div class="box"><h2>Memory graph</h2><p>The ten latest facts, and everything recalled below.</p>${
+      names.length
+        ? `<svg class="graph" viewBox="0 0 600 290">${facts
+            .slice(0, 10)
+            .map(
+              ([a, b, c]) =>
+                `<path d="M${point(a)} L${point(c)}" stroke="var(--accent)" fill="none"><title>${esc(b)}</title></path>`,
+            )
+            .join(
+              "",
+            )}${names.map((n) => `<g transform="translate(${point(n)})"><circle r="7" fill="var(--green)"/><text text-anchor="middle" y="22" fill="currentColor" font-size="12">${esc(n.slice(0, 20))}</text></g>`).join("")}</svg>`
+        : ""
+    }<form id="fact"><div class="grid">${["Subject", "Relationship", "Object"].map((n) => `<input aria-label="${n}" placeholder="${n}" required maxlength="150">`).join("")}</div><button>Add fact</button></form><div class="fit narrow">${facts.map((f) => `<div class="line">${f.map(esc).join(" → ")}</div>`).join("")}</div></div>`;
+  }
+}
+
+const engineTitle = (n) =>
+  engineState.catalog.find((e) => e.id === n)?.title || "Genesis";
+// The agent whose settings window is open. It opens over any page, so this is
+// not always the agent on screen.
+let configured = null;
+function configure(edit,selected=null,who={...state,id:current}) {
+  configured = edit ? who : null;
+  let free = bots.filter((x) => x.name === null),
+    local = free.find((x) => !x.gateway) || free[0];
+  if(!edit&&!local)return makeRoom();
+  let b = edit ? bots.find((x) => x.id === who.id) : local,
+    c = edit ? who.config : {};
+  modal.innerHTML = `<form id="config" class="wide-form" data-id="${b.id}"><div class="row between"><h2>${edit ? "Configure " + esc(c.name) : "Deploy agent"}</h2>${btn("close", "Cancel", "", "plain")}</div>
+ <div class="form-columns"><div>
+ ${edit ? "" : `<label>Template<select id="template">${templateOptions(selected?.id)}</select></label>`}
+ <label>Name<input name="botname" value="${esc(c.name)}" required maxlength="48"></label>
+ <label>Standing instructions<textarea name="prompt" maxlength="12000" rows="6" ${edit ? "required" : ""}>${esc(c.prompt)}</textarea><small>${edit ? "You review changes before they take effect." : "Optional. You can also work these out in chat."}</small></label>
+ </div><div>
+ <label>Engine<select id="engine" ${edit ? "disabled" : ""}>${(edit ? [c.engine || "genesis"] : engineList()).map((n) => `<option value="${n}">${engineTitle(n)}</option>`).join("")}</select><small id="enginehelp"></small></label>
+ <label>Model<select name="endpoint">${options(b.id)}</select></label>
+ <h3>Recurring task</h3>
+ ${scheduleFields(c)}
+ <label>Time zone<input name="zone" required value="${esc(c.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC')}"></label>
+ ${b.sky ? `<label class="check"><input type="checkbox" name="sky" ${c.sky ? "checked" : ""}><span>Scan the image folder every five seconds</span></label>` : ""}
+ </div></div>
+ <div class="row between form-end">${edit ? `<div class="row">${btn("assign-tools", "Assign tools", "tune")}${btn("tpl-agent", "Save as template", "", "plain")}${btn("delete", "Delete agent", "", "plain danger")}</div>` : "<small>Choose tools after deployment, in the Tools tab.</small>"}<button class="primary">${edit ? "Save changes" : "Deploy agent"}</button></div></form>`;
+  $("#config").addEventListener("input", e=>e.currentTarget.dataset.dirty="yes");
+  const engine = $("#engine");
+  engine.onchange = () => {
+    let external = engine.value !== "genesis";
+    let target = edit
+      ? b
+      : external
+        ? free.find((x) => x.gateway === engine.value) || local
+        : local;
+    const install = !edit && external && target.gateway !== engine.value;
+    $("#config").dataset.id = target.id;
+    if (!edit) $("#config").elements.endpoint.innerHTML = options(target.id);
+    let sky = $('#config [name="sky"]');
+    if (sky) {
+      sky.disabled = external;
+      sky.parentElement.hidden = external;
+    }
+    $("#enginehelp").textContent = external
+      ? engineTitle(engine.value) +
+        " handles chat and scheduled tasks, and can use your connections. It keeps its own memory." +
+        (install
+          ? engineState.online
+            ? " It installs after you deploy, and the agent runs on Genesis until then."
+            : " It is not installed, and the Genesis helper is not running. The agent will start on Genesis."
+          : "")
+      : "Built in. Adds graph memory, file reviews and image monitoring.";
+  };
+  engine.onchange();
+  if(!edit){
+    $("#template").onchange=e=>applyTemplate($("#config"),templates.find(t=>t.id===e.target.value));
+    if(selected)applyTemplate($("#config"),selected);
+  }
+  modal.showModal();
+}
+// Says exactly what goes, and needs the name typed, because it cannot be undone.
+function deleteForm() {
+  const slot = configured.id,
+    c = configured.config,
+    request = configured.request,
+    own = c.engine && c.engine !== "genesis",
+    lead = teamState.overseer === slot;
+  modal.innerHTML = `<form id="delete-form"><h2>${request ? "Confirm again: delete" : "Delete"} ${esc(c.name)}?</h2><p>This cannot be undone. It removes:</p>
+ <ul><li>Its chat, activity and instructions</li><li>Its memory${own ? `, including ${engineTitle(c.engine)}'s notes, skills, saved sign-ins and settings` : ""}</li><li>Its schedule and protocols</li><li>Its access to connections and other agents</li></ul>
+ <p>Your connections, templates and other agents stay.${configured.busy ? " Its current work is stopped." : ""}${lead ? " It is your overseer, so choose another one afterwards." : ""}</p>
+ <label>Type <strong>${esc(c.name)}</strong> to confirm<input name="confirm" required autocomplete="off" spellcheck="false"></label>
+ <p class="warn" role="alert" hidden></p>
+ <div class="row finish">${btn("close", "Keep agent")}<button class="danger solid" disabled>Delete agent</button></div></form>`;
+  const f = $("#delete-form"),
+    go = f.querySelector(".solid"),
+    field = f.elements.confirm;
+  field.oninput = () => (go.disabled = field.value.trim() !== c.name.trim());
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    go.disabled = true;
+    go.textContent = "Deleting";
+    try {
+      await api(slot + "/delete", { confirm: c.name, ...(request ? { request } : {}) });
+      modal.close();
+      await load();
+      notice(c.name + " was deleted");
+      followWipe(c.name);
+    } catch (err) {
+      go.disabled = false;
+      go.textContent = "Delete agent";
+      const warn = f.querySelector(".warn");
+      warn.hidden = false;
+      warn.textContent = err.message;
+    }
+  });
+  if (!modal.open) modal.showModal();
+  field.focus();
+}
+// The engine goes in the background. Only a problem is worth saying.
+async function followWipe(name) {
+  for (let n = 0; n < 60; n++) {
+    try {
+      engineState = await api("engines");
+      if (!engineState.wiping) return;
+      if (!engineState.pending) {
+        if (engineState.failed) notice(engineState.message);
+        return;
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+document.addEventListener("click", async (e) => {
+  let button = e.target.closest("[data-act]");
+  if (!button) return;
+  let [act, arg] = button.dataset.act.split(":");
+  try {
+    if(["settings","templates","updates","approvals","comms","connections","handbook"].includes(act))return await load(act);
+    if(act==="assign-tools"){
+      const f=$("#config");
+      if(f.dataset.dirty
+         && !confirm("Discard unsaved configuration changes and open Tools?"))return;
+      modal.close();tab="Tools";return await load(configured.id)
+    }
+    if(act==="agentsettings")return configure(true,null,{...await api(arg+"/state",{}),id:arg})
+    if(act.startsWith("room-"))return await roomAction(act,arg);
+    if(act==="tpl-agent" && $("#config")?.dataset.dirty && !confirm("Discard unsaved changes and make a template from the saved settings?"))return;
+    if(act.startsWith("tpl-"))return await templateAction(act,arg);
+    if (act === "endpoints") return await load("endpoints");
+    if (act.startsWith("ep-")) return await endpointAction(act, arg);
+    if (act === "theme") {
+      localStorage.theme = document.body.classList.toggle("light")
+        ? "light"
+        : "dark";
+    }
+    if (act === "logout") {
+      await api("logout", {});
+      login();
+    }
+    if (act === "profile") return editProfile(false);
+    if (act === "home") await load();
+    if (act === "bot") {
+      tab = "Chat";
+      await load(arg);
+    }
+    if (act === "tab") {
+      tab = arg;
+      await load(current);
+    }
+    if (act === "toggle") {
+      await request(powerAction(state));
+      await follow();
+    }
+    if (act === "stop") {
+      e.target.closest("button").disabled = true;
+      try {
+        await request("stop");
+        await follow();
+      } finally {
+        const stop = $("#stop");
+        if (stop) stop.disabled = false;
+      }
+    }
+    if (act === "delete") deleteForm();
+    if (act === "new") {
+      setupOpen = null;
+      await load("guided");
+    }
+    if (act === "edit" || act === "quick") configure(act === "edit");
+    if (act === "close") modal.close();
+    if (act === "password") {
+      modal.innerHTML = `<form id="password"><h2>Change password</h2><p>Use at least 14 characters. Saving signs out all sessions.</p>${passwordField("Current password", "current", true)}${passwordField("New password", "password")}${passwordField("Confirm new password", "confirm")}<div id="pw-hint" role="status"></div><div class="row between">${btn("close", "Cancel")}<button class="primary">Save password</button></div></form>`;
+      $("#password").oninput = () => {
+        let v = $("#password").elements,
+          ok = v.password.value === v.confirm.value;
+        $("#pw-hint").textContent = v.confirm.value
+          ? ok
+            ? "Passwords match"
+            : "New passwords do not match"
+          : "";
+        v.confirm.setCustomValidity(ok ? "" : "New passwords do not match");
+      };
+      modal.showModal();
+    }
+  } catch (err) {
+    notice(err.message);
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("#chat textarea") && e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (!$("#send").disabled) $("#chat").requestSubmit();
+  }
+});
+document.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let f = e.target;
+  try {
+    if (f.id === "session-form") {
+      const button=f.querySelector("button");
+      button.disabled=true;
+      try{
+        await api("session",{duration:f.elements.duration.value});
+        await showSession();
+        notice("Sign-in duration updated for this device");
+      }finally{button.disabled=false}
+      return;
+    }
+    if (f.id === "login") {
+      await api("login", { password: f.elements.password.value, duration: f.elements.duration.value });
+      await load();
+    }
+    if (f.id === "profile-form") {
+      profile = await api("profile", Object.fromEntries(new FormData(f)));
+      modal.close();
+      return await load(f.dataset.setup ? null : "settings");
+    }
+    if (f.id === "password") {
+      await api("password", Object.fromEntries(new FormData(f)));
+      login();
+    }
+    if (f.id === "endpoint-form") {
+      endpoints = await api("endpoints", formEndpoint("save"));
+      modal.close();
+      drawEndpoints();
+      await refreshEndpoints();
+    }
+    if(f.id==="template-form")return await saveTemplate(f);
+    if(f.id==="instructions")return await saveInstructions(f);
+    if(f.id==="team")return await saveTeam(f);
+    if (f.id === "config") {
+      const wanted = $("#engine").value,
+        later =
+          wanted !== "genesis" &&
+          bots.find((b) => b.id === f.dataset.id).gateway !== wanted;
+      let d = {
+        endpoint: f.elements.endpoint.value,
+        engine: later ? "genesis" : wanted,
+        name: f.botname.value.trim(),
+        room:true,seed:!!f.prompt.value.trim(),timezone:f.zone.value.trim(),prompt:f.prompt.value.trim()||"You are a helpful assistant.",
+        ...scheduleValues(f),
+        sky: !f.sky?.disabled && !!f.sky?.checked,
+      };
+      await api(f.dataset.id + "/save", d);
+      modal.close();
+      if (configured) {
+        // Stay on the page and tab the owner was on.
+        const review = d.prompt !== configured.config.prompt;
+        if (current !== "guided") await load(current);
+        return notice(review ? "Saved. Review the new instructions in its Chat" : "Changes saved");
+      }
+      tab = "Chat";
+      if (later && engineState.online) await useEngine(f.dataset.id, wanted);
+      else await load(f.dataset.id);
+    }
+    if (f.id === "fact") {
+      await request("graph", { a: f[0].value, b: f[1].value, c: f[2].value });
+      await panel();
+    }
+    if (f.id === "chat") {
+      let input = f.querySelector("input"),
+        text = f.querySelector("textarea").value.trim();
+      if (!input.files.length && !text) return;
+      let target = current;
+      if (input.files.length) {
+        if(f.elements.mode.value!=="chat")return notice("Switch to Chat to send attachments.");
+        let data = new FormData();
+        data.append("text", text);
+        for (let file of input.files) data.append("files", file);
+        let send = f.querySelector("#send");
+        send.disabled = true;
+        send.textContent = "Reading…";
+        try {
+          await request("upload", data);
+        } finally {
+          send.disabled = false;
+          send.textContent = "Send";
+        }
+      } else await request("chat", { text,mode:f.elements.mode.value });
+      if (current !== target || !f.isConnected) return;
+      $("#files").replaceChildren();
+      f.dispatchEvent(new Event("clearfiles"));
+      f.reset();
+      state = await request("state");
+      feed();
+    }
+  } catch (err) {
+    notice(err.message);
+  }
+});
+async function boot() {
+  const result = await fetch("/signed-in", {cache:"no-store"});
+  if (result.ok && (await result.json()) === true) return load();
+  login();
+}
+boot().catch(err=>{ login(); notice(err.message); });

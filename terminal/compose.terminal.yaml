@@ -1,0 +1,25 @@
+# Use together with the generated compose.yaml, from the project root. See README.md.
+# bot0 can receive the image folder, so diagnostics default to bot1.
+# To select another agent slot, change both occurrences of bot1 under services.
+services:
+  terminal:
+    build: ./terminal
+    image: genesis-terminal:local
+    restart: unless-stopped
+    env_file: ./terminal/.env
+    environment:
+      TERMINAL_COMMANDS: disk_usage,memory,load,kernel,cpu_count
+      TERMINAL_HOSTS: terminal:8000
+    networks: [terminal]
+    user: "10002:10002"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 32
+    mem_limit: 256m
+    cpus: 0.5
+  bot1:
+    networks: [bot1, terminal]
+networks:
+  terminal:
+    internal: true

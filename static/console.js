@@ -1,0 +1,415 @@
+// Home screen: give an agent work, see what every agent did and will do, answer requests.
+const HOUR = 3600,
+  PAST = 12 * HOUR,
+  AHEAD = 6 * HOUR;
+let sent = null,
+  waiting = {};
+const clock = (t) =>
+  new Date(t * 1000).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  }).replace(/\s/g, "\u00a0");
+const ago = (t) => {
+  const s = Date.now() / 1000 - t;
+  return s < 60
+    ? "just now"
+    : s < HOUR
+      ? Math.floor(s / 60) + " min ago"
+      : s < 24 * HOUR
+        ? Math.floor(s / HOUR) + " h ago"
+        : new Date(t * 1000).toLocaleDateString();
+};
+const soon = (t) =>
+  t - Date.now() / 1000 < 18 * HOUR
+    ? "at " + clock(t)
+    : new Date(t * 1000).toLocaleString([], {
+        weekday: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+// "Completed c0_read_camera" is how the worker logs a connector tool.
+const plain = (text) =>
+  text
+    .replace(/^Bot /, "Agent ")
+    .replace(/\bc\d+_([\w.]+)/g, (_, tool) => tool.replaceAll("_", " "));
+// The dot is the agent's own color, the same everywhere. The glow around it is its status.
+const TINTS = 12;
+const tint = (slot) => `a${Number(slot) % TINTS}`;
+const tinted = (slot) => `style="--tint:var(--${tint(slot)})"`;
+const glow = (b) => (b.pending ? "ask" : b.busy ? "busy" : b.active ? "on" : "off");
+const glowText = (b) =>
+  b.pausing ? "Pausing" : { ask: "Needs you", busy: "Working", on: "Running", off: "Paused" }[glow(b)];
+const quietText = (b) => (glow(b) === "on" && !b.pausing ? "" : glowText(b)); // running needs no words
+function paintLink(b) {
+  const link = $(`aside [data-act="bot:${b.id}"]`);
+  if (!link) return;
+  link.querySelector(".lamp").outerHTML = lamp(b);
+  link.querySelector("[data-status]").textContent = quietText(b);
+}
+const lamp = (b) => `<span class="lamp own ${glow(b)}" ${tinted(b.id)} title="${glowText(b)}" aria-hidden="true"></span>`;
+function headline(active) {
+  if (!active.length) return "No agents yet";
+  const running = active.filter((b) => b.active).length,
+    asks = active.filter((b) => b.pending).length;
+  const first =
+    running === active.length
+      ? running === 1
+        ? esc(active[0].name) + " is running"
+        : running === 2
+          ? "Both agents are running"
+          : `All ${running} agents are running`
+      : `${running} of ${active.length} agents running`;
+  return (
+    first + (asks ? `, ${asks} ${asks === 1 ? "needs" : "need"} you` : "")
+  );
+}
+function agentConfig(b) {
+  const label = "Configure " + esc(b.name);
+  return `<button type="button" class="agent-config" data-act="agentsettings:${b.id}" title="${label}" aria-label="${label}">${icon("tune")}</button>`;
+}
+
+// Keep orbital phase across status refreshes. The center is at SVG (250,150).
+function paintOrbit(active) {
+  const root = $("#orbit");
+  if (!root) return;
+  root.fleet = active;
+  const count = active.filter(b => b.busy).length;
+  root.setAttribute("role", "img");
+  root.setAttribute("aria-label", `${active.length} agents, ${count} working`);
+  if (root.firstChild) return;
+  root.innerHTML = `<svg viewBox="0 0 500 300" fill="none" aria-hidden="true">
+    <defs><radialGradient id="halo"><stop stop-color="currentColor" stop-opacity=".5"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="250" cy="150" r="140" fill="url(#halo)"/>
+    <g class="rings">${"<ellipse cx='250' cy='150' rx='196'/>".repeat(19)}</g>
+    <g class="satellites"></g><circle class="core" cx="250" cy="150" r="20"/></svg>`;
+  const rings = [...root.querySelectorAll("ellipse")];
+  const layer = root.querySelector(".satellites"), core = root.querySelector(".core");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  let phase = 0, speed = 1, last = 0, previous;
+  function frame(now) {
+    if (!root.isConnected) return;
+    requestAnimationFrame(frame);
+    const fleet = root.fleet;
+    if (now - last < 33 || (reduce.matches && previous === fleet)) return;
+    const dt = Math.min(.08, (now-last)/1000);
+    last = now;
+    const busy = fleet.filter(b=>b.busy).length;
+    speed += (1 + Math.min(4, busy * .85) - speed) * dt * 2;
+    if (!reduce.matches) phase += dt * speed;
+    if (previous !== fleet) {
+      layer.innerHTML = fleet.map(b=>`<g class="point ${glow(b)}" ${tinted(b.id)}><line x1="250" y1="150"/><circle class="halo" r="15"/><circle r="6.5"/></g>`).join("");
+      previous = fleet;
+    }
+    core.setAttribute("r", 20 + Math.min(6,busy*2) + Math.sin(phase*1.3)*1.3);
+    const paths = rings.map((ring,i)=>{
+      const angle = (i-9)*2.85 + 10*Math.sin(phase*(.28+i*.006)+i*.18);
+      const radius = 48+i*2.1+10*Math.sin(i*.27+phase*.41);
+      ring.setAttribute("ry",radius);
+      ring.setAttribute("transform",`rotate(${angle} 250 150)`);
+      return [angle*Math.PI/180,radius];
+    });
+    fleet.forEach((b,i)=>{
+      const [tilt,r] = paths[(i*7+5)%paths.length];
+      const a = i*2*Math.PI/fleet.length - .9 + phase*(.21+.017*(i%7));
+      const u = 196*Math.cos(a), v = r*Math.sin(a);
+      const x = 250+u*Math.cos(tilt)-v*Math.sin(tilt);
+      const y = 150+u*Math.sin(tilt)+v*Math.cos(tilt);
+      const [line,glow,dot] = layer.children[i].children;
+      line.setAttribute("x2",x); line.setAttribute("y2",y);
+      for (const circle of [glow,dot]) {
+        circle.setAttribute("cx",x); circle.setAttribute("cy",y);
+      }
+    });
+  }
+  frame(performance.now()+34);
+}
+function trace(b) {
+  const now = Date.now() / 1000,
+    bins = Array(72).fill(0);
+  for (const t of b.trace || []) {
+    const i = Math.floor(((t - now + PAST) / PAST) * 72);
+    if (i >= 0) bins[Math.min(i, 71)]++;
+  }
+  const bars = bins
+    .map((n, i) => {
+      const h = n ? Math.min(34, 8 + n * 6) : 0;
+      return h
+        ? `<rect x="${i * 2}" y="${36 - h}" width="1.4" height="${h}"/>`
+        : "";
+    })
+    .join("");
+  const next = (b.upcoming || []).filter((u) => u.t < now + AHEAD);
+  const dots = next
+    .map(
+      (u) =>
+        `<i style="left:${(((Math.max(u.t, now) - now + PAST) / (PAST + AHEAD)) * 100).toFixed(1)}%" title="${esc(u.name)}, ${soon(u.t)}"></i>`,
+    )
+    .join("");
+  const total = (b.trace || []).length;
+  return `<div class="trace" role="img" aria-label="${total} ${total === 1 ? "event" : "events"} in the last 12 hours, ${next.length} scheduled in the next 6"><svg viewBox="0 0 216 36" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>${dots}</div>`;
+}
+function channel(b) {
+  const next = b.upcoming?.[0];
+  const line = b.pausing
+    ? "Pausing after its current step"
+    : b.pending
+    ? "Waiting for your decision"
+    : b.busy
+      ? "Working now"
+      : !b.active
+        ? "Paused"
+        : b.activity
+          ? esc(plain(b.activity)) +
+            (b.activity_t ? ", " + ago(b.activity_t) : "")
+          : "Ready";
+  return `<li class="channel"><button class="who" data-act="bot:${b.id}">${lamp(b)}<span><strong>${esc(b.name)}</strong><small>${line}</small></span></button>
+ ${trace(b)}
+ <div class="controls">${agentConfig(b)}<small>${next && b.active ? `Next: ${esc(next.name)} ${soon(next.t)}` : ""}</small><div class="row">${b.busy ? `<button type="button" data-stop="${b.id}">Stop<span class="sr-only"> ${esc(b.name)}</span></button>` : ""}<button type="button" data-power="${b.id}">${powerLabel(b)}<span class="sr-only"> ${esc(b.name)}</span></button></div></div></li>`;
+}
+function rack(active, free, lost) {
+  return `<div class="axis" aria-hidden="true"><span></span><div><span style="left:0">12 h ago</span><span style="left:33.3%">6 h ago</span><span class="now" style="left:66.7%">Now</span><span class="end">In 6 h</span></div><span></span></div>
+ <ul>${active.map(channel).join("")}</ul>
+ ${lost ? `<p class="warn">${lost === 1 ? "One agent slot is" : lost + " agent slots are"} not responding. Restart Genesis if this continues.</p>` : ""}
+ <div class="rack-foot">${btn("new", "Deploy agent", "add", "plain")}<small>${free ? `${free} of ${bots.length} slots free` : "All slots in use"}</small></div>`;
+}
+function modelList() {
+  const list = endpoints.endpoints.filter((e) => e.enabled);
+  return (
+    list
+      .map((e) => {
+        const ok = e.status === "Connected";
+        return `<li><span class="lamp ${ok ? "on" : e.status ? "bad" : ""}" aria-hidden="true"></span><span><strong>${esc(e.name)}</strong><small>${esc(e.model)}, ${esc((e.status || "not checked").toLowerCase())}</small></span></li>`;
+      })
+      .join("") || "<li><small>No model server is enabled, so agents cannot reply.</small></li>"
+  );
+}
+function reply() {
+  if (!sent) return "";
+  const b = bots.find((x) => x.id === sent.slot);
+  if (!b?.name) return "";
+  const name = esc(b.name);
+  if ((b.said?.id || 0) > sent.after)
+    return `<div><strong>${name}</strong><p>${esc(b.said.text)}</p></div>${btn("bot:" + b.id, "Open chat")}`;
+  if (b.pending && !b.busy)
+    return `<div><p>${name} needs your decision before it can continue.</p></div>`;
+  if (b.busy || Date.now() - sent.at < 6000)
+    return `<div><p>${name} is working on it.</p></div>${btn("bot:" + b.id, "Open chat")}`;
+  return `<div><p>${name} stopped before replying.</p></div>${btn("bot:" + b.id, "Open chat")}`;
+}
+function commandBar(active) {
+  const ready = active.filter((b) => b.active && !b.pausing);
+  const first = ready.find((b) => b.id === teamState.overseer) || ready[0];
+  if (!active.length)
+    return `<div class="command start"><p>Deploy an agent from a template, or start with a blank one and tell it what to do in chat.</p><div class="row">${btn("new", "Deploy agent", "add", "primary")}${templates
+      .slice(0, 4)
+      .map((t) => btn("tpl-use:" + t.id, esc(t.name)))
+      .join("")}</div></div>`;
+  return `<form id="command" class="command"><label class="to"><span>To</span><select name="slot" ${first ? "" : "disabled"}>${ready.map((b) => `<option value="${b.id}" ${b === first ? "selected" : ""}>${esc(b.name)}</option>`).join("") || "<option>All agents are paused</option>"}</select></label>
+ <textarea name="text" rows="1" maxlength="16000" aria-label="Task or question" placeholder="${first ? "Give a task or ask a question" : "Resume an agent to give it work"}" ${first ? "" : "disabled"}></textarea>
+ <button class="primary" ${first ? "" : "disabled"}>Send</button></form><div id="reply" role="status"></div>`;
+}
+// Replace only what changed, and keep keyboard focus where it was.
+function put(selector, html) {
+  const node = $(selector);
+  if (!node || node.dataset.html === html) return;
+  const held = node.contains(document.activeElement)
+    ? document.activeElement
+    : null;
+  const key = held?.dataset.act
+    ? `[data-act="${CSS.escape(held.dataset.act)}"]`
+    : held?.dataset.power
+      ? `[data-power="${held.dataset.power}"]`
+      : "";
+  node.innerHTML = html;
+  node.dataset.html = html;
+  if (key) node.querySelector(key)?.focus({ preventScroll: true });
+}
+function paintHome() {
+  const active = bots.filter((b) => b.name);
+  put("#headline", headline(active));
+  paintOrbit(active);
+  put(
+    "#rack",
+    rack(
+      active,
+      bots.filter((b) => b.name === null).length,
+      bots.filter((b) => b.detail).length,
+    ),
+  );
+  put("#reply", reply());
+  put(
+    "#needs",
+    active
+      .filter((b) => b.pending && waiting[b.id])
+      .map((b) => `<h3>${esc(b.name)}</h3>` + cards(b.id, waiting[b.id]))
+      .join("") + mailCards() || "<p>Nothing is waiting on you.</p>",
+  );
+  put("#models", modelList());
+  put("#usage", usageView(active));
+  const badge = $("aside [data-act=approvals] b");
+  if (badge) {
+    const n = active.reduce((sum, b) => sum + (b.pending || 0), 0);
+    badge.textContent = n || "";
+  }
+  const post = $("aside [data-act=comms] b");
+  if (post) post.textContent = mail.waiting.length || "";
+  active.forEach(paintLink);
+}
+// The host helper measures only while this screen is open.
+let usage = null;
+async function readUsage() {
+  [usage, mail] = await Promise.all([api("usage"), api("comms?brief=1")]);
+}
+const amount = (n) =>
+  n < 1000
+    ? String(n)
+    : n < 1e6
+      ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0) + "k"
+      : (n / 1e6).toFixed(1) + "M";
+const bytes = (n) =>
+  n < 2 ** 30
+    ? Math.round(n / 2 ** 20) + " MB"
+    : (n / 2 ** 30).toFixed(n < 100 * 2 ** 30 ? 1 : 0) + " GB";
+function meter(name, percent, detail) {
+  const p = Math.max(0, Math.min(100, Math.round(percent)));
+  return `<div class="meter"><span>${name}</span><small>${detail}</small><i class="${p >= 90 ? "high" : ""}" aria-hidden="true"><b style="width:${p}%"></b></i></div>`;
+}
+const share = (name, x) =>
+  meter(name, (x.used / x.total) * 100, `${bytes(x.used)} of ${bytes(x.total)}`);
+function usageView(active) {
+  if (!usage) return "<p>Reading usage.</p>";
+  const s = usage.system;
+  const meters = s
+    ? meter("CPU", s.cpu, Math.round(s.cpu) + "%") +
+      share("Memory", s.memory) +
+      share("Disk", s.disk) +
+      (s.gpu
+        ? meter("GPU", s.gpu.percent, s.gpu.percent + "%") +
+          share("GPU memory", s.gpu)
+        : "")
+    : `<p>${usage.online ? "Measuring this computer." : "The Genesis helper is not running, so only tokens are shown. Run Start Genesis, or <b>python3 engine_host.py start</b> on Linux."}</p>`;
+  let silent = 0;
+  const row = (name, u, tokens, hint) =>
+    `<tr><th scope="row">${name}</th><td>${u?.cpu === undefined ? "–" : u.cpu.toFixed(1) + "%"}</td><td>${u?.memory === undefined ? "–" : bytes(u.memory)}</td><td${hint ? ` title="${hint}"` : ""}>${tokens}</td></tr>`;
+  const rows = active
+    .map((b) => {
+      const u = usage.agents[b.id],
+        d = u.day;
+      silent += d.unreported;
+      return row(
+        esc(b.name),
+        u,
+        amount(d.input + d.output),
+        `${d.input.toLocaleString()} in, ${d.output.toLocaleString()} out in 24 hours. ${(u.total.input + u.total.output).toLocaleString()} since ${u.since ? new Date(u.since * 1000).toLocaleDateString() : "now"}.`,
+      );
+    })
+    .join("");
+  return `${meters}<table class="usage"><thead><tr><th scope="col">Agent</th><th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Tokens, 24 h</th></tr></thead><tbody>${rows}${usage.other ? row("Genesis itself", usage.other, "") : ""}</tbody></table>${silent ? `<p><small>${silent} ${silent === 1 ? "reply" : "replies"} came without a token count from the model server.</small></p>` : ""}`;
+}
+async function readWaiting() {
+  waiting = Object.fromEntries(
+    await Promise.all(
+      bots
+        .filter((b) => b.pending)
+        .map(async (b) => [b.id, await api(b.id + "/pending", {})]),
+    ),
+  );
+}
+async function renderHome() {
+  const active = bots.filter((b) => b.name);
+  $("section").innerHTML =
+    `<div class="hero"><div id="orbit"></div><h1 id="headline"></h1>${commandBar(active)}</div><div class="deck"><div class="rack" ${active.length ? "" : "hidden"}><h2 class="sr-only">Agents</h2><div id="rack"></div></div>
+ <div class="side"><div class="needs"><h2>Needs you</h2><div id="needs"></div></div><div><div class="row between"><h2>Models</h2>${btn("endpoints", "Manage", "", "plain")}</div><ul id="models"></ul></div><div><h2>Resources</h2><div id="usage"></div></div></div></div>`;
+  paintHome();
+  await Promise.all([readWaiting(), readUsage()]).catch(() => {});
+  if (current !== null) return;
+  paintHome();
+  timer = setInterval(refreshHome, 3500);
+  if (endpoints.endpoints.some((e) => e.enabled && !e.status)) {
+    endpoints = await api("endpoints", { action: "check" });
+    if (current === null) paintHome();
+  }
+}
+async function refreshHome() {
+  if (current !== null || modal.open || document.hidden) return;
+  try {
+    const next = await api("bots");
+    if (current !== null) return;
+    const names = (list) => list.map((b) => [b.name, b.active, b.pausing].join()).join("|");
+    const changed = names(next) !== names(bots);
+    bots = next;
+    await Promise.all([readWaiting(), readUsage()]);
+    if (current !== null) return;
+    paintHome();
+    if (changed) refillAgents();
+  } catch {}
+}
+// An agent was paused or resumed elsewhere: update the "To" list, keep the draft.
+function refillAgents() {
+  const old = $("#command");
+  if (!old) return;
+  const text = old.elements.text.value,
+    slot = old.elements.slot.value,
+    typing = document.activeElement === old.elements.text;
+  const box = document.createElement("div");
+  box.innerHTML = commandBar(bots.filter((b) => b.name));
+  const fresh = box.querySelector("#command");
+  if (!fresh) return;
+  old.replaceWith(fresh);
+  fresh.elements.text.value = text;
+  if ([...fresh.elements.slot.options].some((o) => o.value === slot))
+    fresh.elements.slot.value = slot;
+  if (typing) fresh.elements.text.focus();
+}
+document.addEventListener("click", async (e) => {
+  const menu = e.target.closest("[data-menu]");
+  if (menu) {
+    const open = menu.parentElement.classList.toggle("open");
+    menu.setAttribute("aria-expanded", String(open));
+    return;
+  }
+  const b = e.target.closest("[data-power],[data-stop]");
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const bot = bots.find((x) => x.id === (b.dataset.power || b.dataset.stop));
+    await api(bot.id + "/" + (b.dataset.stop ? "stop" : powerAction(bot)), {});
+    await refreshHome();
+  } catch (err) {
+    notice(err.message);
+  } finally {
+    b.disabled = false;
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (
+    e.target.matches("#command textarea") &&
+    e.key === "Enter" &&
+    !e.shiftKey &&
+    !e.isComposing
+  ) {
+    e.preventDefault();
+    e.target.form.requestSubmit();
+  }
+});
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "command") return;
+  e.preventDefault();
+  const f = e.target,
+    text = f.elements.text.value.trim(),
+    slot = f.elements.slot.value,
+    button = f.querySelector("button");
+  if (!text) return f.elements.text.focus();
+  button.disabled = true;
+  try {
+    const after = bots.find((b) => b.id === slot)?.said?.id || 0;
+    await api(slot + "/chat", { text, mode: "chat" });
+    sent = { slot, after, at: Date.now() };
+    if (f.isConnected) f.elements.text.value = "";
+    await refreshHome();
+  } catch (err) {
+    notice(err.message);
+  } finally {
+    button.disabled = false;
+  }
+});

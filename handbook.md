@@ -1,0 +1,278 @@
+# Getting started
+How Genesis is laid out and what to do first.
+
+Genesis runs independent agents on the owner's own computer. Each agent has its own chat, instructions, tools, memory and schedule. The owner is the only person who signs in.
+
+## First steps
+1. Open **Settings** → **Endpoints** and check that a model is connected. Agents cannot answer without one.
+2. Select **Deploy agent** and follow the guided setup.
+3. Open the agent and say hello in **Chat**.
+4. To get help planning more agents, make one Genesis agent the overseer in **Settings**.
+
+## Where things are
+- **Overview** shows every agent, what it did recently, what it does next, and how busy the computer is.
+- **Approvals** holds actions that wait for the owner.
+- **Communications** sets which agents may message each other and shows what they said.
+- **Connections** holds devices, services and tool servers, set up once and then given to agents.
+- **Templates** holds reusable roles.
+- An agent's own page has **Chat**, **Tools**, **Memory**, **Protocols** and **Activity** at the top, with **Settings** and **Pause** beside its name.
+
+# Setting up an agent
+The guided setup, page by page, and what to choose on each.
+
+Select **Deploy agent**. There are several ways to start: describe the goal to the overseer, start empty with **Start guided setup**, adopt an agent that already exists with **Look for agents**, or **Use the short form**. The owner confirms each page with **Looks good, next**. Nothing is created until **Create agent** on the last page. **Finish later** keeps the draft.
+
+## Questions worth asking first
+- What should it do, and how will the owner know that it did well?
+- Should it act by itself on a schedule, or only when asked?
+- What may it control, and what must it never do?
+- Does it need the internet, devices at home, files, or other agents?
+
+## What each page sets
+- Role: its name and standing instructions. See Writing instructions.
+- Engine: what it runs on, and which model answers. See Choosing an engine.
+- Internet: reading web pages and searching. See Internet access.
+- Tools: what it can do by itself. Fewer is safer. See Built-in tools.
+- Connections: devices, services and tool servers. See Connections.
+- Other agents: who it can message and who can message it. See Agents working together.
+- Schedule: a task that repeats. See Schedules and protocols.
+
+## If creating stops with a problem
+The page says which step failed. **Try again** continues from that step. Finished steps are kept.
+
+## How the overseer helps
+The overseer can look up what is available and draft a setup. It cannot create an agent, confirm a page, or allow anything without asking. To change a draft, tell the overseer what to change, or edit the page.
+
+# Choosing an engine
+Genesis, OpenClaw or Hermes, and when each fits.
+
+- Genesis is built in and starts at once. It is the only one with graph memory, protocols, file reviews and the overseer role. It is the best start for most agents.
+- OpenClaw is a personal assistant with its own sessions, notes and skills. It has many built-in tools. It downloads about 2.7 GB the first time.
+- Hermes keeps its own notes between chats and includes a web browser. It downloads about 5.9 GB the first time.
+
+OpenClaw and Hermes each need roughly 0.5 to 1 GB of memory for every agent that uses them.
+
+## Changing the engine later
+Open the agent and select **Runs on** at the top. The chat history and connections stay. The engine's own notes stay with that engine. An overseer must run on Genesis.
+
+## The engine's own panel
+An agent on OpenClaw or Hermes has an **OpenClaw settings** or **Hermes settings** button. It opens the engine's own panel, already signed in, for chat apps, skills and anything only that engine has.
+
+# Writing instructions
+What makes good standing instructions, with an example.
+
+Instructions tell the agent who it is every time it works. Keep them short and specific. Say:
+1. Its job, in one sentence.
+2. What to do each time, in order.
+3. How to report: length, format and when to stay quiet.
+4. Limits: what it must never do, and when to ask first.
+
+## Example
+You watch the home sensors. When asked or on schedule, read each sensor and compare it with normal: 18 to 24 degrees, humidity under 60 percent. Report only what is outside that range, in one line each. If everything is normal, say so in one line. Never turn anything on or off. If a sensor does not answer, say which one.
+
+## Changing instructions
+Open the agent's **Settings**, or ask it in chat to draft new instructions. Changes wait for the owner's review before they apply. Never put passwords or keys in instructions.
+
+# Internet access
+How to let an agent read web pages or search, on any engine.
+
+1. Open the agent and select **Tools**.
+2. Under Internet access, turn on **Read web pages**. It needs no key.
+3. For searching, turn on **Search the web**, paste a Brave Search key and select **Save key and turn on**.
+4. Use **Test with example.com** or **Test a search** to check it.
+
+It works from the next message, on Genesis, OpenClaw and Hermes. Only public HTTPS pages can be read. Each site sees the address requested and the owner's internet address. Brave may charge for searches.
+
+## Reading without searching
+Without a search key an agent can still read pages it knows the address of. Put the addresses in its instructions, such as a news site's front page or an RSS feed.
+
+## Safety
+Web pages can contain text written to mislead an agent. Avoid combining internet access with tools that run commands or control devices without asking.
+
+# Built-in tools
+Turning an agent's own tools on and off.
+
+1. Open the agent and select **Tools**.
+2. Find the list of built-in tools. Search it, or open a group such as Files or Web.
+3. Turn on what the agent needs and save. OpenClaw and Hermes restart to apply it, which takes up to a minute.
+
+Tools of OpenClaw and Hermes start turned off and act without Genesis approvals. **Run shell commands** also lets the agent change its own engine's settings. It stays inside that engine's container.
+
+Some tools need a key or setup in the engine's own panel first. The list says so. If a tool cannot be switched here, the engine has custom rules, so use its panel.
+
+## Which tools for what
+- Reading or writing its own files: the Files group.
+- Running code or scripts: shell commands or code execution.
+- Clicking through websites: Hermes' browser.
+- Devices at home, or online services: use a connection instead, so that approvals apply.
+
+# Connections
+Giving agents Home Assistant devices, tool servers and web APIs.
+
+A connection is set up once, then given to agents one by one. Genesis keeps the password or token. Agents never see it.
+
+## Home Assistant
+1. In Home Assistant, open your profile, then Security, and create a long-lived access token. A separate account with few rights is safest.
+2. In Genesis open **Connections** and select **Add connection**. Choose Home Assistant.
+3. Enter the address, such as http://homeassistant.local:8123, and the token. If that name does not work from Genesis, use the IP address.
+4. Select **Load list** and tick the devices agents may use.
+5. Allow switching only if needed. It covers turning listed lights and switches on and off.
+6. Select **Give access** beside the agent, tick what it may use, and choose **Ask me each time** or **Allowed**.
+
+## Tool servers (MCP)
+Choose MCP server and enter its address. It must support Streamable HTTP. Older SSE servers, local stdio servers and sign-in pages need a bridge. Load the list, then tick the tools.
+
+## Web APIs
+Choose API for one fixed address. Describe what it does and what to send. Addresses with a question mark are refused. Put the key in the token field.
+
+## Give, change or take away access
+Use the agent's **Tools** tab or the **Connections** page. **Remove access** applies from the next message. Start with **Ask me each time** and change to **Allowed** once it behaves well.
+
+# Approvals
+Actions that wait for the owner.
+
+When an agent wants to use something set to **Ask me each time**, the action appears in **Approvals** and in its chat. Check the agent, the destination and the details before approving. An approval covers that one action. It expires after 15 minutes. The agent gets the result as a new message.
+
+If the agent is still working, an approval waits in line and goes ahead when that work ends. **Cancel** takes it back. **Stop** ends the work and puts queued approvals back to waiting. Denying applies at once.
+
+New standing instructions also wait there for review. An agent whose dot glows amber needs the owner.
+
+# Agents working together
+Messages between agents, and the overseer.
+
+## Letting agents message each other
+1. Open **Communications**.
+2. Choose who may message whom. Permission goes one way unless **Both ways** is chosen.
+3. Choose **Ask me each time** to read each message first, or **Send freely**.
+
+The agent that receives a message works with its own tools and permissions, and the answer returns to the sender. One request can set off at most 16 messages, and an agent can send 40 an hour.
+
+## The overseer
+One Genesis agent can be the overseer. Choose it in **Settings**. It can hand tasks to other agents, collect the answers, and help set up new agents. Approve its instructions first.
+
+It can also ask to delete an agent. That only puts a request under Approvals. Nothing is deleted until the owner selects **Approve deletion** and then types the agent's name. This cannot be made automatic, and the overseer cannot ask to delete itself. A request ends after a day.
+
+# Schedules and protocols
+Work that repeats, at a time of day or every few minutes.
+
+## A recurring task
+Open the agent's **Settings**. Under **Recurring task** choose **Every day at a set time** or **Every few minutes or hours**, then describe the task and check the time zone. It works on every engine. Turning the schedule off keeps the chat.
+
+## Protocols
+A Genesis agent with approved instructions can save a set of steps as a protocol. Ask in chat, for example: every Monday at 9, summarize my open priorities. Protocols can follow a weekly schedule or run when asked. They are listed under **Protocols**, where each can be run, paused or deleted.
+
+## Good to know
+Scheduled work runs only while the computer, Docker and the agent are running. Work that needs approval waits for the owner.
+
+# Memory and long chats
+What an agent remembers.
+
+A Genesis agent keeps facts as a graph: a thing, a relationship and another thing. Ask it to remember something, or add facts under **Memory**. It sees up to 35 recent facts with each message.
+
+OpenClaw and Hermes keep their own notes instead. The **Memory** tab of Genesis does not show those.
+
+Long chats never stop an agent. The newest part stays in full and older parts become short notes. A Genesis agent can still search the full history.
+
+# Models and endpoints
+Connecting a model and choosing which agent uses it.
+
+1. Open **Settings** → **Endpoints**.
+2. Select **Find local servers** for a server on this computer, or **Add endpoint** for another one. The address ends in /v1.
+3. Test it, choose the model and save.
+
+Any server with an OpenAI-compatible API works, such as Ollama, LM Studio or llama.cpp. The model must support tools for most agent work, and vision for images.
+
+## Order and assignments
+Agents use endpoints from the top down and move on when one fails. An agent can also be tied to one endpoint, with no fallback. **Connected** means the server listed the model. Send a message to check that it answers.
+
+## From inside Docker
+Genesis runs in Docker, so localhost means the container. The form changes localhost to host.docker.internal. The model server must accept connections from other machines, not only from itself.
+
+# Pause, Stop and status
+Ending work, and what the colors mean.
+
+- **Pause** lets the agent finish its current step, then holds it. It shows Pausing until then. **Cancel pause** calls it off.
+- **Stop** ends the current work right away. The agent stays running. Hermes can take up to 10 seconds. Finished steps are not undone.
+- **Resume** starts a paused agent again.
+
+Each agent has its own color. The glow around its dot is its status: green is running, stronger green is working, amber needs the owner, and no glow is paused.
+
+# Deleting an agent
+Removing an agent for good.
+
+1. Open the agent and select **Settings**.
+2. Select **Delete agent**, check the list of what goes, and type its name.
+
+This removes its chat, instructions, memory, schedule, protocols and access. With OpenClaw or Hermes it also removes the engine and its notes, skills and sign-ins. Connections, templates and other agents stay. It cannot be undone. To keep the role for later, use **Save as template** first. To only stop an agent for now, use **Pause**.
+
+# Adopting an existing agent
+Bringing in an OpenClaw or Hermes agent that already runs on this computer.
+
+1. Select **Deploy agent**, then **Look for agents**.
+2. Select **Adopt** beside the one to copy.
+3. Check each page and create it.
+
+Its instructions, notes, memory and skills are copied. The original is only read and keeps running. Passwords, keys, chat accounts, chat history and tool switches are not copied, so turn on the tools it needs and give it connections.
+
+Genesis looks in the home folder, in Linux systems under WSL on Windows, and in other Docker containers.
+
+# Files in chat
+Attaching pictures, documents and video.
+
+Use **Attach files**, or drop or paste them into the message box. Up to six files and 50 MB together. Pictures, video, PDF, Word, PowerPoint, Excel and text files work. The model answers about the files directly, without tools or earlier messages. Attach them again for a later question. Long files are shortened, and sound in videos is not heard.
+
+An endpoint must allow files before an agent can send any to it.
+
+# Security and privacy
+What stays private and what each choice exposes.
+
+- Genesis listens only on this computer unless home network access is set up.
+- Messages go to the model server that answers. With a local model nothing leaves the network.
+- Passwords and tokens for connections stay in Genesis. Agents and engines never receive them.
+- An engine runs in its own container. It cannot approve Genesis actions or reach another agent's data.
+- Never share a password or key with an agent in chat. Enter it only in the form that asks for it.
+
+## Least access
+Give an agent only what its job needs. Prefer **Ask me each time** for anything that changes something. Keep reading the web and powerful tools in separate agents that message each other.
+
+# Troubleshooting
+Common problems and what to check.
+
+## The agent does not answer
+Check **Settings** → **Endpoints**. If the server is not connected, start it. If the agent is tied to one endpoint, that one must work. Look at **Activity** on the agent for the last error.
+
+## It says a tool or connection is missing
+Open its **Tools** tab. Check that the access is given and the items are ticked. A paused agent has no tools. Changes apply from the next message.
+
+## The Genesis helper is not running
+The helper installs engines, changes engine tools and measures resources. On Windows, run Start Genesis again. On Linux, run python3 engine_host.py start in the Genesis folder.
+
+## An engine does not start
+It needs free memory and disk space. Pause or remove another engine, then try again. The agent stays on its earlier engine until the new one works.
+
+## Home Assistant does not connect
+Use its IP address instead of a .local name. Check that the token was copied whole and that the address has the right port, usually 8123.
+
+## A scheduled task did not run
+Check that the agent is running, not paused, and that its time zone is right. The computer must be on at that time.
+
+## Every slot is in use
+**Deploy agent** adds room by itself, up to 12 agents.
+
+# Recipes
+Ready plans for common agents.
+
+## Morning news
+Engine Genesis. Internet: read web pages, with the front pages to read named in the instructions, or search with a Brave key. No other tools. Schedule: every day at a set time.
+
+## Home watcher
+Engine Genesis. No internet. Connection: Home Assistant, only the sensors to watch. Schedule: every 30 minutes, reporting only what is unusual. To let it switch things, add those devices with asking first.
+
+## Research helper
+Engine Hermes for pages that need a real browser, otherwise Genesis. Internet: read and search. No shell commands. No schedule.
+
+## Coding helper
+Engine OpenClaw. Tools: files and shell commands. No internet unless needed. It works in its own container, not in the owner's folders.
+
+## A team
+A Genesis overseer without internet or devices, plus agents that each do one job. Let the overseer hand out tasks. Allow direct messages only between agents that need it.

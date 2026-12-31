@@ -1,0 +1,6 @@
+*
+!*.py
+!static/
+!static/*
+!requirements.txt
+!handbook.md

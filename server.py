@@ -1,0 +1,462 @@
+import asyncio, collections, contextlib, hashlib, json, os, re, secrets, time
+from pathlib import Path
+from urllib.parse import quote
+
+import httpx
+from argon2 import PasswordHasher
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from redis.asyncio import Redis
+
+slot = os.getenv("SLOT")
+if slot is not None:
+    from worker import app
+else:
+    from routing import Router
+    from agent_templates import Library
+    library = Library(Path("/state/templates.json"))
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_):
+        comms_state.wake()  # deliver what was queued before a restart
+        guided_state.wake()  # and finish an agent that was being created
+        yield
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    keys = json.loads(os.environ["KEYS"])
+    route_keys = json.loads(os.getenv("ROUTE_KEYS", "{}"))
+    router = Router(Path("/state/endpoints.json"), keys)
+    graph = Redis(
+        host="graph",
+        password=os.getenv("GRAPH_PASSWORD"),
+        decode_responses=True,
+        socket_timeout=5,
+    )
+    ph = PasswordHasher()
+    password = Path("/state/password")
+    if not password.exists():
+        password.write_text(ph.hash(os.environ.pop("INITIAL_PASSWORD")))
+    sessions = {}
+    remember_file = Path("/state/remembered.json")
+    profile_file = Path("/state/profile.json")
+    durations = {"session": 43200, "30": 30*86400, "60": 60*86400, "90": 90*86400, "forever": 365*86400}
+    indefinite = 253402300799  # No application deadline. Browsers still cap cookie lifetimes.
+    modes = {}
+
+    def digest(value):
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    def private_json(path, data):
+        temp = path.with_suffix(".new")
+        with temp.open("w", encoding="utf-8") as stream:
+            temp.chmod(0o600)
+            json.dump(data, stream)
+        temp.replace(path)
+
+    # Keep bearer tokens out of persistent storage. A host password reset
+    # replaces the password hash and invalidates all saved sessions too.
+    def restore_sessions():
+        try:
+            data = json.loads(remember_file.read_text())
+            if data["credential"] == digest(password.read_text()):
+                valid = {}
+                for key, expires in data["tokens"].items():
+                    mode = data.get("modes", {}).get(key, "30")
+                    if mode not in durations or mode == "session":
+                        continue
+                    if (expires == indefinite if mode == "forever" else
+                            time.time() < expires <= time.time() + durations[mode]):
+                        valid[key] = expires
+                        modes[key] = mode
+                return valid
+        except (FileNotFoundError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        return {}
+
+    remembered = restore_sessions()
+
+    def persist_sessions():
+        private_json(remember_file, {
+            "credential": digest(password.read_text()),
+            "tokens": remembered, "modes": modes,
+        })
+
+    def revoke(token):
+        sessions.pop(token, None)
+        if token and remembered.pop(digest(token), None) is not None:
+            modes.pop(digest(token), None)
+            persist_sessions()
+
+    profile = json.loads(profile_file.read_text()) if profile_file.exists() else {}
+
+    def owner_headers():
+        return {"x-genesis-owner": quote(profile["name"], safe="")} if profile else {}
+    failures = collections.defaultdict(collections.deque)
+    app.mount("/static", StaticFiles(directory="static"))
+
+    @app.middleware("http")
+    async def guard(req, nxt):
+        if req.scope["path"].startswith("/inference/"):
+            i = req.scope["path"].split("/")[2]
+            bearer = req.headers.get("authorization", "")
+            if (
+                i not in route_keys
+                or not bearer.isascii()
+                or not secrets.compare_digest(bearer, "Bearer " + route_keys[i])
+            ):
+                return JSONResponse({}, 401)
+            length = req.headers.get("content-length", "0")
+            if not length.isdecimal() or len(length) > 12 or int(length) > 40000000:
+                return JSONResponse({}, 413)
+            data = bytearray()
+            async for chunk in req.stream():
+                if len(data) + len(chunk) > 40000000:
+                    return JSONResponse({}, 413)
+                data.extend(chunk)
+            req._body = bytes(data)
+            return await nxt(req)
+        if req.method != "GET" and req.headers.get("x-genesis") != "1":
+            return JSONResponse({}, 403)
+        if req.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({}, 403)
+        upload = req.scope["path"].endswith("/upload") and req.scope["path"].startswith(
+            "/api/"
+        )
+        limit = (
+            50500000
+            if upload
+            else (12000000 if req.scope["path"].endswith("/chat") else 128000)
+        )
+        length = req.headers.get("content-length", "0")
+        if not length.isdecimal() or len(length) > 12:
+            return JSONResponse({}, 400)
+        if int(length) > limit:
+            return JSONResponse({}, 413)
+        if req.scope["path"].startswith("/api/") and req.scope["path"] != "/api/login":
+            token = req.cookies.get("genesis", "")
+            if token not in sessions and remembered.get(digest(token), 0) > time.time():
+                sessions[token] = remembered[digest(token)]
+            if sessions.get(token, 0) <= time.time():
+                return JSONResponse({}, 401)
+        if req.method == "POST":
+            data = bytearray()
+            async for chunk in req.stream():
+                if len(data) + len(chunk) > limit:
+                    return JSONResponse({}, 413)
+                data.extend(chunk)
+            try:
+                if (
+                    not upload
+                    and req.scope["path"] != "/api/logout"
+                    and not isinstance(json.loads(data), dict)
+                ):
+                    return JSONResponse({}, 400)
+            except (ValueError, RecursionError):
+                return JSONResponse({}, 400)
+            req._body = bytes(data)
+        res = await nxt(req)
+        if req.method == "GET" and req.scope["path"] == "/api/profile" and res.status_code == 200:
+            if sessions.get(token) == indefinite:
+                session_cookie(res, req, token, "forever")
+        res.headers.update(
+            {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            }
+        )
+        return res
+
+    @app.get("/signed-in")
+    async def signed_in(req: Request):
+        token = req.cookies.get("genesis", "")
+        return bool(token and max(sessions.get(token, 0), remembered.get(digest(token), 0)) > time.time())
+
+    @app.get("/")
+    async def home():
+        return FileResponse("static/index.html")
+
+    @app.post("/api/login")
+    async def login(req: Request):
+        now = time.time()
+        attempts = failures[req.client.host]
+        while attempts and attempts[0] < now - 60:
+            attempts.popleft()
+        if len(attempts) >= 8:
+            raise HTTPException(429, "Wait a minute before trying again")
+        attempts.append(now)
+        body = await req.json()
+        try:
+            credential = password.read_text()
+            await asyncio.to_thread(ph.verify, credential, body["password"])
+            if password.read_text() != credential:
+                raise ValueError
+        except Exception:
+            raise HTTPException(401, "Incorrect password")
+        attempts.clear()
+        mode = body.get("duration", "30" if body.get("remember") is True else "session")
+        return issue(req, mode, True)
+
+    def session_cookie(res, req, key, mode):
+        res.set_cookie(
+            "genesis", key, httponly=True, samesite="strict",
+            max_age=None if mode == "session" else durations[mode],
+            secure=req.url.scheme == "https" or req.headers.get("x-forwarded-proto") == "https",
+        )
+
+    def issue(req, mode, result):
+        if not isinstance(mode, str) or mode not in durations:
+            raise HTTPException(400, "Choose a sign-in duration")
+        now = time.time()
+        previous = req.cookies.get("genesis")
+        revoke(previous)
+        for token, expires in list(sessions.items()):
+            if expires <= now:
+                sessions.pop(token)
+        key = secrets.token_urlsafe(40)
+        sessions[key] = indefinite if mode == "forever" else now + durations[mode]
+        if req.scope["path"] == "/api/session":
+            for panel in panel_state.open.values():
+                if panel["owner"] == previous:
+                    panel["owner"] = key
+        if mode != "session":
+            for token_hash, expires in list(remembered.items()):
+                if expires <= now:
+                    remembered.pop(token_hash)
+                    modes.pop(token_hash, None)
+            modes[digest(key)] = mode
+            remembered[digest(key)] = sessions[key]
+            persist_sessions()
+        res = JSONResponse(result)
+        session_cookie(res, req, key, mode)
+        return res
+
+    @app.get("/api/session")
+    async def current_session(req: Request):
+        key = req.cookies["genesis"]
+        mode = modes.get(digest(key), "session")
+        return {"duration": mode, "expires": None if mode == "forever" else sessions[key]}
+
+    @app.post("/api/session")
+    async def change_session(req: Request, body: dict):
+        return issue(req, body.get("duration"), True)
+
+    @app.post("/api/logout")
+    async def logout(req: Request):
+        revoke(req.cookies.get("genesis"))
+        r = JSONResponse(True)
+        r.delete_cookie("genesis")
+        return r
+
+    @app.post("/api/password")
+    async def change(req: Request):
+        body = await req.json()
+        value = body.get("password")
+        if not isinstance(value, str) or len(value) < 14:
+            raise HTTPException(400, "Minimum 14 characters")
+        if value != body.get("confirm"):
+            raise HTTPException(400, "New passwords do not match")
+        try:
+            ph.verify(password.read_text(), body["current"])
+        except Exception:
+            raise HTTPException(403, "Incorrect current password")
+        temp = password.with_suffix(".new")
+        temp.write_text(ph.hash(value))
+        temp.chmod(0o600)
+        temp.replace(password)
+        sessions.clear()
+        remembered.clear()
+        modes.clear()
+        remember_file.unlink(missing_ok=True)
+        return True
+
+    @app.get("/api/profile")
+    async def owner_profile():
+        return profile
+
+    @app.post("/api/profile")
+    async def save_profile(req: Request):
+        data = await req.json()
+        limits = {"name": 80, "email": 254, "phone": 40, "location": 160}
+        if data.keys() - limits.keys():
+            raise HTTPException(400, "Unknown profile field")
+        values = {}
+        for field, limit in limits.items():
+            value = data.get(field, "")
+            if not isinstance(value, str) or len(value) > limit or not value.isprintable():
+                raise HTTPException(400, f"Check your {field}")
+            values[field] = value.strip()
+        if not values["name"]:
+            raise HTTPException(400, "Enter your name")
+        if values["email"] and not re.fullmatch(r"[^@\s]+@[^@\s]+", values["email"]):
+            raise HTTPException(400, "Check your email address")
+        private_json(profile_file, values)
+        profile.update(values)
+        return profile
+
+    @app.post("/memory/{i}")
+    async def memory(i: str, req: Request):
+        if i not in keys or not secrets.compare_digest(
+            req.headers.get("x-key", ""), keys[i]
+        ):
+            raise HTTPException(403)
+        body = await req.json()
+        if body == {"reset": True}:
+            await graph.delete("bot" + i)
+            return True
+        q = "MATCH (s:Fact)-[r:LINK]->(o:Fact) RETURN s.name,r.label,o.name ORDER BY r.t DESC LIMIT 100"
+        if body:
+            # Only literal parameters are interpolated, never labels or Cypher expressions.
+            params = " ".join(
+                k + "=" + json.dumps(str(body[k])[:150], ensure_ascii=False)
+                for k in ("a", "b", "c")
+            )
+            q = (
+                "CYPHER "
+                + params
+                + " MERGE (s:Fact {name:$a}) MERGE (o:Fact {name:$c}) MERGE (s)-[r:LINK {label:$b}]->(o) SET r.t=timestamp()"
+            )
+        result = await graph.execute_command("GRAPH.QUERY", "bot" + i, q)
+        return True if body else result[1]
+
+    async def forward(i, action, body):
+        if i not in keys:
+            raise HTTPException(404)
+        try:
+            async with httpx.AsyncClient(timeout=430 if action in ("delegate","inbox") else 35, trust_env=False) as client:
+                r = await client.post(
+                    f"http://bot{i}:8000/run/" + action,
+                    json=body,
+                    headers={"x-key": keys[i], **(owner_headers() if action == "chat" else {})},
+                )
+                return JSONResponse(r.json(), r.status_code)
+        except Exception:
+            return JSONResponse({"detail": "Worker unavailable"}, 503)
+
+    import team, updater
+    updater.install(app,Path("/state/updates.json"))
+    team_state=team.install(app,Path("/state/team.json"),keys,forward)
+    import engines
+    import usage
+    usage.install(app,Path("/state/usage.json"),keys,router.meter)
+    engine_state=engines.install(app,Path("/state/engines.json"),keys,forward,team_state)
+    import panels
+    panel_state=panels.install(app,keys,sessions,forward)
+    import access_settings
+    access_state=access_settings.install(app,Path("/state"),keys,forward)
+    import sync_config
+    reviews=sync_config.install(app,Path("/state"),keys,forward,router)
+    import connections
+    library_state=connections.install(app,Path("/state/connections.json"),keys,forward)
+    import comms
+    comms_state=comms.install(app,Path("/state/comms.db"),keys,forward,team_state)
+    team_state.record=comms_state.record
+    import guided,handbook
+    handbook.install(app)
+    guided_state=guided.install(app,Path("/state/guided.json"),keys,forward,engines=engine_state,access=access_state,
+        connections=library_state,comms=comms_state,team=team_state,router=router)
+    team_state.guided=guided_state
+
+    @app.get("/api/bots")
+    async def bots():
+        replies = await asyncio.gather(*(forward(i, "status", {}) for i in keys))
+        result = []
+        for i, r in zip(keys, replies):
+            data = json.loads(r.body)
+            if not isinstance(data, dict) or "id" in data:
+                data = {"detail": "Worker unavailable"}
+            if i == team_state.overseer and data.get("name"):
+                asks = team_state.waiting()
+                data = {**data, "removals": asks, "pending": (data.get("pending") or 0) + len(asks)}
+            result.append(dict(id=i, **data))
+        return result
+
+    @app.get("/api/templates")
+    async def templates():
+        return library.list()
+
+    @app.post("/api/templates")
+    async def edit_templates(req: Request):
+        return library.update(await req.json())
+
+    @app.get("/api/endpoints")
+    async def endpoint_list():
+        return router.public()
+
+    @app.post("/api/endpoints")
+    async def endpoint_action(req: Request):
+        try:
+            return await router.update(await req.json())
+        except (TypeError, ValueError, KeyError, AttributeError):
+            raise HTTPException(400, "Check endpoint settings")
+
+    @app.get("/inference/{i}/props")
+    @app.get("/inference/{i}/v1/props")
+    @app.get("/inference/{i}/v1/models")
+    @app.post("/inference/{i}/v1/chat/completions")
+    async def inference(i: str, req: Request):
+        op = (
+            "chat/completions"
+            if req.method == "POST"
+            else req.scope["path"].split("/")[-1]
+        )
+        await req.body()
+        task = asyncio.create_task(router.relay(i, req, op))
+
+        async def disconnected():
+            while (await req.receive())["type"] != "http.disconnect":
+                pass
+
+        watch = asyncio.create_task(disconnected())
+        try:
+            await asyncio.wait([task, watch], return_when=asyncio.FIRST_COMPLETED)
+            if not task.done():
+                return JSONResponse({}, 499)
+            return task.result()
+        finally:
+            for pending in (task, watch):
+                if not pending.done():
+                    pending.cancel()
+            await asyncio.gather(task, watch, return_exceptions=True)
+
+    @app.post("/api/{i}/{action}")
+    async def proxy(i: str, action: str, req: Request):
+        if action in ("delegate","engine","inbox","panel","connections","sync-name","web-settings","own-tools"):
+            raise HTTPException(403)
+        if action == "upload":
+            if i not in keys:
+                raise HTTPException(404)
+            mime = req.headers.get("content-type", "")
+            if not mime.startswith("multipart/form-data;"):
+                raise HTTPException(400)
+            async with httpx.AsyncClient(trust_env=False, timeout=60) as client:
+                r = await client.post(
+                    f"http://bot{i}:8000/run/upload",
+                    content=await req.body(),
+                    headers={"x-key": keys[i], "content-type": mime, **owner_headers()},
+                )
+                return JSONResponse(r.json(), r.status_code)
+        body = await req.json()
+        body.pop("_owner", None)
+        if action == "save" and body.get("endpoint"):
+            router.find(body["endpoint"])
+        if action == "delete":
+            if "request" in body:
+                team_state.confirmed(i, body.pop("request"), body.get("confirm"))
+            await engine_state.can_delete(i)
+            guided_state.can_delete(i)
+        result = await forward(i, action, body)
+        if result.status_code==200 and action=="delete":
+            engine_state.wipe(i)
+            guided_state.clear(i)
+            reviews.clear(i)
+            team_state.clear(i)
+            router.meter.clear(i)
+            comms_state.clear(i)
+            library_state.clear(i)
+        if result.status_code == 200 and (
+            action == "delete" or (action == "save" and "endpoint" in body)
+        ):
+            router.bind(i, body.get("endpoint", "") if action == "save" else "")
+        return result
