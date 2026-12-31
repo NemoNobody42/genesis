@@ -60,7 +60,7 @@ OpenClaw and Hermes each need roughly 0.5 to 1 GB of memory for every agent that
 Open the agent and select **Runs on** at the top. The chat history and connections stay. The engine's own notes stay with that engine. An overseer must run on Genesis.
 
 ## The engine's own panel
-An agent on OpenClaw or Hermes has an **OpenClaw settings** or **Hermes settings** button. It opens the engine's own panel, already signed in, for chat apps, skills and anything only that engine has.
+An agent on OpenClaw or Hermes has an **OpenClaw settings** or **Hermes settings** button. It opens the engine's own panel, already signed in, for chat apps, skills and anything only that engine has. After the owner returns, Genesis lists what they changed there. It is already in use in the engine. **Accept changes** only notes it, so they are not asked again. It cannot harm the Genesis setup.
 
 # Writing instructions
 What makes good standing instructions, with an example.

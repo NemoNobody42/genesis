@@ -7,6 +7,23 @@ import time
 from fastapi import HTTPException, Request
 from engines import CATALOG
 
+# What Genesis itself writes into a new engine. These are not the owner's changes.
+STARTING = {
+    "hermes": dict(model="genesis/genesis", provider="custom"),
+    "openclaw": dict(model="genesis/genesis", provider="genesis", heartbeat="0m",
+                     context_window="32768", max_tokens="2048"),
+}
+
+
+def differences(engine, settings, accepted, name):
+    """Changes made in the engine since the last review, or since Genesis set it up."""
+    starting = {k: v for k, v in STARTING.get(engine, {}).items() if k in settings}
+    before = {**starting, **accepted}
+    return [dict(key=k, before=before.get(k, ""), after=settings.get(k, ""))
+            for k in sorted(set(settings) | set(before))
+            # Tools shows the engine's live switches. A name Genesis already uses is not news.
+            if k != "tools" and before.get(k) != settings.get(k) and not (k == "name" and settings.get(k) == name)]
+
 
 def read(path):
     return json.loads(path.read_text()) if path.exists() else {}
@@ -66,8 +83,7 @@ class Reviews:
             match = {k:candidates[0][k] for k in ("id","name")}
         changes = []
         if settings:
-            changes = [dict(key=k,before=accepted.get(k,""),after=settings.get(k,""))
-                       for k in sorted(set(settings)|set(accepted)) if accepted.get(k)!=settings.get(k)]
+            changes = differences(engine, settings, accepted, bot["name"])
         # Bind consent to this scan, the exact diff, the current name and endpoint.
         revision = hashlib.sha256(json.dumps([job,changes,bot["name"],binding,candidates],sort_keys=True).encode()).hexdigest()
         if action == "accept":
@@ -77,7 +93,7 @@ class Reviews:
                 raise HTTPException(409,"No unique matching endpoint")
             if bot["busy"]:
                 raise HTTPException(409,"Wait for this agent to finish")
-            if settings.get("name") and settings["name"]!=accepted.get("name"):
+            if settings.get("name") and settings["name"] not in (accepted.get("name"),bot["name"]):
                 rename = await self.forward(slot,"sync-name",dict(name=settings["name"],previous=bot["name"],engine=engine))
                 if rename.status_code != 200:
                     raise HTTPException(409,"Agent changed. Review again.")

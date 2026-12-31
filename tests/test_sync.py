@@ -2,6 +2,7 @@
 import json
 import time
 from fastapi.responses import JSONResponse
+from sync_config import differences
 from test_boundary import CSRF, ServerCase
 
 
@@ -45,6 +46,26 @@ class ReviewTests(ServerCase):
         self.assertEqual((await post("accept",revision=result["revision"])).status_code,409)
         reviews.clear("0")
         self.assertEqual((await self.http.get("/api/sync?slot=0")).json()["accepted"],{})
+
+    def test_settings_genesis_wrote_are_not_changes(self):
+        hermes = dict(model="genesis/genesis",provider="custom",tools="genesis")
+        claw = dict(model="genesis/genesis",provider="genesis",heartbeat="0m",tools="session_status, genesis__*",
+                    context_window="32768",max_tokens="2048")
+        self.assertEqual(differences("hermes",hermes,{},"Sherlock"),[])
+        self.assertEqual(differences("openclaw",claw,{},"Beau"),[])
+        self.assertEqual(differences("hermes",{**hermes,"name":"Sherlock","tools":"genesis, web"},{},"Sherlock"),[])
+        # An unreadable setting is unknown, not a change.
+        self.assertEqual(differences("openclaw",{"model":"genesis/genesis"},{},"Beau"),[])
+
+    def test_real_changes_are_still_shown(self):
+        start = dict(model="genesis/genesis",provider="custom")
+        self.assertEqual(differences("hermes",{**start,"model":"other/big","channels":"telegram"},{},"S"),
+                         [dict(key="channels",before="",after="telegram"),
+                          dict(key="model",before="genesis/genesis",after="other/big")])
+        away = {**start,"model":"other/big"}
+        self.assertEqual(differences("hermes",away,away,"S"),[])
+        self.assertEqual(differences("hermes",start,away,"S"),[dict(key="model",before="other/big",after="genesis/genesis")])
+        self.assertEqual(differences("hermes",{**start,"name":"New"},{},"S"),[dict(key="name",before="",after="New")])
 
     async def test_name_import_cannot_be_called_directly(self):
         await self.login()

@@ -34,6 +34,11 @@ const trackPanel = (() => {
           ? JSON.stringify(x, null, 2)
           : String(x),
     );
+  // The engine calls Genesis' own model route by an internal name.
+  const shown = (key, x) =>
+    key === "model" && x === "genesis/genesis"
+      ? "Chosen by Genesis"
+      : value(x);
   const label = (key) => esc(key.replaceAll("_", " "));
   const read = (slot) => api("sync?slot=" + encodeURIComponent(slot));
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -65,7 +70,7 @@ const trackPanel = (() => {
     const record = saved
       .map(
         ([key, v]) =>
-          `<dt><small>${label(key)}</small></dt><dd style="margin:0 0 10px;white-space:pre-wrap">${value(v)}</dd>`,
+          `<dt><small>${label(key)}</small></dt><dd style="margin:0 0 10px;white-space:pre-wrap">${shown(key, v)}</dd>`,
       )
       .join("");
     dialog.innerHTML = `<div class="row between"><h2 id="import-title">${esc(agent(slot).name)} · ${esc(engineTitle(engine))}</h2>
@@ -75,22 +80,23 @@ const trackPanel = (() => {
         message || result.error
           ? `<p role="status">${esc(message || result.error)}</p>`
           : changes.length
-            ? `<p>Review changes from the engine. Accepting saves this record in Genesis. A changed agent name also renames the agent here. The engine stays running.</p>
+            ? `<p>These settings changed in ${esc(engineTitle(engine))} and are already in use there. Accepting only notes them here, so you are not asked again. It does not change ${esc(engineTitle(engine))} or how Genesis is set up${changes.some((c) => c.key === "name" && c.after) ? ", apart from the agent’s name" : ""}.</p>
+      ${changes.some((c) => c.key === "model" && c.after && c.after !== "genesis/genesis") ? `<p class="warn">This agent no longer uses the model chosen in Genesis. To go back, open Runs on and choose Sync settings.</p>` : ""}
       ${changes
         .map(
           (
             c,
           ) => `<div style="border-top:1px solid var(--border);padding:12px 0"><strong>${label(c.key)}</strong>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px;margin-top:6px">
-      <div><small>Genesis</small><div style="white-space:pre-wrap">${value(c.key === "name" ? agent(slot).name : c.before)}</div></div>
-      <div><small>From ${esc(engineTitle(engine))}</small><div style="white-space:pre-wrap;color:var(--green)">${value(c.after)}</div></div></div></div>`,
+      <div><small>Before</small><div style="white-space:pre-wrap">${shown(c.key, c.key === "name" ? agent(slot).name : c.before)}</div></div>
+      <div><small>Now in ${esc(engineTitle(engine))}</small><div style="white-space:pre-wrap;color:var(--green)">${shown(c.key, c.after)}</div></div></div></div>`,
         )
         .join("")}`
-            : "<p>There are no new engine settings to import.</p>"
+            : "<p>Nothing has changed in the engine since you last looked.</p>"
       }
       ${review && match ? `<label><input type="checkbox" data-bind> Also route this agent through ${esc(match.name)}</label><p>Leave unchecked to keep the existing inference route.</p>` : ""}
       ${review ? `<div class="row"><button type="button" class="primary" data-accept ${changes.length ? "" : "disabled"}>${changes.length ? "Accept changes" : "Apply endpoint"}</button></div>` : ""}
-      ${record ? `<details style="margin-top:16px" ${changes.length ? "" : "open"}><summary>Confirmed settings in Genesis</summary><dl>${record}</dl></details>` : busy ? "" : "<p>No settings have been confirmed yet.</p>"}
+      ${record ? `<details style="margin-top:16px" ${changes.length ? "" : "open"}><summary>Last accepted settings</summary><dl>${record}</dl></details>` : ""}
       </div>`;
     const close = dialog.querySelector("[data-later]");
     close.onclick = () => done(ticket);
@@ -118,7 +124,7 @@ const trackPanel = (() => {
           if (!valid(ticket)) return done(ticket);
           if (updated.error) throw Error(updated.error);
           refreshLabels(slot, bind?.checked ? match.id : null).catch(() => {});
-          show(ticket, updated, "Settings saved in Genesis.");
+          show(ticket, updated, "Noted. You will only be asked about new changes.");
         } catch (e) {
           show(
             ticket,
@@ -184,7 +190,7 @@ const trackPanel = (() => {
     let snapshot = {};
     try {
       if (manual) {
-        show(ticket, {}, "Reading confirmed settings…", true);
+        show(ticket, {}, "Reading the last review…", true);
         snapshot = await read(slot);
         if (!valid(ticket)) return done(ticket);
         show(ticket, snapshot, "Checking for engine changes…", true);
