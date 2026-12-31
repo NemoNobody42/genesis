@@ -16,7 +16,7 @@ Genesis runs independent agents on the owner's own computer. Each agent has its 
 - **Insights** shows tokens, tasks and tools over time, limits, and the activity log.
 - **Templates** holds reusable roles.
 - **Settings** holds connections (devices, services and tool servers, set up once and then given to agents), model endpoints, the overseer choice, your profile, the look (theme, **Color** and **Vibrancy**), the **Prompt firewall**, updates and **Report a problem**.
-- An agent's own page has **Chat**, **Tools**, **Memory**, **Protocols** and **Activity** at the top, with **Settings** and **Pause** beside its name.
+- An agent's own page has **Chat**, **Tools**, **Memory**, **Protocols** and **Activity** at the top, with **Settings** and **Pause** beside its name. **Activity** is a timeline: each stop is one piece of work, with the time since the one before. **Oldest first** ends at Now, and **Newest first** turns it around.
 
 # Setting up an agent
 The guided setup, page by page, and what to choose on each.

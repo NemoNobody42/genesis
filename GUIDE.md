@@ -163,7 +163,7 @@ A Genesis agent with approved instructions can take on a goal, from chat or with
 1. Open a Genesis agent and describe what you want. Try “Help me plan my week. Ask about my priorities, then propose standing instructions for me to review.”
 2. Read the proposed instructions before approving them. You can keep chatting and refine the role. A model needs tool support to submit a proposal.
 3. Once the role is approved, the agent can create protocols within its permissions. A protocol is a sequence of instructions that can run on demand or on a schedule. For example, ask “Every Monday at 9, summarize my open priorities and ask me to pick three.” Confirm the schedule and time zone. For five-field cron schedules, use named weekdays such as `0 9 * * mon`.
-4. Check Chat for results and Activity for tool attempts. Review **Approvals** for actions that need your decision. Check the agent, destination and arguments before approving. A pending action waits for a day, and the agent works on other things meanwhile. After your decision it continues where it left off. Approval covers that request only.
+4. Check Chat for results and Activity for tool attempts. **Activity** is a timeline with one stop for each piece of work, from oldest to Now. Choose **Newest first** to turn it around. Review **Approvals** for actions that need your decision. Check the agent, destination and arguments before approving. A pending action waits for a day, and the agent works on other things meanwhile. After your decision it continues where it left off. Approval covers that request only.
 5. You can send another message while the agent works. It waits above the message box, where you can take it back, and is read next.
 
 ### Pause and Stop

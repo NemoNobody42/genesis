@@ -319,12 +319,7 @@ async function panel() {
     feed();
   } else if (tab === "Tools") await toolsPanel(p);
   else if (tab === "Activity")
-    p.innerHTML = `<div class="log">${state.logs
-      .map(
-        (l) =>
-          `<div class="line"><small>${date(l.t)}</small> &nbsp; ${esc(l.text.replace(/^Bot (paused|resumed)$/, "Agent $1"))}</div>`,
-      )
-      .join("")}</div>`;
+    p.innerHTML = timelineView(state.logs, current, state.busy);
   else if(tab==="Protocols") p.innerHTML=protocolPanel();
   else {
     let facts = await request("graph");

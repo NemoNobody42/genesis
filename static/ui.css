@@ -1333,14 +1333,6 @@ select[data-slot] {
   break-inside: avoid;
   margin: 0 0 18px;
 }
-.log {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
-  gap: 0 36px;
-}
-.log .line {
-  min-width: 0;
-}
 .settings {
   display: grid;
   gap: 18px;
@@ -1354,6 +1346,13 @@ select[data-slot] {
   gap: 12px 20px;
   padding: 16px 0;
   border-top: 1px solid var(--border);
+}
+/* A heading with buttons keeps clear of the line under it. */
+.row.between:has(+ .setting) {
+  padding-bottom: 16px;
+}
+.row.between:has(+ .setting) h2 {
+  margin: 0;
 }
 .setting:last-of-type {
   padding-bottom: 0;
