@@ -15,7 +15,7 @@ Genesis is a private control panel for independent AI agents. Each one gets its 
 - **Approvals.** Set anything to ask first, and it waits for your yes.
 - **Teamwork.** Agents can message each other, but only along the routes you allow.
 - **Graph memory.** Agents on the Genesis engine remember facts in a local FalkorDB graph that you can read and edit.
-- **Your look.** Glass panels in dark or light, and one slider that recolors everything.
+- **Your look.** Glass panels in dark or light, and sliders that recolor everything.
 
 | Choose devices from sorted groups | Light theme |
 | --- | --- |
