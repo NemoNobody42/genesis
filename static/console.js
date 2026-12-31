@@ -87,12 +87,12 @@ function plane(yaw, pitch, roll) {
     [-cp * sr, cp * cr, sp],
   ];
 }
-// Where ring i of the 19 is. Per cycle each ring makes exactly one more turn than the one before it,
-// so all meet once a cycle, and at 1/2, 1/3, 2/5... of it they gather in 2, 3, 5... evenly spread groups.
-const RING_CYCLE = 240; // seconds, while no agent is busy
+// Three rings are enough to read as orbits. Per cycle each makes exactly one more turn than the
+// one before it, so all three meet as a single ring once a cycle and open up again.
+const RINGS = 3, RING_CYCLE = 120; // seconds, while no agent is busy
 function ringPlane(i, phase) {
-  const turn = (phase / RING_CYCLE) * 2 * Math.PI, own = (i - 9) * turn;
-  return plane(0.5 + 5 * turn, 1.1 + 4 * turn + own, 0.3 + 3 * turn + own);
+  const turn = (phase / RING_CYCLE) * 2 * Math.PI, own = (i - 1) * turn;
+  return plane(0.5 + 3 * turn, 1.1 + 2 * turn + own, 0.3 + turn + own);
 }
 // Keep orbital phase across status refreshes. The center is at SVG (250,150).
 function paintOrbit(active) {
@@ -104,15 +104,15 @@ function paintOrbit(active) {
   root.setAttribute("aria-label", `${active.length} agents, ${count} working, ${active.filter(b => !b.active).length} paused`);
   if (root.firstChild) return;
   root.innerHTML = `<svg viewBox="0 0 500 300" fill="none" aria-hidden="true">
-    <defs><radialGradient id="halo"><stop stop-color="currentColor" stop-opacity=".5"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
+    <defs><radialGradient id="halo"><stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
     <circle cx="250" cy="150" r="140" fill="url(#halo)"/>
-    <g class="rings">${"<circle r='1'/>".repeat(19)}</g>
+    <g class="rings">${"<circle r='1'/>".repeat(RINGS)}</g>
     <circle class="core" cx="250" cy="150" r="20"/><g class="satellites"></g></svg>`;
   const rings = [...root.querySelectorAll(".rings circle")];
   const layer = root.querySelector(".satellites"), core = root.querySelector(".core");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const places = new Map(); // by slot: how far round it is, and how close to the center
-  let phase = 3, speed = 1, last = 0, previous;
+  let phase = 20, speed = 1, last = 0, previous;
   function frame(now) {
     if (!root.isConnected) return;
     requestAnimationFrame(frame);
@@ -124,7 +124,7 @@ function paintOrbit(active) {
     speed += (1 + Math.min(4, busy * .85) - speed) * dt * 2;
     if (!reduce.matches) phase += dt * speed;
     if (previous !== fleet) {
-      layer.innerHTML = fleet.map(b=>`<g class="point ${glow(b)}" ${tinted(b.id)}><line x1="250" y1="150"/><circle class="halo" r="15"/><circle r="6.5"/></g>`).join("");
+      layer.innerHTML = fleet.map(b=>`<g class="point ${glow(b)}" ${tinted(b.id)}><circle class="halo" r="15"/><circle r="6.5"/></g>`).join("");
       previous = fleet;
       for (const id of places.keys()) if (!fleet.some(b=>b.id===id)) places.delete(id);
     }
@@ -151,8 +151,7 @@ function paintOrbit(active) {
         x += (250 + 50*Math.cos(place.berth) - x) * place.near;
         y += (150 + 50*Math.sin(place.berth) - y) * place.near;
       }
-      const [line,glow,dot] = layer.children[i].children;
-      line.setAttribute("x2",x); line.setAttribute("y2",y);
+      const [glow,dot] = layer.children[i].children;
       for (const circle of [glow,dot]) {
         circle.setAttribute("cx",x); circle.setAttribute("cy",y);
         // Nearer looks larger.

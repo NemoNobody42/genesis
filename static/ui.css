@@ -461,10 +461,6 @@ aside .agent-link small:empty {
 .point.off .halo {
   opacity: 0;
 }
-.point line {
-  stroke: currentColor;
-  opacity: 0.35;
-}
 .point.busy .halo {
   animation: signal 1.6s ease-in-out infinite;
 }
