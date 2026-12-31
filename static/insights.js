@@ -7,7 +7,7 @@ const took = (ms) => (!ms ? "–" : ms < 1000 ? "under 1 s" : ms < 60000 ? Math.
 const many = (n, one, more = one + "s") => `${whole(n)} ${n === 1 ? one : more}`;
 const nameOf = (slot) => bots.find((b) => b.id === slot)?.name || "";
 const dayLabel = (t) =>
-  insightDays === 1 ? clock(t) : new Date(t * 1000).toLocaleDateString([], { weekday: insightDays === 7 ? "short" : undefined, month: "short", day: "numeric" });
+  insightDays === 1 ? clock(t) : new Date(t * 1000).toLocaleDateString([], { weekday: insightDays === 7 && innerWidth > 700 ? "short" : undefined, month: "short", day: "numeric" });
 async function renderInsights() {
   $("section").innerHTML = `<div class="row between"><h1>Insights</h1><div class="row periods" role="group" aria-label="Period">${PERIODS.map(([n, text]) => `<button type="button" data-period="${n}" aria-pressed="${n === insightDays}">${text}</button>`).join("")}</div></div>
  <div id="insight-body"><p role="status">Counting.</p></div>

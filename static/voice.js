@@ -243,7 +243,7 @@ async function talkFree() {
   ear?.cancel();
   const me = (talking = { slot });
   modal.classList.remove("wide", "full");
-  modal.innerHTML = `<div class="talk-room" ${tinted(slot)}><h2>${esc(name)}</h2><button type="button" class="orb" data-voice="turn" aria-label="Finish speaking, or interrupt"></button><p id="talk-state" role="status"></p><p id="talk-text"></p><div class="row finish">${btn("close", "End talk")}</div></div>`;
+  modal.innerHTML = `<div class="talk-room" ${tinted(slot)}><h2>${esc(name)}</h2><button type="button" class="orb" data-voice="turn" aria-label="Finish speaking, or interrupt"></button><p id="talk-state" role="status"></p><p id="talk-text"></p>${btn("close", "End talk")}</div>`;
   if (!modal.open) modal.showModal();
   const orb = modal.querySelector(".orb"),
     live = () => talking === me && modal.open && orb.isConnected,
@@ -289,7 +289,7 @@ async function talkFree() {
 }
 // Leaving a page or closing the window ends listening and speaking.
 document.addEventListener("close", () => {
-  if (!talking) return;
+  if (!talking || modal.open) return; // told late, about a window that was open before
   talking = null;
   ear?.cancel();
   hush();
@@ -355,11 +355,11 @@ async function voiceEditor() {
   modal.classList.add("wide");
   modal.innerHTML = `<form id="voice-form"><div class="row between"><h2>Voice</h2>${btn("close", "Cancel", "", "plain")}</div>
  <div class="voice-path"><section><h3>${icon("mic")}Listen</h3><p>Turns what you say into text.</p>${modeChoice("listen", l.mode, "Chrome and Edge may send the sound to Google or Microsoft.")}
- <div data-mode="listen server"><label>Address<input name="listen-url" type="url" placeholder="http://localhost:8000/v1" value="${esc(l.url)}"></label><label>Model<input name="listen-model" value="${esc(l.model)}"></label><label>Key<input name="listen-token" type="password" autocomplete="off" placeholder="If it needs one" value="${esc(l.token)}"></label></div>
+ <div data-mode="listen server"><label>Address<input name="listen-url" type="url" placeholder="http://localhost:8000/v1" value="${esc(l.url)}"></label><div class="voice-pair"><label>Model<input name="listen-model" value="${esc(l.model)}"></label><label>Key<input name="listen-token" type="password" autocomplete="off" placeholder="If it needs one" value="${esc(l.token)}"></label></div></div>
  <div data-mode="listen browser server"><label>Language<input name="language" placeholder="Automatic" maxlength="8" value="${esc(l.language)}"></label><label class="check"><input type="checkbox" name="send" ${voice.send ? "checked" : ""}><span>Send right after speaking</span></label><button type="button" data-voice="hear">Test listening</button><p id="heard" role="status"></p></div></section>
- <section><h3>${icon("chat")}Think</h3><p>Your agent answers with its own model, tools and permissions. Actions that need your approval still wait for a click.</p>${btn("endpoints", "Choose models")}</section>
+ <section><h3>${icon("wave")}Think</h3><p>Your agent answers with its own model, tools and permissions. Actions that need your approval still wait for a click.</p>${btn("endpoints", "Choose models")}</section>
  <section><h3>${icon("sound")}Speak</h3><p>Reads answers aloud.</p>${modeChoice("speak", s.mode, "Free. The voices of this device.")}
- <div data-mode="speak server"><label>Address<input name="speak-url" type="url" placeholder="http://localhost:8880/v1" value="${esc(s.url)}"></label><label>Model<input name="speak-model" value="${esc(s.model)}"></label><label>Key<input name="speak-token" type="password" autocomplete="off" placeholder="If it needs one" value="${esc(s.token)}"></label></div>
+ <div data-mode="speak server"><label>Address<input name="speak-url" type="url" placeholder="http://localhost:8880/v1" value="${esc(s.url)}"></label><div class="voice-pair"><label>Model<input name="speak-model" value="${esc(s.model)}"></label><label>Key<input name="speak-token" type="password" autocomplete="off" placeholder="If it needs one" value="${esc(s.token)}"></label></div></div>
  <div data-mode="speak browser server"><label>Voice<input name="voice" list="voices" placeholder="Default" value="${esc(s.voice)}"></label><label>Speed <output id="pace">${s.speed}</output><input name="speed" type="range" min="0.5" max="2" step="0.05" value="${s.speed}"></label><label class="check"><input type="checkbox" name="aloud" ${voice.aloud ? "checked" : ""}><span>Read every new answer aloud<small>In the chat you have open.</small></span></label><button type="button" data-voice="try">Test speaking</button></div></section></div>
  <datalist id="voices"></datalist>
  ${named.length ? `<div data-mode="speak browser server"><h3>A voice for each agent</h3><div class="voice-agents">${named.map((b) => `<label>${esc(b.name)}<input name="agent-${b.id}" list="voices" placeholder="Same as above" value="${esc(voice.agents[b.id]?.voice || "")}"></label>`).join("")}</div></div>` : ""}

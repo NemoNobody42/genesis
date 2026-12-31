@@ -106,3 +106,34 @@
     animation: none !important;
   }
 }
+#voice-form input[type="range"] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+}
+#voice-form .finish {
+  margin-top: 10px;
+}
+.picker .row[hidden],
+.group-items > .row[hidden] {
+  display: none;
+}
+#session-form {
+  margin-top: 14px;
+}
+@media (max-width: 800px) {
+  .composer select {
+    flex: 1 1 76px;
+    min-width: 0;
+  }
+  .composer .tool {
+    width: 42px;
+    min-height: 44px;
+  }
+}
+.voice-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}

@@ -45,7 +45,7 @@ function picker(node, { chosen, empty = "", changed = () => {} }) {
     for (const b of node.querySelectorAll("[data-pick-group]"))
       b.dataset.pickGroup === group && !word ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current");
     node.querySelector(".group-items").innerHTML = items.length
-      ? `<div class="row between"><h4>${esc(word ? "Search results" : group || "Everything")}</h4>${main.length > 1 ? `<button type="button" class="plain" data-pick-all="${all ? "" : 1}">${all ? "Clear these" : `Select these ${main.length}`}</button>` : ""}</div>${main.length ? grid(main) : "<p>Only technical details here.</p>"}${rest.length ? `<details class="fold" ${main.length ? "" : "open"}><summary></summary>${grid(rest)}</details>` : ""}`
+      ? `<div class="row between" ${!word && !group && groups().length < 2 ? "hidden" : ""}><h4>${esc(word ? "Search results" : group || "Everything")}</h4>${main.length > 1 ? `<button type="button" class="plain" data-pick-all="${all ? "" : 1}">${all ? "Clear these" : `Select these ${main.length}`}</button>` : ""}</div>${main.length ? grid(main) : "<p>Only technical details here.</p>"}${rest.length ? `<details class="fold" ${main.length ? "" : "open"}><summary></summary>${grid(rest)}</details>` : ""}`
       : `<p>${list.length ? "Nothing matches." : empty}</p>`;
     counts();
   }
