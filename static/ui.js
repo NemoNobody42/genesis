@@ -23,6 +23,10 @@ const paths = {
   link: "M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3",
   tune: "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   mail: "M3 5h13v9H9l-4 4v-4H3zM19 9h2v9h-2v3l-3-3h-5",
+  mic: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+  wave: "M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4",
+  sound: "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
+  mute: "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6",
   chart: "M4 20V11M10 20V4M16 20v-7M21 20H3",
   home: "M3 11l9-8 9 8v10H3zM9 21v-7h6v7",
 };
@@ -276,7 +280,7 @@ const styled = (text) =>
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/^( *)[-*] +/gm, "$1• ");
 const bubble = (m, name, slot) =>
-  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small><br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${m.role === "user" ? esc(m.text) : styled(m.text)}</div>`;
+  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${m.role === "user" ? esc(m.text) : styled(m.text)}</div>`;
 // Pages of older messages, kept while this agent stays open.
 let older = { slot: null, rows: [], end: false };
 function feed() {
@@ -293,6 +297,7 @@ function feed() {
       .join("") + (state.busy ? `<p role="status">${state.pausing ? "Finishing the current step, then pausing. Stop ends it now." : "Working…"}</p>` : "") +
     (state.asks.length ? `<div class="asks">${state.asks.map((a) => `<div><small>Read next</small><span>${esc(a.text)}</span><button type="button" class="plain" data-act="unask:${a.id}" aria-label="Remove this message">×</button></div>`).join("")}</div>` : "") ||
     '<div class="empty"><h2>Start a conversation</h2><p>Ask a question, paste an image or drop files here.</p></div>';
+  answered();
   roomReview();
   const send = $("#send"),
     stop = $("#stop"),
@@ -309,7 +314,7 @@ async function panel() {
   let p = $("#panel"),
     c = state.config;
   if (tab === "Chat") {
-    p.innerHTML = `${roster()}<div id="feed"></div><div id="review"></div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select><button id="send" class="primary">Send</button><button type="button" id="stop" class="primary stop" data-act="stop" hidden>Stop</button><div id="files"></div></form>`;
+    p.innerHTML = `${roster()}<div id="feed"></div><div id="review"></div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select>${voiceButtons()}<button id="send" class="primary">Send</button><button type="button" id="stop" class="primary stop" data-act="stop" hidden>Stop</button><div id="files"></div></form>`;
     setupFiles();
     feed();
   } else if (tab === "Tools") await toolsPanel(p);

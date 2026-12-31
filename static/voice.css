@@ -1,0 +1,108 @@
+/* Voice: buttons in the chat, the hands-free talk, and its settings. */
+.composer .tool {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+}
+.composer .tool[hidden] {
+  display: none;
+}
+#mic[aria-pressed="true"] {
+  border-color: var(--red);
+  color: var(--red);
+  box-shadow: 0 0 0 calc(var(--level, 0) * 9px) color-mix(in oklab, var(--red) 25%, transparent);
+}
+.bubble .read {
+  float: right;
+  margin: -3px -4px 0 8px;
+  padding: 3px 5px;
+  opacity: 0.55;
+}
+.bubble .read:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.talk-room {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.talk-room .orb {
+  width: 132px;
+  height: 132px;
+  margin: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--tint) 55%, white), var(--tint) 60%);
+  box-shadow: 0 0 calc(24px + var(--level, 0) * 70px) color-mix(in oklab, var(--tint) 60%, transparent);
+  scale: calc(1 + var(--level, 0) * 0.16);
+  transition:
+    scale 0.09s linear,
+    box-shadow 0.09s linear;
+}
+.orb[data-mode="think"] {
+  animation: orb-think 1.7s ease-in-out infinite alternate;
+}
+.orb[data-mode="speak"] {
+  animation: orb-speak 0.5s ease-in-out infinite alternate;
+}
+@keyframes orb-think {
+  to {
+    opacity: 0.45;
+  }
+}
+@keyframes orb-speak {
+  to {
+    scale: 1.07;
+  }
+}
+#talk-text {
+  max-width: 44ch;
+  max-height: 9.6em;
+  min-height: 3.2em;
+  overflow: hidden;
+  color: var(--sub);
+}
+.talk-room p {
+  margin: 0;
+}
+.voice-path {
+  display: grid;
+  grid-template-columns: 1fr 0.7fr 1fr;
+  gap: 16px;
+  margin: 14px 0;
+}
+.voice-path section {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--pane-raised);
+}
+.voice-path h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 0;
+}
+.voice-path h3 svg {
+  width: 17px;
+  height: 17px;
+}
+.voice-agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 16px;
+}
+@media (max-width: 800px) {
+  .voice-path {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb {
+    animation: none !important;
+  }
+}

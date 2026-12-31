@@ -82,6 +82,7 @@ function renderSettings() {
  ${row("Endpoints", list.length ? `${connected} of ${list.length} connected. Set servers, keys, priority and assignments.` : "Add a model server so your agents can respond.", btn("endpoints", "Manage endpoints", "web"))}
  </section>
  <section class="box" id="set-safety"></section>
+ <section class="box" id="set-voice"></section>
  <section class="box" id="set-links" aria-labelledby="set-connections"></section>
  <section class="box" aria-labelledby="set-agents"><h2 id="set-agents">Agents</h2>
  ${

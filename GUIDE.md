@@ -111,6 +111,10 @@ The installation default follows the model configuration from .env until you edi
 - **Agent assignments** lets you pin an agent to one endpoint, without fallback. You can also select the server during deployment. A disabled or unavailable pinned server stops inference for that agent.
 - Only enable endpoints trusted with the conversation and tool output. New endpoints require opt-in for files and folder images. The original installation default retains file access. Pin an agent to prevent sending its data to a fallback. The same router handles Genesis, OpenClaw and Hermes.
 
+### Voice
+
+**Settings → Set up voice** chooses how speech becomes text and how answers are read. Each side can use the browser, or a server with OpenAI's `/audio/transcriptions` and `/audio/speech` addresses, such as a local Whisper or Kokoro server. The console calls that server, keeps its key in `voice.json`, and stores no recordings. The voice list comes from `/audio/voices` where a server offers it. Browser speech recognition may use its maker's servers. The microphone needs localhost or HTTPS.
+
 ### Files in chat
 
 Use the **+** button (**Attach files**), drag files onto chat, or paste an image into the message box. Add a question and send. Up to six files and 50 MB total per message are accepted. A message with files goes to the configured model directly, and that one answer cannot use tools. The earlier chat comes along. Only enable file access on local endpoints if files must stay on the PC. The text read from a file stays with the chat, so you can ask about it later. Pictures are seen once; attach one again to ask about another detail.

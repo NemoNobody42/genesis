@@ -208,6 +208,19 @@ OpenClaw and Hermes keep their own notes instead. The **Memory** tab of Genesis 
 
 Long chats never stop an agent. The newest part stays in full and older parts become short notes. A Genesis agent can still search the full history.
 
+# Voice
+Talking with agents instead of typing.
+
+Open **Settings** and select **Set up voice**. A talk goes through three steps, and each can be chosen.
+
+- **Listen** turns speech into text. **This browser** needs no setup, but Chrome and Edge may send the sound to Google or Microsoft. **A server of yours** keeps it at home, for example a local Whisper server with OpenAI's audio addresses.
+- **Think** is the agent itself, with its own model, tools and permissions. Actions that need approval still wait for a click.
+- **Speak** reads answers aloud, with the voices of this device or a server such as Kokoro. Each agent can have its own voice.
+
+In a chat, the microphone button dictates a message, and the wave button starts a hands-free talk: speak, pause, listen, and speak again. Press the circle to interrupt. The speaker on an answer reads it aloud. Turn on **Read every new answer aloud** to have that happen by itself.
+
+Browsers allow the microphone only when Genesis is opened on its own computer or over HTTPS. Recordings are not stored.
+
 # Models and endpoints
 Connecting a model and choosing which agent uses it.
 

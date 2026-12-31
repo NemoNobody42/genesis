@@ -378,6 +378,8 @@ else:
     import connections
     library_state=connections.install(app,Path("/state/connections.json"),keys,forward)
     import cloud
+    import voice
+    voice_state=voice.install(app,Path("/state/voice.json"),keys)
     cloud.install(app,Path("/state/cloud.json"),keys,library_state)
     comms_state=comms.install(app,Path("/state/comms.db"),keys,forward,team_state)
     team_state.record=comms_state.record
@@ -486,6 +488,7 @@ else:
             team_state.clear(i)
             router.meter.clear(i)
             oversight_state.clear(i)
+            voice_state.clear(i)
             comms_state.clear(i)
             library_state.clear(i)
         if result.status_code == 200 and (
