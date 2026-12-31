@@ -13,8 +13,8 @@ Genesis runs independent agents on the owner's own computer. Each agent has its 
 - **Overview** shows every agent, what it did recently, what it does next, and how busy the computer is.
 - **Approvals** holds actions that wait for the owner.
 - **Communications** sets which agents may message each other and shows what they said.
-- **Connections** holds devices, services and tool servers, set up once and then given to agents.
 - **Templates** holds reusable roles.
+- **Settings** holds connections (devices, services and tool servers, set up once and then given to agents), model endpoints, the overseer choice, your profile and updates.
 - An agent's own page has **Chat**, **Tools**, **Memory**, **Protocols** and **Activity** at the top, with **Settings** and **Pause** beside its name.
 
 # Setting up an agent
@@ -116,7 +116,7 @@ A connection is set up once, then given to agents one by one. Genesis keeps the 
 
 ## Home Assistant
 1. In Home Assistant, open your profile, then Security, and create a long-lived access token. A separate account with few rights is safest.
-2. In Genesis open **Connections** and select **Add connection**. Choose Home Assistant.
+2. In Genesis open **Settings** and select **Add connection** under **Connections**. Choose Home Assistant.
 3. Enter the address, such as http://homeassistant.local:8123, and the token. If that name does not work from Genesis, use the IP address.
 4. Select **Load list** and tick the devices agents may use.
 5. Allow switching only if needed. It covers turning listed lights and switches on and off.
@@ -129,7 +129,7 @@ Choose MCP server and enter its address. It must support Streamable HTTP. Older 
 Choose API for one fixed address. Describe what it does and what to send. Addresses with a question mark are refused. Put the key in the token field.
 
 ## Give, change or take away access
-Use the agent's **Tools** tab or the **Connections** page. **Remove access** applies from the next message. Start with **Ask me each time** and change to **Allowed** once it behaves well.
+Use the agent's **Tools** tab or **Settings** → **Connections** → **Choose who uses them**. **Remove access** applies from the next message. Start with **Ask me each time** and change to **Allowed** once it behaves well.
 
 # Approvals
 Actions that wait for the owner.

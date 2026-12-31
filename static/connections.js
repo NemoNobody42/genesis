@@ -54,12 +54,27 @@ function drawConnections() {
 // Both screens show the same grants, so a change redraws whichever is open.
 function redrawGrants(focus) {
   if (current === "connections") drawConnections();
+  else if (current === "settings") drawLinkRows();
   else if ($("#agent-links")) drawAgentLinks();
   if (focus)
     (
       document.querySelector(`[data-give="${focus}"]`) ||
       document.querySelector(`[data-scope="${focus}"]`)
     )?.focus();
+}
+// The short list in Settings. Who may use each one is on the page behind it.
+function drawLinkRows() {
+  const node = $("#set-links");
+  if (!node) return;
+  const users = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name)).join(", ");
+  node.innerHTML = `<div class="row between"><h2 id="set-connections">Connections</h2><div class="row">${links.length ? btn("connections", "Choose who uses them", "link") : ""}<button type="button" data-link-edit="">${icon("add")}Add connection</button></div></div>${
+    links.map((i) => `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${esc(covers(i))}. ${users(i) ? "Used by " + users(i) : "No agent uses it yet"}.</p></div><button type="button" data-link-edit="${i.id}">Edit<span class="sr-only"> ${esc(i.name)}</span></button></div>`).join("") ||
+    "<p>Add your home, a tool server or a web API once, then choose which agents may use it.</p>"
+  }`;
+}
+async function showLinks() {
+  links = await api("connections");
+  if (current === "settings") drawLinkRows();
 }
 async function renderConnections() {
   links = await api("connections");
@@ -326,7 +341,11 @@ document.addEventListener("submit", async (e) => {
     redrawGrants();
     // Added from an agent's page: go straight on to what that agent may use.
     if (slot && made) grantEditor(made.id, slot);
-    else modal.close();
+    else {
+      modal.close();
+      // A new one is of no use until an agent has it.
+      if (made && current === "settings") await load("connections");
+    }
   } catch (err) {
     notice(err.message);
   }

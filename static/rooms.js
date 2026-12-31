@@ -6,14 +6,15 @@ function shell(id,active,free){
  const lead=active.find(b=>b.id===teamState.overseer)
  const titles={templates:"Templates",approvals:"Approvals",settings:"Settings",updates:"Updates",endpoints:"Endpoints",comms:"Communications",connections:"Connections",guided:"Set up an agent",handbook:"Handbook"}
  app.innerHTML=`<aside>${brand}<button type="button" class="menu" data-menu aria-expanded="false">Menu</button>
- ${link("home","Overview","grid",id===null)}${link("approvals",`Approvals <b>${n||""}</b>`,"key")}${link("comms",`Communications <b>${mail.waiting.length||""}</b>`,"mail")}${link("connections","Connections","link")}${link("templates","Templates","web")}
+ ${link("home","Overview","grid",id===null)}${link("approvals",`Approvals <b>${n||""}</b>`,"key")}${link("comms",`Communications <b>${mail.waiting.length||""}</b>`,"mail")}${link("templates","Templates","web")}
  ${lead?"<small>Overseer</small>"+agent(lead):""}<small>Agents</small>${active.filter(b=>b!==lead).map(agent).join("")}
- ${link("new","Deploy agent","add",id==="guided")}<div class="push"></div>${link("handbook","Handbook","book",id==="handbook")}${link("settings","Settings","genesis",["settings","updates","endpoints"].includes(id))}${btn("logout","Sign out","exit")}</aside>
- <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["updates","endpoints"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
+ ${link("new","Deploy agent","add",id==="guided")}<div class="push"></div>${link("handbook","Handbook","book",id==="handbook")}${link("settings","Settings","genesis",["settings","updates","endpoints","connections"].includes(id))}${btn("logout","Sign out","exit")}</aside>
+ <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["updates","endpoints","connections"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
 }
 function workspaceSettings(){
  renderSettings()
  showSession()
+ showLinks().catch(e=>notice(e.message))
  $(".settings").insertAdjacentHTML("beforeend",`<form class="box" id="team"><h2>Overseer</h2>
  <p>Choose one Genesis agent to see team status and delegate tasks from chat. Each recipient uses its own permissions. Results return to the overseer.</p>
  <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><button class="primary">Save overseer</button></form>

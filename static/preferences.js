@@ -58,13 +58,14 @@ function renderSettings() {
  <section class="box" aria-labelledby="set-inference"><h2 id="set-inference">Inference</h2>
  ${row("Endpoints", list.length ? `${connected} of ${list.length} connected. Set servers, keys, priority and assignments.` : "Add a model server so your agents can respond.", btn("endpoints", "Manage endpoints", "web"))}
  </section>
+ <section class="box" id="set-links" aria-labelledby="set-connections"></section>
  <section class="box" aria-labelledby="set-agents"><h2 id="set-agents">Agents</h2>
  ${
    agents
      .map((b) =>
        row(
          `${icon(glyph(b.name))}${esc(b.name)}`,
-         `${engineTitle(b.engine)} · Slot ${Number(b.id) + 1} · ${b.busy ? "Working" : b.active ? "Running" : "Paused"}`,
+         `${engineTitle(b.engine)} · Slot ${b.id} · ${b.busy ? "Working" : b.active ? "Running" : "Paused"}`,
          `<div class="row"><button type="button" data-pick="${esc(b.id)}">Engine<span class="sr-only"> for ${esc(b.name)}</span></button>` +
            btn(
              "agentsettings:" + esc(b.id),

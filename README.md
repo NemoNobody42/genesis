@@ -52,7 +52,7 @@ To change an agent later, select **Settings** at the top of its page, or the sli
 
 The original is only read. It keeps running and is never changed, so decide yourself whether to turn it off. Passwords, keys, chat accounts, chat history and tool switches are not copied. Files over 1 MB, more than 20 MB in total and files that look like credentials are left out. Notes are copied as they are, so check them if you ever told the agent a password. The search runs only when you ask.
 
-Open **Templates** to create reusable roles or duplicate an existing one. Edit a saved template to change its instructions, engine or recurring task for future deployments. Existing agents retain their own settings. Leave secrets out of templates and set up credentials under **Connections**.
+Open **Templates** to create reusable roles or duplicate an existing one. Edit a saved template to change its instructions, engine or recurring task for future deployments. Existing agents retain their own settings. Leave secrets out of templates and set up credentials under **Settings → Connections**.
 
 Each installed engine has its own credentials and persistent volume. Switching keeps the chat history. Its connections come along. The overseer must run on Genesis. To free memory, switch back to Genesis and choose **Uninstall**. Do this before deleting the agent, because the engine stays with the slot. Its data volume is kept. A gateway needs a local model server too. **Settings → Endpoints** lists available models. Send a message to test the selected gateway.
 
@@ -182,7 +182,7 @@ An OpenClaw or Hermes tool acts without Genesis approvals. **Run shell commands*
 
 ### Connections
 
-Open **Connections** to set up a service once, then select **Give access** beside an agent. Tick the tools or devices that agent may use, and choose **Ask me each time** or **Allowed**. Nothing is ticked until you choose it, and two agents can have different tools from the same connection. A web API is a single address, so there is only the permission to choose.
+Open **Settings → Connections** to set up a service once, then select **Give access** beside an agent. Tick the tools or devices that agent may use, and choose **Ask me each time** or **Allowed**. Nothing is ticked until you choose it, and two agents can have different tools from the same connection. A web API is a single address, so there is only the permission to choose.
 
 The agent's **Tools** tab has the same controls, and **Add connection** there sets up a new service for that agent. Use **Choose tools** or **Choose devices** to change the selection, and **Remove access** to take it away. If you remove a tool from the connection itself, agents lose it too, and an agent left with nothing loses access. Access given in an earlier version covers the whole connection until you choose specific items.
 
