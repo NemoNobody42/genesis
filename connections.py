@@ -23,11 +23,15 @@ LIMIT = 12  # connections for one agent
 TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API"}
 
 
-def reachable(url):
+def reachable(url, kind=""):
     """Inside a container "localhost" is the container, not the owner's computer."""
     u = urlsplit(url.strip())
     if u.hostname in ("localhost", "127.0.0.1", "::1"):
         u = u._replace(netloc="host.docker.internal" + (f":{u.port}" if u.port else ""))
+    if kind == "ha":
+        # Home Assistant lives at the root. A pasted page or API address, such as
+        # /api/mcp or /lovelace/0, would break every request made from it.
+        u = u._replace(path="", query="", fragment="")
     return urlunsplit(u)
 
 
@@ -35,6 +39,9 @@ class Library:
     def __init__(self, path, keys, forward):
         self.path, self.keys, self.forward = path, keys, forward
         self.items = json.loads(path.read_text(encoding="utf8")) if path.exists() else []
+        for i in self.items:
+            if i["kind"] == "ha":
+                i["url"] = reachable(i["url"], "ha")
         self.lock = asyncio.Lock()
 
     def save(self):
@@ -78,7 +85,7 @@ class Library:
             item = {
                 "name": str(body.get("name") or "").strip()[:48] or TITLES[body["kind"]],
                 "kind": body["kind"],
-                "url": reachable(body["url"]),
+                "url": reachable(body["url"], body["kind"]),
                 "token": str(body.get("token") or ""),
                 "allow": list(dict.fromkeys(x.strip() for x in body.get("allow") or [] if x.strip()))[:400],
                 "method": body.get("method") or "GET",
@@ -116,6 +123,8 @@ class Library:
         except httpx.HTTPStatusError as error:
             if error.response.status_code in (401, 403):
                 raise HTTPException(400, "The service refused this token")
+            if error.response.status_code == 404:
+                raise HTTPException(400, "The service is there, but not at this address. Check the part after the port number.")
             raise HTTPException(400, f"The service answered with error {error.response.status_code}")
         except Exception:
             raise HTTPException(400, "Could not reach this service. Check the address and token.")
@@ -147,7 +156,7 @@ class Library:
                     if i["agents"].get(slot) == "deny":
                         del i["agents"][slot]
                 self.save()
-            if loose or {c.get("ref"): (c.get("policy"), c.get("allow")) for c in found} != {c["ref"]: (c["policy"], c["allow"]) for c in self.given(slot)}:
+            if loose or {c.get("ref"): (c.get("policy"), c.get("allow"), c.get("url")) for c in found} != {c["ref"]: (c["policy"], c["allow"], c["url"]) for c in self.given(slot)}:
                 try:
                     await self.push(slot)
                 except HTTPException:

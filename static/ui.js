@@ -114,6 +114,40 @@ async function follow(id = current) {
   if (tab === "Chat") feed();
   else if (!["Memory", "Tools"].includes(tab)) await panel();
 }
+// The address remembers the open page, so a refresh returns to it and Back works.
+const agentId = (id) => /^\d+$/.test(id || "");
+function place() {
+  if (current === null) return "";
+  if (agentId(current)) return `agent/${current}/${tab}`;
+  if (current === "guided" && setupItem()) return ["guided", setupOpen, $("[data-setup-form]")?.dataset.setupForm].filter(Boolean).join("/");
+  if (current === "handbook" && bookPage) return "handbook/" + encodeURIComponent(bookPage);
+  return current;
+}
+function mark() {
+  if (current === "login") return;
+  const at = place(),
+    now = location.hash.slice(1);
+  if (at !== now) history[now || at ? "pushState" : "replaceState"](null, "", location.pathname + location.search + (at ? "#" + at : ""));
+}
+async function goTo(at) {
+  const [page, one, two] = at.split("/");
+  if (page === "agent" && agentId(one)) {
+    tab = ["Chat", "Tools", "Memory", "Protocols", "Activity"].includes(two) ? two : "Chat";
+    return load(one);
+  }
+  if (page === "guided") {
+    setupOpen = one || null;
+    setupPage = two in setupPages ? two : null;
+  }
+  if (page === "handbook") bookPage = one ? decodeURIComponent(one) : "";
+  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "updates", "endpoints"];
+  return load(pages.includes(page) ? page : null);
+}
+addEventListener("popstate", () => {
+  if (current === "login") return;
+  modal.close();
+  goTo(location.hash.slice(1)).catch((e) => notice(e.message));
+});
 async function load(id = null) {
   clearInterval(timer);
   if (!profile.name) {
@@ -121,7 +155,10 @@ async function load(id = null) {
     if (!profile.name) return editProfile(true);
   }
   [bots,endpoints,templates,teamState,engineState,mail]=await Promise.all(["bots","endpoints","templates","team","engines","comms?brief=1"].map(path=>api(path)));
+  // A bookmarked agent may have been deleted since.
+  if (agentId(id) && !bots.find((b) => b.id === id)?.name) id = null;
   current = id;
+  if (!["guided", "handbook"].includes(id)) mark(); // those two mark their own page
   let active = bots.filter((b) => b.name),
     free = bots.find((b) => b.name === null);
   shell(id,active,free);
@@ -428,6 +465,7 @@ document.addEventListener("click", async (e) => {
     }
     if (act === "logout") {
       await api("logout", {});
+      history.replaceState(null, "", location.pathname);
       login();
     }
     if (act === "profile") return editProfile(false);
@@ -501,7 +539,7 @@ document.addEventListener("submit", async (e) => {
     }
     if (f.id === "login") {
       await api("login", { password: f.elements.password.value, duration: f.elements.duration.value });
-      await load();
+      await goTo(location.hash.slice(1)).catch(() => load());
     }
     if (f.id === "profile-form") {
       profile = await api("profile", Object.fromEntries(new FormData(f)));
@@ -583,7 +621,7 @@ document.addEventListener("submit", async (e) => {
 });
 async function boot() {
   const result = await fetch("/signed-in", {cache:"no-store"});
-  if (result.ok && (await result.json()) === true) return load();
+  if (result.ok && (await result.json()) === true) return goTo(location.hash.slice(1)).catch(() => load());
   login();
 }
 boot().catch(err=>{ login(); notice(err.message); });

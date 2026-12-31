@@ -1,6 +1,7 @@
 // The handbook. Agents look things up in the same text with their handbook tool.
-let handbook = null;
-async function renderHandbook(page = "") {
+let handbook = null,
+  bookPage = ""; // the page that is open
+async function renderHandbook(page = bookPage) {
   handbook ||= await api("handbook");
   if (current !== "handbook") return;
   $("section").innerHTML = `<h1>Handbook</h1><p>How to set up and run your agents. They can look things up here too, so you can also just ask one.</p>
@@ -10,6 +11,8 @@ async function renderHandbook(page = "") {
 }
 function openPage(i) {
   const p = handbook[i];
+  bookPage = p.title;
+  mark();
   document.querySelectorAll("[data-book]").forEach((b) => (Number(b.dataset.book) === i ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   $(".book article").innerHTML =
     `<h2 tabindex="-1">${esc(p.title)}</h2><p>${esc(p.summary)}</p>` +

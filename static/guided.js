@@ -34,6 +34,7 @@ function drawGuided() {
   else drawSetupProgress(d);
   setupDrawn = setupNow();
   placeTalk();
+  mark();
 }
 
 // The overseer's chat beside the setup. The panel is one element that moves
@@ -46,7 +47,7 @@ async function readTalk() {
   if (!lead) return;
   const s = await api(lead.slot + "/state", {});
   if (talk.slot !== lead.slot) talkBox = null;
-  talk = { ...talk, slot: lead.slot, messages: s.messages, busy: s.busy, revision: s.logs[0]?.id };
+  talk = { ...talk, slot: lead.slot, messages: s.messages, busy: s.busy, revision: s.logs[0]?.id, asked: talk.asked || s.busy };
 }
 function placeTalk() {
   const lead = talkLead(),

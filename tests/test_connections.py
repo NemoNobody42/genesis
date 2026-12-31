@@ -64,6 +64,28 @@ class Shared(ServerCase):
         await self.post({"action": "delete", "id": item["id"]})
         self.assertEqual(self.workers["0"], [])
 
+    async def test_home_assistant_address_is_only_the_server(self):
+        await self.login()
+        (item,) = await self.post({**HOME, "url": "http://home.test:8123/api/mcp/"})
+        self.assertEqual(item["url"], "http://home.test:8123")
+        # Another page on the same server keeps the token. Another server does not.
+        again = {**HOME, "id": item["id"], "token": "********"}
+        await self.post({**again, "url": "http://home.test:8123/lovelace/0?edit=1"})
+        await self.post({**again, "url": "http://evil.test:8123/api"}, 400)
+        await self.post({**again, "url": "http://home.test:8124/api"}, 400)
+        await self.post(dict(action="assign", id=item["id"], slot="0", policy="ask", scope=["light.desk"]))
+        # An MCP server's path is part of its address.
+        rows = await self.post({**HOME, "kind": "mcp", "name": "Tools", "url": "http://home.test:8123/api/mcp", "allow": ["x"], "write": False})
+        self.assertEqual(rows[-1]["url"], "http://home.test:8123/api/mcp")
+        # A wrong address saved earlier is repaired, for the agent as well.
+        library = self.server.library_state
+        library.items[0]["url"] = self.workers["0"][0]["url"] = "http://home.test:8123/api/mcp"
+        library.save()
+        library.items = connections.Library(library.path, library.keys, library.forward).items
+        (first, _) = (await self.http.get("/api/connections")).json()
+        self.assertEqual((first["url"], self.workers["0"][0]["url"]), ("http://home.test:8123",) * 2)
+        self.assertEqual((self.workers["0"][0]["token"], self.workers["0"][0]["policy"]), ("fake-secret", "ask"))
+
     async def test_scopes_are_independent_and_fail_closed(self):
         await self.login()
         home = {**HOME, "allow": ["light.desk", "light.bed"]}

@@ -117,7 +117,7 @@ A connection is set up once, then given to agents one by one. Genesis keeps the 
 ## Home Assistant
 1. In Home Assistant, open your profile, then Security, and create a long-lived access token. A separate account with few rights is safest.
 2. In Genesis open **Settings** and select **Add connection** under **Connections**. Choose Home Assistant.
-3. Enter the address, such as http://homeassistant.local:8123, and the token. If that name does not work from Genesis, use the IP address.
+3. Enter the address, such as http://homeassistant.local:8123, and the token. Nothing goes after the port number. If that name does not work from Genesis, use the IP address.
 4. Select **Load list** and tick the devices agents may use.
 5. Allow switching only if needed. It covers turning listed lights and switches on and off.
 6. Select **Give access** beside the agent, tick what it may use, and choose **Ask me each time** or **Allowed**.
