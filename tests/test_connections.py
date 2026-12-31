@@ -68,6 +68,8 @@ class Shared(ServerCase):
         await self.login()
         (item,) = await self.post({**HOME, "url": "http://home.test:8123/api/mcp/"})
         self.assertEqual(item["url"], "http://home.test:8123")
+        too_many = {**HOME, "allow": [f"light.l{n}" for n in range(401)]}
+        self.assertIn("at most 400", str(await self.post(too_many, 400)))
         # Another page on the same server keeps the token. Another server does not.
         again = {**HOME, "id": item["id"], "token": "********"}
         await self.post({**again, "url": "http://home.test:8123/lovelace/0?edit=1"})

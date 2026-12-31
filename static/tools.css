@@ -96,17 +96,24 @@ dialog.wide .choices {
   gap: 8px 14px;
   margin: 10px 0 14px;
 }
+.picker-top .check {
+  margin: 0;
+  white-space: nowrap;
+}
+.picker-top small {
+  margin: 0;
+}
 .picker-top[hidden] {
   display: none;
 }
-.picker-top input {
+.picker-top input[type="search"] {
   flex: 1 1 180px;
   width: auto;
   margin: 0;
 }
 .picker-main {
   display: grid;
-  grid-template-columns: minmax(190px, 250px) minmax(0, 1fr);
+  grid-template-columns: minmax(190px, 275px) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -127,7 +134,7 @@ dialog.wide .choices {
   gap: 12px;
   width: 100%;
   margin: 0;
-  padding: 9px 12px;
+  padding: 7px 12px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: none;

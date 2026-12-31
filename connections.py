@@ -21,6 +21,7 @@ import sorting
 HIDDEN = "********"
 FIELDS = ("name", "kind", "url", "token", "allow", "method", "description", "write")
 LIMIT = 12  # connections for one agent
+MOST = 400  # items on one connection
 TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API"}
 
 
@@ -88,7 +89,7 @@ class Library:
                 "kind": body["kind"],
                 "url": reachable(body["url"], body["kind"]),
                 "token": str(body.get("token") or ""),
-                "allow": list(dict.fromkeys(x.strip() for x in body.get("allow") or [] if x.strip()))[:400],
+                "allow": list(dict.fromkeys(x.strip() for x in body.get("allow") or [] if x.strip())),
                 "method": body.get("method") or "GET",
                 "description": str(body.get("description") or "")[:500],
                 "write": body.get("write") is True,
@@ -98,6 +99,8 @@ class Library:
                 if not old or (old["url"], old["kind"]) != (item["url"], item["kind"]):
                     raise HTTPException(400, "The address changed. Enter the access token again.")
                 item["token"] = old["token"]
+            if len(item["allow"]) > MOST:
+                raise HTTPException(400, f"Choose at most {MOST} items. An agent reads the whole list with every message.")
             integrations.validate(item)
             if "?" in item["url"]:
                 raise ValueError

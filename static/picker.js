@@ -18,6 +18,11 @@ function picker(node, { chosen, empty = "", changed = () => {} }) {
   }
   function counts() {
     node.querySelector("[data-picked]").textContent = `${chosen.size} chosen`;
+    // A dash while only some are chosen. The next press then selects the rest.
+    const every = node.querySelector("[data-pick-every]"),
+      total = count(list);
+    every.checked = list.length > 0 && total === list.length;
+    every.indeterminate = total > 0 && total < list.length;
     for (const b of node.querySelectorAll("[data-pick-group]")) {
       const items = inGroup(b.dataset.pickGroup),
         n = count(items);
@@ -48,7 +53,7 @@ function picker(node, { chosen, empty = "", changed = () => {} }) {
     const names = groups(),
       ideas = list.filter((o) => o.suggest);
     if (!names.includes(group)) group = names.find((g) => count(inGroup(g))) ?? names[0] ?? "";
-    node.innerHTML = `<div class="picker-top" ${list.length ? "" : "hidden"}><span data-picked role="status"></span>${ideas.length && list.length > 8 ? `<button type="button" data-pick-ideas>Choose the ${ideas.length} most useful</button>` : ""}<button type="button" class="plain" data-pick-none>Clear all</button><input type="search" aria-label="Search everything" placeholder="Search" value="${esc(word)}" ${list.length < 9 ? "hidden" : ""}></div>
+    node.innerHTML = `<div class="picker-top" ${list.length ? "" : "hidden"}><label class="check"><input type="checkbox" data-pick-every><span>Select all ${list.length}</span></label><small data-picked role="status"></small>${ideas.length && list.length > 8 ? `<button type="button" data-pick-ideas>Choose the ${ideas.length} most useful</button>` : ""}<input type="search" aria-label="Search everything" placeholder="Search" value="${esc(word)}" ${list.length < 9 ? "hidden" : ""}></div>
  <div class="picker-main ${names.length > 1 ? "" : "single"}">${names.length > 1 ? `<nav aria-label="Groups">${names.map((g) => `<button type="button" data-pick-group="${esc(g)}"><span>${esc(g)}</span><small></small></button>`).join("")}</nav>` : ""}<div class="group-items"></div></div>`;
     node.querySelector("input[type=search]").oninput = (e) => {
       word = e.target.value.trim().toLowerCase();
@@ -59,6 +64,10 @@ function picker(node, { chosen, empty = "", changed = () => {} }) {
   }
   node.onchange = (e) => {
     if (e.target.type !== "checkbox") return;
+    if ("pickEvery" in e.target.dataset) {
+      for (const o of list) chosen[e.target.checked ? "add" : "delete"](o.id);
+      return body();
+    }
     chosen[e.target.checked ? "add" : "delete"](e.target.value);
     counts();
     const main = shown().filter((o) => word || !o.detail),
@@ -78,7 +87,6 @@ function picker(node, { chosen, empty = "", changed = () => {} }) {
     } else if ("pickAll" in b.dataset) {
       for (const o of shown()) if (word || !o.detail) chosen[b.dataset.pickAll ? "add" : "delete"](o.id);
     } else if ("pickIdeas" in b.dataset) for (const o of list) o.suggest && chosen.add(o.id);
-    else if ("pickNone" in b.dataset) chosen.clear();
     body();
     if ("pickAll" in b.dataset) node.querySelector("[data-pick-all]")?.focus();
   };
