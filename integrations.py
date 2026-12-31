@@ -48,8 +48,12 @@ def tool(name, desc, props, required=None):
     )
 
 
+def hints(a):
+    return dict(reads=getattr(a, "readOnlyHint", None), destroys=getattr(a, "destructiveHint", None))
+
+
 async def offered(c):
-    """Every tool an MCP server has, as (name, description)."""
+    """Every tool an MCP server has, as (name, description, what it says about itself)."""
     headers = {"Authorization": "Bearer " + c["token"]} if c.get("token") else {}
     async with (
         asyncio.timeout(25),
@@ -61,7 +65,7 @@ async def offered(c):
         found, cursor = [], None
         for _ in range(12):
             page = await session.list_tools(cursor=cursor)
-            found.extend((t.name, t.description or t.name) for t in page.tools)
+            found.extend((t.name, t.description or t.name, hints(t.annotations)) for t in page.tools)
             cursor = page.nextCursor
             if not cursor:
                 break

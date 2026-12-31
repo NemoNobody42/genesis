@@ -85,3 +85,95 @@ dialog.wide .choices {
   }
 }
 
+/* Groups on the left, what is in the open one on the right. */
+.picker {
+  min-width: 0;
+}
+.picker-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 10px 0 14px;
+}
+.picker-top[hidden] {
+  display: none;
+}
+.picker-top input {
+  flex: 1 1 180px;
+  width: auto;
+  margin: 0;
+}
+.picker-main {
+  display: grid;
+  grid-template-columns: minmax(190px, 250px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.picker-main.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.picker-main nav {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.picker-main nav button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+  font-weight: 500;
+  transition: none;
+}
+.picker-main nav small {
+  flex: none;
+  margin: 0;
+  color: var(--sub);
+}
+.picker-main nav .some small {
+  color: var(--accent);
+  font-weight: 600;
+}
+.picker-main nav [aria-current] {
+  border-color: var(--line);
+  background: var(--raise, color-mix(in srgb, var(--accent) 12%, transparent));
+}
+.group-items h4 {
+  margin: 0;
+  font-size: 16px;
+}
+.picks {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 165px), 1fr));
+}
+.fold {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.fold summary {
+  padding: 6px 0;
+  color: var(--sub);
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  dialog.full .split:not(.even) > :first-child {
+    position: static;
+  }
+  .picker-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .picker-main nav {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  }
+}

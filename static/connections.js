@@ -1,12 +1,11 @@
 // Connections are set up once here, then given to agents one by one.
-let links = [],
-  offered = [];
+let links = [];
 const kinds = {
   ha: ["Home Assistant", "Lights, switches and sensors in your home", "http://homeassistant.local:8123"],
   mcp: ["MCP server", "Any tool server that speaks MCP over HTTP", "https://example.com/mcp"],
   api: ["Web API", "One web address an agent may call", "https://example.com/status"],
 };
-const named = {}; // friendly names by connection, once its service has listed them
+const catalog = {}; // what each connection's service listed, by connection
 const access = (item, slot) => item.agents[slot] || "";
 const things = (item, n) =>
   item.kind === "ha" ? (n === 1 ? "device" : "devices") : n === 1 ? "tool" : "tools";
@@ -66,7 +65,7 @@ function redrawGrants(focus) {
 function drawLinkRows() {
   const node = $("#set-links");
   if (!node) return;
-  const users = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name)).join(", ");
+  const users = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name) + (i.kind === "api" ? "" : ` (${scopeOf(i, b.id).length} of ${i.allow.length})`)).join(", ");
   node.innerHTML = `<div class="row between"><h2 id="set-connections">Connections</h2><div class="row">${links.length ? btn("connections", "Choose who uses them", "link") : ""}<button type="button" data-link-edit="">${icon("add")}Add connection</button></div></div>${
     links.map((i) => `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${esc(covers(i))}. ${users(i) ? "Used by " + users(i) : "No agent uses it yet"}.</p></div><button type="button" data-link-edit="${i.id}">Edit<span class="sr-only"> ${esc(i.name)}</span></button></div>`).join("") ||
     "<p>Add your home, a tool server or a web API once, then choose which agents may use it.</p>"
@@ -115,53 +114,45 @@ function grantEditor(id, slot) {
   const now = access(item, slot),
     pick = item.kind !== "api";
   modal.innerHTML = `<form id="grant-form" data-key="${id},${slot}"><div class="row between"><h2>${esc(b.name)} and ${esc(item.name)}</h2>${btn("close", "Cancel", "", "plain")}</div>
- ${pick ? `<fieldset class="scope"><legend>What may ${esc(b.name)} use?</legend><div class="row between"><span id="scope-count" role="status"></span><div class="row"><button type="button" class="plain" data-scope-all="1">Select shown</button><button type="button" class="plain" data-scope-all="">Clear shown</button></div></div><input id="scope-filter" type="search" aria-label="Filter ${things(item, 0)}" placeholder="Filter" ${item.allow.length < 9 ? "hidden" : ""}><div class="picks"></div>${item.kind === "ha" && !item.write ? "<small>This connection is read only, so agents can check these devices but not switch them.</small>" : ""}</fieldset>` : `<p>${esc(item.method)} ${esc(item.url)}</p>${item.description ? `<p>${esc(item.description)}</p>` : ""}`}
+ ${pick ? `<fieldset class="scope"><legend>What may ${esc(b.name)} use?</legend><div class="picker"></div>${item.kind === "ha" && !item.write ? "<small>This connection is read only, so agents can check these devices but not switch them.</small>" : ""}</fieldset>` : `<p>${esc(item.method)} ${esc(item.url)}</p>${item.description ? `<p>${esc(item.description)}</p>` : ""}`}
  <fieldset class="scope"><legend>When it wants to use ${pick ? "one" : "it"}</legend><div class="choices"><label class="check"><input type="radio" name="policy" value="ask" ${now === "allow" ? "" : "checked"}><span>Ask me each time<small>It waits in Approvals until you decide.</small></span></label><label class="check"><input type="radio" name="policy" value="allow" ${now === "allow" ? "checked" : ""}><span>Allowed<small>It acts on its own, including during scheduled work.</small></span></label></div></fieldset>
  <div class="row finish"><button class="primary">${now ? "Save changes" : "Give access"}</button>${now ? `<button type="button" class="plain" data-revoke>Remove access</button>` : ""}</div></form>`;
   const f = $("#grant-form");
   f.item = item;
   f.chosen = new Set(now ? scopeOf(item, slot) : []);
   if (pick) {
-    $("#scope-filter").oninput = drawScope;
-    f.querySelector(".picks").onchange = (e) => {
-      f.chosen[e.target.checked ? "add" : "delete"](e.target.value);
-      countScope();
-    };
-    drawScope();
-    nameThings(item, f);
+    const box = picker(f.querySelector(".picker"), { chosen: f.chosen });
+    const show = () => box.show(sorted(item.allow, catalog[item.id]));
+    show();
+    if (!catalog[item.id])
+      listThings(item)
+        .then(() => f.isConnected && show())
+        .catch(() => {}); // offline: the plain names still work
   }
   if (!modal.open) modal.showModal();
 }
-const shownScope = (f) => {
-  const word = $("#scope-filter").value.toLowerCase();
-  return f.item.allow
-    .map((id) => ({ id, name: named[f.item.id]?.get(id) || id }))
-    .filter((o) => (o.id + " " + o.name).toLowerCase().includes(word));
-};
-function countScope() {
-  const f = $("#grant-form");
-  $("#scope-count").textContent = `${f.chosen.size} of ${f.item.allow.length} chosen`;
+// Ids with their names and groups. Ones the service no longer lists stay visible at the end.
+function sorted(ids, list = [], all = false) {
+  const seen = new Set(list.map((o) => o.id)),
+    want = new Set(ids);
+  return [
+    ...list.filter((o) => all || want.has(o.id)),
+    ...ids.filter((x) => !seen.has(x)).map((x) => ({ id: x, name: x, group: list.length ? "No longer offered" : "" })),
+  ];
 }
-function drawScope() {
-  const f = $("#grant-form");
-  f.querySelector(".picks").innerHTML =
-    pickRows(shownScope(f), f.chosen, f.item.kind) || "<p>Nothing matches.</p>";
-  countScope();
+// The library stores ids only, so the service is asked for the rest.
+async function listThings({ id, kind, url, token }) {
+  catalog[id] = await api("connections", { action: "discover", id, kind, url, token });
 }
-// The library stores ids only. Ask the service for names, and keep the ids if it is offline.
-async function nameThings(item, f) {
-  if (named[item.id]) return;
-  try {
-    const list = await api("connections", {
-      action: "discover",
-      id: item.id,
-      kind: item.kind,
-      url: item.url,
-      token: item.token,
-    });
-    named[item.id] = new Map(list.map((o) => [o.id, o.name]));
-    if (f.isConnected) drawScope();
-  } catch {}
+// Agents keep their own list, so what was just added to a connection reaches none of them yet.
+const lacking = (item, fresh) => bots.filter((b) => b.name && access(item, b.id) && fresh.some((x) => !scopeOf(item, b.id).includes(x)));
+function shareForm(item, fresh) {
+  const n = fresh.length;
+  modal.classList.remove("wide", "full"); // a short question after a wide list
+  modal.innerHTML = `<form id="share-form"><div class="row between"><h2>Who gets the ${n > 1 ? n + " " : ""}new ${things(item, n)}?</h2></div><p>${esc(item.name)} is saved. Agents only get what you give them, so tick who should have the new ${things(item, n)}.</p>
+ ${lacking(item, fresh).map((b) => `<label class="check"><input type="checkbox" name="agent" value="${b.id}"><span>${esc(b.name)}<small>${access(item, b.id) === "allow" ? "Uses this connection without asking you" : "Asks you each time"}</small></span></label>`).join("")}
+ <div class="row finish"><button class="primary">Give access</button>${btn("close", "Not now", "", "plain")}</div></form>`;
+  Object.assign($("#share-form"), { item, fresh });
 }
 async function assign(key, change) {
   const [id, slot] = key.split(",");
@@ -174,7 +165,6 @@ function linkEditor(id, slot) {
     agents: {},
     method: "GET",
   };
-  offered = i.allow.map((x) => ({ id: x, name: x }));
   modal.innerHTML = `<form id="link-form" data-id="${i.id || ""}" data-slot-next="${slot || ""}"><div class="row between"><h2>${i.id ? "Edit connection" : "Add connection"}</h2>${btn("close", "Cancel", "", "plain")}</div>
  <div class="split"><div><label>Type<select name="kind" ${i.id ? "disabled" : ""}>${Object.entries(kinds)
    .map(([k, v]) => `<option value="${k}" ${k === i.kind ? "selected" : ""}>${v[0]}</option>`)
@@ -185,7 +175,7 @@ function linkEditor(id, slot) {
  <small id="token-help"></small>
  <div data-for="ha"><label class="check"><input type="checkbox" name="write" ${i.write ? "checked" : ""}> Let agents turn chosen lights and switches on and off</label></div>
  <div data-for="api"><label>Method<select name="method"><option>GET</option><option ${i.method === "POST" ? "selected" : ""}>POST</option></select></label><label>What it does, and what to send<textarea name="description" maxlength="500">${esc(i.description)}</textarea></label></div></div>
- <div data-for="ha mcp"><div class="row between"><h3 id="pick-title"></h3><button type="button" data-discover>Load list</button></div><input id="pick-filter" type="search" aria-label="Filter the list" placeholder="Filter" hidden><div id="picks"></div></div></div>
+ <div data-for="ha mcp"><div class="row between"><h3 id="pick-title"></h3><button type="button" data-discover>Load list</button></div><div class="picker"></div></div></div>
  <div class="row finish"><button class="primary">${i.id ? "Save changes" : "Add connection"}</button></div></form>`;
   const f = $("#link-form"),
     chosen = new Set(i.allow);
@@ -205,32 +195,15 @@ function linkEditor(id, slot) {
       el.hidden = !el.dataset.for.split(" ").includes(k);
   };
   f.elements.kind.onchange();
-  $("#pick-filter").oninput = drawPicks;
-  $("#picks").onchange = (e) =>
-    chosen[e.target.checked ? "add" : "delete"](e.target.value);
-  drawPicks();
+  f.box = picker(f.querySelector(".picker"), { chosen, empty: "Enter the address and token, then load the list." });
+  f.box.show(sorted(i.allow, catalog[i.id]));
   if (!modal.open) modal.showModal();
-}
-function drawPicks() {
-  const f = $("#link-form"),
-    word = $("#pick-filter").value.toLowerCase();
-  $("#pick-filter").hidden = offered.length < 9;
-  const show = offered.filter((o) =>
-    (o.id + " " + o.name).toLowerCase().includes(word),
-  );
-  $("#picks").innerHTML =
-    pickRows(show, f.chosen, f.elements.kind.value) ||
-    `<p>${offered.length ? "Nothing matches." : "Enter the address and token, then load the list."}</p>`;
-}
-// Devices go by their friendly name, tools by their own name with the description below.
-function pickRows(list, chosen, kind) {
-  return list
-    .slice(0, 300)
-    .map((o) => {
-      const [title, more] = kind === "mcp" ? [o.id, o.name] : [o.name, o.id];
-      return `<label class="check"><input type="checkbox" value="${esc(o.id)}" ${chosen.has(o.id) ? "checked" : ""}><span>${esc(title)}${title === more ? "" : `<small>${esc(more)}</small>`}</span></label>`;
-    })
-    .join("") + (list.length > 300 ? `<p>Showing the first 300 of ${list.length}. Use the filter to find the rest.</p>` : "");
+  // A saved connection can list its things straight away.
+  if (i.id && i.kind !== "api" && !catalog[i.id])
+    listThings(i)
+      .then(() => f.isConnected && !f.loaded && f.box.show(sorted([...chosen], catalog[i.id], true)))
+      .catch(() => {});
+  else if (catalog[i.id]) f.box.show(sorted([...chosen], catalog[i.id], true));
 }
 function linkBody(f, action) {
   const v = f.elements;
@@ -249,7 +222,7 @@ function linkBody(f, action) {
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest(
-    "[data-link-edit],[data-link-drop],[data-discover],[data-scope],[data-scope-all],[data-revoke]",
+    "[data-link-edit],[data-link-drop],[data-discover],[data-scope],[data-revoke]",
   );
   if (!b) return;
   try {
@@ -259,18 +232,10 @@ document.addEventListener("click", async (e) => {
       b.disabled = true;
       b.textContent = "Loading";
       const list = await api("connections", linkBody(f, "discover"));
-      const seen = new Set(list.map((o) => o.id));
-      offered = [
-        ...list,
-        ...[...f.chosen].filter((x) => !seen.has(x)).map((x) => ({ id: x, name: x })),
-      ];
-      drawPicks();
+      f.loaded = true;
+      f.box.show(sorted([...f.chosen], list, true));
     } else if ("scope" in b.dataset) grantEditor(...b.dataset.scope.split(","));
-    else if ("scopeAll" in b.dataset) {
-      const f = $("#grant-form");
-      for (const o of shownScope(f)) f.chosen[b.dataset.scopeAll ? "add" : "delete"](o.id);
-      drawScope();
-    } else if ("revoke" in b.dataset) {
+    else if ("revoke" in b.dataset) {
       const { key } = $("#grant-form").dataset;
       await assign(key, { policy: null });
       modal.close();
@@ -309,6 +274,27 @@ document.addEventListener("change", async (e) => {
 });
 document.addEventListener("submit", async (e) => {
   const f = e.target;
+  if (f.id === "share-form") {
+    e.preventDefault();
+    const to = [...f.querySelectorAll("[name=agent]:checked")].map((x) => x.value);
+    if (!to.length) return notice("Tick at least one agent, or select Not now");
+    const save = f.querySelector("button.primary");
+    save.disabled = true;
+    try {
+      for (const slot of to) {
+        const item = links.find((x) => x.id === f.item.id),
+          want = new Set([...scopeOf(item, slot), ...f.fresh]);
+        await assign(`${item.id},${slot}`, { policy: access(item, slot), scope: item.allow.filter((x) => want.has(x)) });
+      }
+      modal.close();
+      notice("Access given");
+    } catch (err) {
+      notice(err.message);
+      save.disabled = false;
+    }
+    redrawGrants();
+    return;
+  }
   if (f.id === "grant-form") {
     e.preventDefault();
     const pick = f.item.kind !== "api",
@@ -334,13 +320,17 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     const before = new Set(links.map((x) => x.id)),
-      slot = f.dataset.slotNext;
+      slot = f.dataset.slotNext,
+      had = links.find((x) => x.id === f.dataset.id)?.allow || [];
     links = await api("connections", linkBody(f, "save"));
-    delete named[f.dataset.id];
+    delete catalog[f.dataset.id];
     const made = links.find((x) => !before.has(x.id));
     redrawGrants();
     // Added from an agent's page: go straight on to what that agent may use.
+    const kept = links.find((x) => x.id === f.dataset.id),
+      fresh = kept ? kept.allow.filter((x) => !had.includes(x)) : [];
     if (slot && made) grantEditor(made.id, slot);
+    else if (fresh.length && lacking(kept, fresh).length) shareForm(kept, fresh);
     else {
       modal.close();
       // A new one is of no use until an agent has it.

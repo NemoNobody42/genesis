@@ -2,7 +2,7 @@ FROM python:3.13-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && mkdir /state && chown 10001 /state
-COPY access_settings.py native_tools.py guided.py handbook.py handbook.md internet.py server.py worker.py agency.py protocols.py agent_templates.py team.py sync_config.py engines.py usage.py context.py comms.py panels.py connections.py engine_tools.py ./
+COPY access_settings.py native_tools.py guided.py handbook.py handbook.md internet.py server.py worker.py agency.py protocols.py agent_templates.py team.py sync_config.py engines.py usage.py context.py comms.py panels.py connections.py sorting.py engine_tools.py ./
 COPY attachments.py integrations.py routing.py updater.py update_host.py ./
 COPY static static
 USER 10001

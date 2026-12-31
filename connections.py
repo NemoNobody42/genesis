@@ -16,6 +16,7 @@ import httpx
 from fastapi import HTTPException
 
 import integrations
+import sorting
 
 HIDDEN = "********"
 FIELDS = ("name", "kind", "url", "token", "allow", "method", "description", "write")
@@ -113,13 +114,10 @@ class Library:
                 async with httpx.AsyncClient(timeout=15, trust_env=False, headers=headers) as client:
                     r = await client.get(item["url"].rstrip("/") + "/api/states")
                     r.raise_for_status()
-                    return [
-                        dict(id=e["entity_id"], name=str((e.get("attributes") or {}).get("friendly_name") or e["entity_id"])[:80])
-                        for e in r.json()
-                        if re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", e["entity_id"])
-                    ][:2000]
+                    states = [e for e in r.json() if re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", e["entity_id"])][:2000]
+                    return sorting.home(states, await self.apps(client, item["url"]))
             if item["kind"] == "mcp":
-                return [dict(id=t[0], name=t[1][:160]) for t in await integrations.offered(item)]
+                return sorting.tools(await integrations.offered(item))
         except httpx.HTTPStatusError as error:
             if error.response.status_code in (401, 403):
                 raise HTTPException(400, "The service refused this token")
@@ -129,6 +127,20 @@ class Library:
         except Exception:
             raise HTTPException(400, "Could not reach this service. Check the address and token.")
         raise HTTPException(400, "This kind has nothing to list")
+
+    @staticmethod
+    async def apps(client, url):
+        """Which app each Home Assistant item comes from. Older servers and limited accounts cannot say."""
+        ask = (
+            "{% for s in states %}{% set e = config_entry_id(s.entity_id) %}{% if e %}"
+            "{{ s.entity_id }}|{{ config_entry_attr(e, 'domain') }}\n{% endif %}{% endfor %}"
+        )
+        try:
+            r = await client.post(url + "/api/template", json={"template": ask})
+            r.raise_for_status()
+            return dict(line.strip().split("|", 1) for line in r.text.splitlines() if "|" in line)
+        except (httpx.HTTPError, ValueError):
+            return {}
 
     async def adopt(self):
         """Bring in connections that were typed into an agent before the library existed."""
