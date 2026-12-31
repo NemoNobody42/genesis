@@ -17,8 +17,24 @@
 :root {
   --hue: 285;
   --vivid: 1;
+  --scale: 1;
   color-scheme: dark;
   scrollbar-color: oklch(60% calc(0.09 * var(--vivid)) var(--hue) / 0.55) transparent;
+}
+/* Everything a tenth smaller where there is room. Phones keep full-size text and buttons. Sizes taken
+   from the window are divided by --scale, because zoom shrinks those too. */
+@supports (zoom: 0.9) {
+  @media (min-width: 801px) {
+    :root {
+      --scale: 0.9;
+    }
+    body {
+      zoom: 0.9;
+    }
+    .aura {
+      zoom: calc(1 / 0.9);
+    }
+  }
 }
 :root:has(body.light) {
   color-scheme: light;
@@ -28,17 +44,17 @@ body {
   --panel: oklch(21.5% calc(0.03 * var(--vivid)) var(--hue));
   --border: oklch(88% calc(0.05 * var(--vivid)) var(--hue) / 0.15);
   --ink: oklch(96% calc(0.01 * var(--vivid)) var(--hue));
-  --sub: oklch(83.5% calc(0.03 * var(--vivid)) var(--hue));
-  --accent: oklch(85.5% calc(0.12 * var(--vivid)) var(--hue));
+  --sub: oklch(87% calc(0.03 * var(--vivid)) var(--hue));
+  --accent: oklch(89% calc(0.12 * var(--vivid)) var(--hue));
   --btn: oklch(80% calc(0.12 * var(--vivid)) var(--hue));
   --btn-2: oklch(72% calc(0.14 * var(--vivid)) calc(var(--hue) - 14));
   --on-btn: oklch(18% calc(0.06 * var(--vivid)) var(--hue));
   --glow: oklch(62% calc(0.14 * var(--vivid)) var(--hue) / 0.2);
   /* The second color of the pair, a third of the way round. */
   --twin: oklch(80% calc(0.12 * var(--vivid)) calc(var(--hue) - 75));
-  --glow-1: oklch(41% calc(0.2 * var(--vivid)) var(--hue) / 0.62);
-  --glow-2: oklch(48% calc(0.13 * var(--vivid)) calc(var(--hue) - 75) / 0.48);
-  --glow-3: oklch(50% calc(0.17 * var(--vivid)) calc(var(--hue) + 45) / 0.36);
+  --glow-1: oklch(38% calc(0.2 * var(--vivid)) var(--hue) / 0.6);
+  --glow-2: oklch(42% calc(0.13 * var(--vivid)) calc(var(--hue) - 75) / 0.48);
+  --glow-3: oklch(42% calc(0.17 * var(--vivid)) calc(var(--hue) + 45) / 0.4);
   /* A pane: light falls on it from the top left. */
   --pane: linear-gradient(150deg, oklch(100% 0 0 / 0.105), oklch(100% 0 0 / 0.035) 42%, oklch(72% calc(0.13 * var(--vivid)) var(--hue) / 0.075));
   --pane-raised: oklch(100% 0 0 / 0.07);
@@ -64,8 +80,8 @@ body.light {
   --panel: oklch(99% calc(0.005 * var(--vivid)) var(--hue));
   --border: oklch(38% calc(0.07 * var(--vivid)) var(--hue) / 0.18);
   --ink: oklch(25% calc(0.04 * var(--vivid)) var(--hue));
-  --sub: oklch(44% calc(0.04 * var(--vivid)) var(--hue));
-  --accent: oklch(38% calc(0.19 * var(--vivid)) var(--hue));
+  --sub: oklch(42% calc(0.04 * var(--vivid)) var(--hue));
+  --accent: oklch(37% calc(0.19 * var(--vivid)) var(--hue));
   --btn: oklch(45% calc(0.2 * var(--vivid)) var(--hue));
   --btn-2: oklch(45% calc(0.18 * var(--vivid)) calc(var(--hue) - 14));
   --on-btn: oklch(99% calc(0.01 * var(--vivid)) var(--hue));
@@ -85,17 +101,92 @@ body.light {
   --shade: 0 18px 40px -24px oklch(40% calc(0.1 * var(--vivid)) var(--hue) / 0.5);
   --rim: inset 1px 1px oklch(100% 0 0 / 0.95), inset -1px -1px oklch(60% calc(0.12 * var(--vivid)) calc(var(--hue) - 75) / 0.22);
 }
-/* What the glass has behind it. Fixed, so panes catch different light as the page moves. */
-body::before {
-  content: "";
+/* What the glass has behind it: three glows that drift, change shape and pulse, each at its own pace.
+   Only transform and opacity move, so the graphics card does it without repainting the page. */
+.aura {
   position: fixed;
   inset: 0;
   z-index: -1;
+  overflow: hidden;
   pointer-events: none;
-  background:
-    radial-gradient(56vw 46vw at 94% -8%, var(--glow-1), transparent 68%),
-    radial-gradient(48vw 42vw at 4% 104%, var(--glow-2), transparent 68%),
-    radial-gradient(40vw 34vw at 46% 58%, var(--glow-3), transparent 70%);
+}
+.aura i {
+  position: absolute;
+  opacity: 0.88;
+  will-change: transform, opacity;
+  animation:
+    drift-1 23s ease-in-out infinite alternate,
+    pulse 7s ease-in-out infinite alternate;
+}
+.aura i:nth-child(1) {
+  inset: -54vh -16vw auto auto;
+  width: 112vw;
+  height: 100vh;
+  background: radial-gradient(closest-side, var(--glow-1), transparent 72%);
+}
+.aura i:nth-child(2) {
+  inset: auto auto -40vh -44vw;
+  width: 96vw;
+  height: 90vh;
+  background: radial-gradient(closest-side, var(--glow-2), transparent 72%);
+  animation-name: drift-2, pulse;
+  animation-duration: 29s, 9s;
+  animation-delay: 0s, -4s;
+}
+.aura i:nth-child(3) {
+  inset: 18vh auto auto 4vw;
+  width: 84vw;
+  height: 80vh;
+  background: radial-gradient(closest-side, var(--glow-3), transparent 74%);
+  animation-name: drift-3, pulse;
+  animation-duration: 19s, 5.5s;
+  animation-delay: 0s, -2s;
+}
+@keyframes pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes drift-1 {
+  from {
+    transform: translate(6%, -6%) rotate(-10deg) scale(1, 0.85);
+  }
+  50% {
+    transform: translate(-16%, 10%) rotate(14deg) scale(0.8, 1.2);
+  }
+  to {
+    transform: translate(-34%, -2%) rotate(-6deg) scale(1.12, 0.8);
+  }
+}
+@keyframes drift-2 {
+  from {
+    transform: translate(-6%, 6%) rotate(12deg) scale(0.9, 1);
+  }
+  45% {
+    transform: translate(20%, -16%) rotate(-16deg) scale(1.2, 0.75);
+  }
+  to {
+    transform: translate(38%, 8%) rotate(10deg) scale(0.85, 1.15);
+  }
+}
+@keyframes drift-3 {
+  from {
+    transform: translate(-14%, 14%) rotate(0deg) scale(0.8, 1.1);
+  }
+  55% {
+    transform: translate(16%, -14%) rotate(32deg) scale(1.15, 0.75);
+  }
+  to {
+    transform: translate(34%, 18%) rotate(-14deg) scale(0.85, 1.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aura i {
+    animation: none;
+  }
 }
 h1 {
   font: 500 clamp(24px, 2.9vw, 36px) / 1.16 var(--face);
@@ -127,8 +218,9 @@ label {
 .command,
 .login {
   border-color: var(--border);
+  /* No blur here: the glows behind are already smooth, and blurring them each frame is slow. */
+  backdrop-filter: none;
   background: var(--pane);
-  backdrop-filter: var(--blur);
   /* The edge catches white light on one side and the second color on the other. */
   box-shadow: var(--rim), var(--shade);
 }
@@ -148,7 +240,7 @@ label {
 }
 aside {
   background: var(--rail);
-  backdrop-filter: var(--blur);
+  backdrop-filter: none;
   box-shadow: inset -1px 0 var(--border);
   border-right: 0;
 }
@@ -332,6 +424,19 @@ nav button {
   background: var(--panel);
 }
 
+#update-hours {
+  flex: none;
+  width: 76px;
+}
+#updates .notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rings circle {
+  vector-effect: non-scaling-stroke;
+}
+
 /* The color and vibrancy sliders in Settings */
 .hue button {
   flex: none;
@@ -431,4 +536,11 @@ nav button {
 ::placeholder {
   color: var(--sub);
   opacity: 0.85;
+}
+.box.composer {
+  padding: 6px 8px;
+}
+#link-form [data-for~="telegram"],
+#link-form .split > [data-for="email"] {
+  margin-top: 16px;
 }

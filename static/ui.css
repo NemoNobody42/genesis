@@ -47,7 +47,7 @@ body {
       fixed,
     var(--bg);
   color: var(--ink);
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--scale));
   margin: 0;
   font:
     15px/1.55 Inter, "Segoe UI Variable Text", system-ui,
@@ -202,7 +202,7 @@ aside {
   background: var(--rail);
   backdrop-filter: blur(18px);
   gap: 3px;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--scale));
 }
 aside button {
   flex: none;
@@ -771,19 +771,19 @@ aside .agent-link small:empty {
 }
 dialog {
   background: var(--panel);
-  width: min(610px, 95vw);
+  width: min(610px, calc(95vw / var(--scale)));
   color: var(--ink);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh / var(--scale) - 32px);
   overflow-y: auto; /* only once the window is as wide as the screen. See preferences.js */
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
 dialog.wide {
-  width: min(1080px, calc(100vw - 32px));
+  width: min(1080px, calc(100vw / var(--scale) - 32px));
 }
 dialog.full {
-  width: calc(100vw - 32px);
+  width: calc(100vw / var(--scale) - 32px);
   max-width: none;
 }
 dialog.wide .split {
@@ -823,7 +823,7 @@ dialog.wide .split.even {
 }
 /* Two columns, so a long form fits the screen. */
 dialog:has(.wide-form):not(.full) {
-  width: min(1080px, calc(100vw - 32px));
+  width: min(1080px, calc(100vw / var(--scale) - 32px));
 }
 dialog:has(.wide-form) {
   padding: 28px 32px;
@@ -916,7 +916,7 @@ nav button.selected {
   min-width: 0;
 }
 #feed {
-  min-height: max(240px, calc(100dvh - 455px));
+  min-height: max(240px, calc(100dvh / var(--scale) - 307px));
   padding: 8px 0;
 }
 .bubble {
@@ -939,17 +939,88 @@ nav button.selected {
   display: block;
   margin: 8px 0;
 }
+.link.new {
+  animation: new-link 15s ease-out;
+}
+@keyframes new-link {
+  0%,
+  60% {
+    background: var(--glow);
+    box-shadow: 0 0 0 7px var(--glow), 0 0 26px 7px var(--glow);
+    outline: 1px solid var(--accent);
+    outline-offset: 7px;
+    border-radius: 4px;
+  }
+}
+/* One line until the message needs more. */
 .composer {
-  padding: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 8px;
+  padding: 8px;
 }
 .composer textarea {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+  min-height: 38px;
+  padding-block: 8px;
   background: transparent;
   border: 0;
-  resize: none;
   margin: 0;
 }
+.composer select {
+  width: auto;
+  margin: 0;
+  min-height: 38px;
+}
+.composer .attach,
 .composer .primary {
-  margin-left: auto;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+.composer .attach {
+  display: flex;
+  position: relative;
+  align-items: center;
+  padding: 0 11px;
+}
+.composer .attach svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.composer .attach small {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    max-width 0.35s ease,
+    opacity 0.25s ease,
+    padding 0.35s ease;
+}
+.composer .attach.open small {
+  max-width: 270px;
+  padding-left: 9px;
+  opacity: 1;
+}
+.composer .attach:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer .attach small {
+    transition: none;
+  }
+}
+.composer #files {
+  flex: 0 0 100%;
+  order: -1;
+}
+.composer #files:empty {
+  display: none;
 }
 #notice {
   position: fixed;
@@ -1047,17 +1118,20 @@ nav button.selected {
   .setting button {
     min-height: 44px;
   }
-  .composer label {
-    max-width: 68%;
-  }
   .composer input[type="file"] {
     width: 100% !important;
   }
-  .composer button {
-    padding: 10px;
+  .composer textarea {
+    flex-basis: 100%;
+    order: -1;
   }
-  .composer .row {
-    gap: 4px;
+  .composer .primary {
+    margin-left: auto;
+  }
+  .composer .attach,
+  .composer select,
+  .composer .primary {
+    min-height: 44px;
   }
   .bubble {
     max-width: 95%;
@@ -1426,6 +1500,18 @@ summary {
   margin: 6px 0;
   max-width: 100ch;
   white-space: pre-wrap;
+}
+.mail .said.cut {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.thread > button {
+  justify-self: start;
+}
+#threads {
+  align-items: flex-start;
 }
 .mail .state {
   display: flex;

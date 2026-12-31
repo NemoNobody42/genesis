@@ -94,7 +94,7 @@ class Agency:
         if len(items)>=20:
             raise PermissionError
         if not any(p["index"]==index and p["args"]==args and p["tool"]==tool for p in items):
-            items.append(dict(id=secrets.token_hex(12),expires=int(time.time())+900,index=index,kind=c["kind"],
+            items.append(dict(id=secrets.token_hex(12),expires=int(time.time())+900,index=index,kind=c["kind"],name=c.get("name",""),
                 url=c["url"],method=c["method"] if c["kind"]=="api" else "",tool=tool,args=args))
             self.put("pending",items)
         self.log("Approval required: "+tool)

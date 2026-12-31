@@ -257,8 +257,8 @@ const setupFields = {
           .map((i) => {
             const got = p.connections.find((c) => c.id === i.id);
             return `<div class="setup-link" data-setup-link="${i.id}"><label class="switch"><input type="checkbox" role="switch" data-link-on ${got ? "checked" : ""}><span><strong>${esc(i.name)}</strong><small>${esc(covers(i))}</small></span></label>
- <div class="setup-scope" ${got ? "" : "hidden"}><label>When it wants to use ${i.kind === "api" ? "it" : "one"}<select data-link-policy><option value="ask">Ask me each time</option><option value="allow" ${got?.policy === "allow" ? "selected" : ""}>Allowed</option></select></label>
- ${i.kind === "api" ? "" : `<fieldset><legend>What may it use?</legend><div class="picks">${i.allow.map((x) => `<label class="check"><input type="checkbox" value="${esc(x)}" ${got?.scope.includes(x) ? "checked" : ""}><span>${esc(x)}</span></label>`).join("")}</div></fieldset>`}</div></div>`;
+ <div class="setup-scope" ${got ? "" : "hidden"}><label>When it wants to use ${single(i) ? "it" : "one"}<select data-link-policy><option value="ask">Ask me each time</option><option value="allow" ${got?.policy === "allow" ? "selected" : ""}>Allowed</option></select></label>
+ ${single(i) ? "" : `<fieldset><legend>What may it use?</legend><div class="picks">${i.allow.map((x) => `<label class="check"><input type="checkbox" value="${esc(x)}" ${got?.scope.includes(x) ? "checked" : ""}><span>${esc(x)}</span></label>`).join("")}</div></fieldset>`}</div></div>`;
           })
           .join("")}</div>`
       : "<p>You have no connections yet. Confirm this page to go on, and give it some later in its Tools tab.</p>",
@@ -286,7 +286,7 @@ const setupFields = {
  ${p.adopt ? `<div class="setting"><div><h3>Copied from</h3><p>${esc(p.adopt.where)}<br>${some(p.adopt.memory, "note")}, ${some(p.adopt.skills, "skill")}</p></div></div>` : ""}
  ${row("internet", p.search ? `Can ${p.fetch ? "read pages and search" : "search"} the web` : p.fetch ? "Can read web pages" : "No web access from Genesis")}
  ${row("tools", names.join(", ") || "None")}
- ${row("connections", p.connections.map((c) => { const i = links.find((x) => x.id === c.id); return i ? `${esc(i.name)}${i.kind === "api" ? "" : `: ${c.scope.map(esc).join(", ")}`} (${c.policy === "allow" ? "allowed" : "asks you"})` : "A connection that was removed"; }).join("<br>") || "None")}
+ ${row("connections", p.connections.map((c) => { const i = links.find((x) => x.id === c.id); return i ? `${esc(i.name)}${single(i) ? "" : `: ${c.scope.map(esc).join(", ")}`} (${c.policy === "allow" ? "allowed" : "asks you"})` : "A connection that was removed"; }).join("<br>") || "None")}
  ${row("contacts", p.contacts.map((c) => { const n = esc(bots[c.slot]?.name || "An agent"), how = (m) => (m === "allow" ? "allowed" : "asks you"); return [c.to && `Can message ${n} (${how(c.to)})`, c.from && `${n} can message it (${how(c.from)})`].filter(Boolean).join("<br>"); }).join("<br>") || "No one")}
  ${row("schedule", p.interval ? `${repeats(p)}${p.at ? ` (${esc(p.timezone)})` : ""}: ${esc(p.task)}` : "Only when you ask")}</div>`;
   },

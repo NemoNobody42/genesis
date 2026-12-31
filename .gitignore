@@ -18,3 +18,4 @@ genesis-root.crt
 .helper-lock
 .helper-last
 .helper.log
+.update-last

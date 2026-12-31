@@ -15,12 +15,15 @@ if slot is not None:
 else:
     from routing import Router
     from agent_templates import Library
+    import reports
+    problems = reports.Reports()
     library = Library(Path("/state/templates.json"))
 
     @contextlib.asynccontextmanager
     async def lifespan(_):
         comms_state.wake()  # deliver what was queued before a restart
         guided_state.wake()  # and finish an agent that was being created
+        updates_state.wake()
         yield
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -155,7 +158,13 @@ else:
             except (ValueError, RecursionError):
                 return JSONResponse({}, 400)
             req._body = bytes(data)
-        res = await nxt(req)
+        try:
+            res = await nxt(req)
+        except Exception as exc:
+            problems.note(req.method, req.scope["path"], exc)
+            raise
+        if res.status_code >= 500:
+            problems.note(req.method, req.scope["path"], res.status_code)
         if req.method == "GET" and req.scope["path"] == "/api/profile" and res.status_code == 200:
             if sessions.get(token) == indefinite:
                 session_cookie(res, req, token, "forever")
@@ -335,8 +344,13 @@ else:
             return JSONResponse({"detail": "Worker unavailable"}, 503)
 
     import team, updater
-    updater.install(app,Path("/state/updates.json"))
+    async def working():
+        replies = await asyncio.gather(*(forward(i, "status", {}) for i in keys))
+        return any(r.status_code == 200 and json.loads(r.body).get("busy") for r in replies)
+    updates_state=updater.install(app,Path("/state/updates.json"),working)
     team_state=team.install(app,Path("/state/team.json"),keys,forward)
+    team_state.updates=updates_state
+    reports.install(app,problems,Path("/state"),keys,forward)
     import engines
     import usage
     usage.install(app,Path("/state/usage.json"),keys,router.meter)

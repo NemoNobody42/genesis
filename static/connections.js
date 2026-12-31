@@ -4,18 +4,36 @@ const kinds = {
   ha: ["Home Assistant", "Lights, switches and sensors in your home", "http://homeassistant.local:8123"],
   mcp: ["MCP server", "Any tool server that speaks MCP over HTTP", "https://example.com/mcp"],
   api: ["Web API", "One web address an agent may call", "https://example.com/status"],
+  telegram: ["Telegram", "A bot of yours writes to people who have messaged it."],
+  discord: ["Discord", "Posts in one channel on your server."],
+  slack: ["Slack", "Posts in one channel in your workspace."],
+  ntfy: ["Phone notifications", "Pops up on your phone through the free ntfy app.", "https://ntfy.sh/a-long-random-name"],
+  email: ["Email", "Sends from your own mail account."],
+};
+const channels = ["telegram", "discord", "slack", "ntfy", "email"];
+const isChannel = (item) => channels.includes(item.kind);
+// One fixed destination, so there is nothing to choose from.
+const single = (item) => ["api", "discord", "slack", "ntfy"].includes(item.kind);
+// What to paste in the key box, and where to find it.
+const keyHelp = {
+  ha: ["Access token", "In Home Assistant, open your profile, then Security, and create a long-lived access token."],
+  telegram: ["Bot token", "In Telegram, write to @BotFather, send /newbot and copy the token. Then send your new bot a message, and load the list."],
+  discord: ["Webhook address", "In Discord, open the channel's settings, then Integrations and Webhooks. Create one and copy its URL."],
+  slack: ["Webhook address", "At api.slack.com/apps, create an app, turn on Incoming Webhooks, add one to a channel and copy its URL."],
+  ntfy: ["Access token", "Leave empty on ntfy.sh. Anyone who knows the topic's name can read it, so make it long and random."],
+  email: ["Password", "Use an app password if your provider offers one. Gmail and most others require it."],
 };
 const catalog = {}; // what each connection's service listed, by connection
 const access = (item, slot) => item.agents[slot] || "";
 const things = (item, n) =>
-  item.kind === "ha" ? (n === 1 ? "device" : "devices") : n === 1 ? "tool" : "tools";
+  isChannel(item) ? (n === 1 ? "person" : "people") : item.kind === "ha" ? (n === 1 ? "device" : "devices") : n === 1 ? "tool" : "tools";
 // No saved scope means everything on the connection, as older grants had.
 const scopeOf = (item, slot) => {
   const scope = item.scopes?.[slot];
   return scope ? item.allow.filter((x) => scope.includes(x)) : [...item.allow];
 };
 function scopeText(item, slot) {
-  if (item.kind === "api") return "This one address";
+  if (single(item)) return isChannel(item) ? "Can send messages here" : "This one address";
   const n = scopeOf(item, slot).length,
     all = item.allow.length;
   if (!n) return `No ${things(item, 0)} left. Choose again.`;
@@ -32,15 +50,17 @@ function grantControls(item, b) {
     who = `${esc(b.name)}, ${esc(item.name)}`;
   if (!now)
     return `<div class="grant"><button type="button" data-scope="${key}" aria-label="Give access: ${who}">Give access</button></div>`;
-  return `<div class="grant">${item.kind === "api" ? "" : `<button type="button" class="plain" data-scope="${key}" aria-label="Choose ${things(item, 0)}: ${who}">Choose ${things(item, 0)}</button>`}<select data-give="${key}" class="given" aria-label="Permission: ${who}"><option value="ask" ${now === "ask" ? "selected" : ""}>Ask me each time</option><option value="allow" ${now === "allow" ? "selected" : ""}>Allowed</option><option value="">Remove access</option></select></div>`;
+  return `<div class="grant">${single(item) ? "" : `<button type="button" class="plain" data-scope="${key}" aria-label="Choose ${things(item, 0)}: ${who}">Choose ${things(item, 0)}</button>`}<select data-give="${key}" class="given" aria-label="Permission: ${who}"><option value="ask" ${now === "ask" ? "selected" : ""}>Ask me each time</option><option value="allow" ${now === "allow" ? "selected" : ""}>Allowed</option><option value="">Remove access</option></select></div>`;
 }
 const covers = (i) =>
-  i.kind === "api"
+  isChannel(i)
+    ? kinds[i.kind][0] + (single(i) ? "" : `, ${i.allow.length} ${things(i, i.allow.length)}`)
+    : single(i)
     ? `${i.method} ${i.url}`
     : `${i.allow.length} ${things(i, i.allow.length)}${i.kind === "ha" ? (i.write ? ", can switch lights and switches" : ", read only") : ""}`;
 function linkCard(i) {
   const active = bots.filter((b) => b.name);
-  return `<article class="box"><div class="row between"><div><h2>${esc(i.name)}</h2><small>${esc(covers(i))}</small></div><div class="row"><button type="button" data-link-edit="${i.id}">Edit</button><button type="button" class="plain" data-link-drop="${i.id}">Remove</button></div></div>
+  return `<article class="box"><div class="row between"><div><h2>${esc(i.name)}</h2><small>${esc(covers(i))}</small></div><div class="row">${isChannel(i) ? `<button type="button" data-link-test="${i.id}">Send ${single(i) ? "a test" : "test to " + esc(i.allow[0].split(" <")[0])}</button>` : ""}<button type="button" data-link-edit="${i.id}">Edit</button><button type="button" class="plain" data-link-drop="${i.id}">Remove</button></div></div>
  <div class="give fit">${active.map((b) => `<div class="setting"><div class="who">${lamp(b)}<div><h3>${esc(b.name)}</h3><p>${access(i, b.id) ? scopeText(i, b.id) : "No access"}</p></div></div>${grantControls(i, b)}</div>`).join("") || "<p>Deploy an agent to give it this connection.</p>"}</div></article>`;
 }
 function drawConnections() {
@@ -48,11 +68,12 @@ function drawConnections() {
   if (list)
     list.innerHTML =
       links.map(linkCard).join("") ||
-      `<div class="empty"><h2>No connections yet</h2><p>Add your home, a tool server or a web API once. Then choose which agents may use it.</p></div>`;
+      `<div class="empty"><h2>No connections yet</h2><p>Add your home, a tool server or a way to send messages once. Then choose which agents may use it.</p></div>`;
 }
 // Both screens show the same grants, so a change redraws whichever is open.
 function redrawGrants(focus) {
   if (current === "connections") drawConnections();
+  else if (current === "comms") drawChannels();
   else if (current === "settings") drawLinkRows();
   else if ($("#agent-links")) drawAgentLinks();
   if (focus)
@@ -61,11 +82,22 @@ function redrawGrants(focus) {
       document.querySelector(`[data-scope="${focus}"]`)
     )?.focus();
 }
+const usersOf = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name)).join(", ");
+// On Communications: how agents reach people outside Genesis.
+function drawChannels() {
+  const node = $("#channels");
+  if (!node) return;
+  const list = links.filter(isChannel);
+  node.innerHTML = `<div class="row between"><h2>Reach people outside Genesis</h2><div class="row">${list.length ? btn("connections", "Choose who uses them", "link") : ""}<button type="button" data-link-edit="" data-kind="telegram">${icon("add")}Add channel</button></div></div>${
+    list.map((i) => `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${esc(covers(i))}. ${usersOf(i) ? "Used by " + usersOf(i) : "No agent uses it yet"}.</p></div><button type="button" data-link-edit="${i.id}">Edit<span class="sr-only"> ${esc(i.name)}</span></button></div>`).join("") ||
+    "<p>Let agents send you, or people you choose, a message by Telegram, Discord, Slack, email or a phone notification.</p>"
+  }`;
+}
 // The short list in Settings. Who may use each one is on the page behind it.
 function drawLinkRows() {
   const node = $("#set-links");
   if (!node) return;
-  const users = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name) + (i.kind === "api" ? "" : ` (${scopeOf(i, b.id).length} of ${i.allow.length})`)).join(", ");
+  const users = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name) + (single(i) ? "" : ` (${scopeOf(i, b.id).length} of ${i.allow.length})`)).join(", ");
   node.innerHTML = `<div class="row between"><h2 id="set-connections">Connections</h2><div class="row">${links.length ? btn("connections", "Choose who uses them", "link") : ""}<button type="button" data-link-edit="">${icon("add")}Add connection</button></div></div>${
     links.map((i) => `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${esc(covers(i))}. ${users(i) ? "Used by " + users(i) : "No agent uses it yet"}.</p></div><button type="button" data-link-edit="${i.id}">Edit<span class="sr-only"> ${esc(i.name)}</span></button></div>`).join("") ||
     "<p>Add your home, a tool server or a web API once, then choose which agents may use it.</p>"
@@ -112,9 +144,9 @@ function grantEditor(id, slot) {
     b = bots.find((x) => x.id === slot);
   if (!item || !b) return notice("This connection or agent is no longer there");
   const now = access(item, slot),
-    pick = item.kind !== "api";
+    pick = !single(item);
   modal.innerHTML = `<form id="grant-form" data-key="${id},${slot}"><div class="row between"><h2>${esc(b.name)} and ${esc(item.name)}</h2>${btn("close", "Cancel", "", "plain")}</div>
- ${pick ? `<fieldset class="scope"><legend>What may ${esc(b.name)} use?</legend><div class="picker"></div>${item.kind === "ha" && !item.write ? "<small>This connection is read only, so agents can check these devices but not switch them.</small>" : ""}</fieldset>` : `<p>${esc(item.method)} ${esc(item.url)}</p>${item.description ? `<p>${esc(item.description)}</p>` : ""}`}
+ ${pick ? `<fieldset class="scope"><legend>What may ${esc(b.name)} use?</legend><div class="picker"></div>${item.kind === "ha" && !item.write ? "<small>This connection is read only, so agents can check these devices but not switch them.</small>" : ""}</fieldset>` : `<p>${isChannel(item) ? "It can send messages to this one place." : `${esc(item.method)} ${esc(item.url)}`}</p>${item.description ? `<p>${esc(item.description)}</p>` : ""}`}
  <fieldset class="scope"><legend>When it wants to use ${pick ? "one" : "it"}</legend><div class="choices"><label class="check"><input type="radio" name="policy" value="ask" ${now === "allow" ? "" : "checked"}><span>Ask me each time<small>It waits in Approvals until you decide.</small></span></label><label class="check"><input type="radio" name="policy" value="allow" ${now === "allow" ? "checked" : ""}><span>Allowed<small>It acts on its own, including during scheduled work.</small></span></label></div></fieldset>
  <div class="row finish"><button class="primary">${now ? "Save changes" : "Give access"}</button>${now ? `<button type="button" class="plain" data-revoke>Remove access</button>` : ""}</div></form>`;
   const f = $("#grant-form");
@@ -124,7 +156,7 @@ function grantEditor(id, slot) {
     const box = picker(f.querySelector(".picker"), { chosen: f.chosen });
     const show = () => box.show(sorted(item.allow, catalog[item.id]));
     show();
-    if (!catalog[item.id])
+    if (!catalog[item.id] && item.kind !== "email")
       listThings(item)
         .then(() => f.isConnected && show())
         .catch(() => {}); // offline: the plain names still work
@@ -158,24 +190,27 @@ async function assign(key, change) {
   const [id, slot] = key.split(",");
   links = await api("connections", { action: "assign", id, slot, ...change });
 }
-function linkEditor(id, slot) {
+function linkEditor(id, slot, kind = "ha") {
   const i = links.find((x) => x.id === id) || {
-    kind: "ha",
+    kind,
     allow: [],
     agents: {},
     method: "GET",
   };
+  const mail = i.kind === "email" && i.url ? new URL(i.url.replace("smtp:", "http:")) : null;
+  const port = mail ? i.url.match(/:(\d+)$/)?.[1] : ""; // URL() drops port 80
+  const option = (k) => `<option value="${k}" ${k === i.kind ? "selected" : ""}>${kinds[k][0]}</option>`;
   modal.innerHTML = `<form id="link-form" data-id="${i.id || ""}" data-slot-next="${slot || ""}"><div class="row between"><h2>${i.id ? "Edit connection" : "Add connection"}</h2>${btn("close", "Cancel", "", "plain")}</div>
- <div class="split"><div><label>Type<select name="kind" ${i.id ? "disabled" : ""}>${Object.entries(kinds)
-   .map(([k, v]) => `<option value="${k}" ${k === i.kind ? "selected" : ""}>${v[0]}</option>`)
-   .join("")}</select></label><p id="kind-help"></p>
+ <div class="split"><div><label>Type<select name="kind" ${i.id ? "disabled" : ""}><optgroup label="Tools and devices">${["ha", "mcp", "api"].map(option).join("")}</optgroup><optgroup label="Messages">${channels.map(option).join("")}</optgroup></select></label><p id="kind-help"></p>
  <label>Name<input name="name" maxlength="48" value="${esc(i.name)}"></label>
- <label>Address<input name="url" type="url" required value="${esc(i.url)}"></label>
- <label>Access token<input name="token" type="password" autocomplete="off" value="${esc(i.token)}"></label>
+ <label data-for="ha mcp api ntfy">Address<input name="url" type="url" required value="${esc(mail ? "" : i.url)}"></label>
+ <div data-for="email"><label>Mail server and port<input name="server" required placeholder="smtp.gmail.com:465" pattern="[A-Za-z0-9.\\-]+:[0-9]+" title="For example smtp.gmail.com:465" value="${esc(mail ? mail.hostname + ":" + port : "")}"></label><label>Your email address<input name="account" type="email" required autocomplete="off" value="${esc(mail ? decodeURIComponent(mail.username) : "")}"></label></div>
+ <label><span id="token-label"></span><input name="token" type="password" autocomplete="off" value="${esc(i.token)}"></label>
  <small id="token-help"></small>
  <div data-for="ha"><label class="check"><input type="checkbox" name="write" ${i.write ? "checked" : ""}> Let agents turn chosen lights and switches on and off</label></div>
  <div data-for="api"><label>Method<select name="method"><option>GET</option><option ${i.method === "POST" ? "selected" : ""}>POST</option></select></label><label>What it does, and what to send<textarea name="description" maxlength="500">${esc(i.description)}</textarea></label></div></div>
- <div data-for="ha mcp"><div class="row between"><h3 id="pick-title"></h3><button type="button" data-discover>Load list</button></div><div class="picker"></div></div></div>
+ <div data-for="email"><label>People agents may write to, one address on each line<textarea name="people" rows="6" required spellcheck="false" placeholder="ann@example.com">${esc(i.kind === "email" ? i.allow.join("\n") : "")}</textarea></label></div>
+ <div data-for="ha mcp telegram"><div class="row between"><h3 id="pick-title"></h3><button type="button" data-discover>Load list</button></div><div class="picker"></div></div></div>
  <div class="row finish"><button class="primary">${i.id ? "Save changes" : "Add connection"}</button></div></form>`;
   const f = $("#link-form"),
     chosen = new Set(i.allow);
@@ -183,23 +218,29 @@ function linkEditor(id, slot) {
   f.elements.kind.onchange = () => {
     const k = f.elements.kind.value;
     $("#kind-help").textContent = kinds[k][1];
-    f.elements.url.placeholder = kinds[k][2];
+    f.elements.url.placeholder = kinds[k][2] || "";
     f.elements.name.placeholder = kinds[k][0];
     $("#pick-title").textContent =
-      k === "ha" ? "Devices you may give to agents" : "Tools you may give to agents";
-    $("#token-help").textContent =
-      k === "ha"
-        ? "In Home Assistant, open your profile, then Security, and create a long-lived access token."
-        : "Leave empty if the service does not need one.";
-    for (const el of f.querySelectorAll("[data-for]"))
+      k === "ha" ? "Devices you may give to agents" : k === "telegram" ? "People agents may write to" : "Tools you may give to agents";
+    const [label, help] = keyHelp[k] || ["Access token", "Leave empty if the service does not need one."];
+    $("#token-label").textContent = label;
+    $("#token-help").textContent = help;
+    f.elements.token.required = ["telegram", "discord", "slack", "email"].includes(k);
+    for (const el of f.querySelectorAll("[data-for]")) {
       el.hidden = !el.dataset.for.split(" ").includes(k);
+      // A hidden required box would silently stop the form from saving.
+      for (const input of el.querySelectorAll("input[required], textarea[required], [data-was]")) {
+        input.dataset.was = "1";
+        input.required = !el.hidden;
+      }
+    }
   };
   f.elements.kind.onchange();
-  f.box = picker(f.querySelector(".picker"), { chosen, empty: "Enter the address and token, then load the list." });
+  f.box = picker(f.querySelector(".picker"), { chosen, empty: "Fill in the boxes, then load the list." });
   f.box.show(sorted(i.allow, catalog[i.id]));
   if (!modal.open) modal.showModal();
   // A saved connection can list its things straight away.
-  if (i.id && i.kind !== "api" && !catalog[i.id])
+  if (i.id && !single(i) && i.kind !== "email" && !catalog[i.id])
     listThings(i)
       .then(() => f.isConnected && !f.loaded && f.box.show(sorted([...chosen], catalog[i.id], true)))
       .catch(() => {});
@@ -212,9 +253,9 @@ function linkBody(f, action) {
     id: f.dataset.id || undefined,
     kind: v.kind.value,
     name: v.name.value,
-    url: v.url.value,
+    url: v.kind.value === "email" ? `smtp://${encodeURIComponent(v.account.value.trim())}@${v.server.value.trim()}` : v.url.value,
     token: v.token.value,
-    allow: v.kind.value === "api" ? [] : [...f.chosen],
+    allow: single({ kind: v.kind.value }) ? [] : v.kind.value === "email" ? v.people.value.split("\n") : [...f.chosen],
     write: v.kind.value === "ha" && v.write.checked,
     method: v.method.value,
     description: v.description.value,
@@ -222,18 +263,24 @@ function linkBody(f, action) {
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest(
-    "[data-link-edit],[data-link-drop],[data-discover],[data-scope],[data-revoke]",
+    "[data-link-test],[data-link-edit],[data-link-drop],[data-discover],[data-scope],[data-revoke]",
   );
   if (!b) return;
   try {
     if ("discover" in b.dataset) {
       const f = $("#link-form");
-      if (!f.elements.url.reportValidity()) return;
+      if (!f.elements.url.reportValidity() || !f.elements.token.reportValidity()) return;
       b.disabled = true;
       b.textContent = "Loading";
       const list = await api("connections", linkBody(f, "discover"));
       f.loaded = true;
       f.box.show(sorted([...f.chosen], list, true));
+      if (!list.length && f.elements.kind.value === "telegram") notice("Nobody has written to this bot yet. Send it a message, then load the list again.");
+    } else if ("linkTest" in b.dataset) {
+      const item = links.find((x) => x.id === b.dataset.linkTest);
+      b.disabled = true;
+      await api("connections", { action: "test", id: item.id, to: item.allow[0] });
+      notice("Test sent. Check that it arrived.");
     } else if ("scope" in b.dataset) grantEditor(...b.dataset.scope.split(","));
     else if ("revoke" in b.dataset) {
       const { key } = $("#grant-form").dataset;
@@ -242,7 +289,7 @@ document.addEventListener("click", async (e) => {
       redrawGrants(key);
       notice("Access removed");
     } else if ("linkEdit" in b.dataset)
-      linkEditor(b.dataset.linkEdit, b.dataset.forAgent);
+      linkEditor(b.dataset.linkEdit, b.dataset.forAgent, b.dataset.kind);
     else {
       const item = links.find((x) => x.id === b.dataset.linkDrop);
       if (!confirm(`Remove ${item.name}? Agents lose access, and its token is deleted.`)) return;
@@ -252,6 +299,7 @@ document.addEventListener("click", async (e) => {
   } catch (err) {
     notice(err.message);
   } finally {
+    if ("linkTest" in b.dataset) b.disabled = false;
     if ("discover" in b.dataset) {
       b.disabled = false;
       b.textContent = "Load list";
@@ -297,7 +345,7 @@ document.addEventListener("submit", async (e) => {
   }
   if (f.id === "grant-form") {
     e.preventDefault();
-    const pick = f.item.kind !== "api",
+    const pick = !single(f.item),
       save = f.querySelector("button.primary");
     if (pick && !f.chosen.size)
       return notice(`Choose at least one ${things(f.item, 1)}, or select Cancel`);
@@ -334,7 +382,7 @@ document.addEventListener("submit", async (e) => {
     else {
       modal.close();
       // A new one is of no use until an agent has it.
-      if (made && current === "settings") await load("connections");
+      if (made && ["settings", "comms"].includes(current)) await load("connections");
     }
   } catch (err) {
     notice(err.message);

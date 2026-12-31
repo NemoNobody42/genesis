@@ -4,12 +4,12 @@ function shell(id,active,free){
  const link=(key,title,ico,on=id===key)=>btn(key,title,ico,on?"selected":"")
  const agent=b=>`<div class="agent-link"><button type="button" data-act="bot:${b.id}" class="${id===b.id?"selected":""}">${lamp(b)}<span>${esc(b.name)}<small data-status>${quietText(b)}</small></span></button>${agentConfig(b)}</div>`
  const lead=active.find(b=>b.id===teamState.overseer)
- const titles={templates:"Templates",approvals:"Approvals",settings:"Settings",updates:"Updates",endpoints:"Endpoints",comms:"Communications",connections:"Connections",guided:"Set up an agent",handbook:"Handbook"}
+ const titles={templates:"Templates",approvals:"Approvals",settings:"Settings",endpoints:"Endpoints",comms:"Communications",connections:"Connections",guided:"Set up an agent",handbook:"Handbook"}
  app.innerHTML=`<aside>${brand}<button type="button" class="menu" data-menu aria-expanded="false">Menu</button>
  ${link("home","Overview","grid",id===null)}${link("approvals",`Approvals <b>${n||""}</b>`,"key")}${link("comms",`Communications <b>${mail.waiting.length||""}</b>`,"mail")}${link("templates","Templates","web")}
  ${lead?"<small>Overseer</small>"+agent(lead):""}<small>Agents</small>${active.filter(b=>b!==lead).map(agent).join("")}
- ${link("new","Deploy agent","add",id==="guided")}<div class="push"></div>${link("handbook","Handbook","book",id==="handbook")}${link("settings","Settings","genesis",["settings","updates","endpoints","connections"].includes(id))}${btn("logout","Sign out","exit")}</aside>
- <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["updates","endpoints","connections"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
+ ${link("new","Deploy agent","add",id==="guided")}<div class="push"></div>${link("handbook","Handbook","book",id==="handbook")}${link("settings",`Settings <b>${release?.newer?1:""}</b>`,"genesis",["settings","endpoints","connections"].includes(id))}${btn("logout","Sign out","exit")}</aside>
+ <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["endpoints","connections"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
 }
 function workspaceSettings(){
  renderSettings()
@@ -18,7 +18,9 @@ function workspaceSettings(){
  $(".settings").insertAdjacentHTML("beforeend",`<form class="box" id="team"><h2>Overseer</h2>
  <p>Choose one Genesis agent to see team status and delegate tasks from chat. Each recipient uses its own permissions. Results return to the overseer.</p>
  <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><button class="primary">Save overseer</button></form>
- <div class="box"><h2>Software updates</h2><p>Review GitHub releases and install signed upgrades.</p>${btn("updates","Manage updates")}</div>`)
+ <section class="box" id="updates"></section>`)
+ paintUpdates()
+ followUpdate()
 }
 async function saveTeam(f){
  await api("team",{overseer:f.elements.lead.value||null})
@@ -36,8 +38,8 @@ function removalCards(slot){
 function cards(slot,s){
  return removalCards(slot)+[s.draft,...s.requests].filter(Boolean).map(r=>{
  const draft=r===s.draft
- return `<article class="box review"><h3>${draft?"Review standing instructions":esc(r.tool)}</h3>
- ${draft?`<pre>${esc(r.instructions)}</pre><p>Approval enables autonomous protocols within the configured permissions.</p>`:`<p>${esc(r.method)} ${esc(r.url)} · Expires ${date(r.expires)}</p><pre>${esc(JSON.stringify(r.args,null,2))}</pre>`}
+ return `<article class="box review"><h3>${draft?"Review standing instructions":isChannel(r)?"Send this message?":esc(r.tool)}</h3>
+ ${draft?`<pre>${esc(r.instructions)}</pre><p>Approval enables autonomous protocols within the configured permissions.</p>`:isChannel(r)?`<p>${esc(kinds[r.kind][0])}${r.args.to?" to "+esc(r.args.to):""}${r.name&&r.name!==kinds[r.kind][0]?", "+esc(r.name):""}. Expires ${date(r.expires)}</p>${r.args.subject?`<p><strong>${esc(r.args.subject)}</strong></p>`:""}<pre>${esc(r.args.text)}</pre>`:`<p>${esc(r.method)} ${esc(r.url)} · Expires ${date(r.expires)}</p><pre>${esc(JSON.stringify(r.args,null,2))}</pre>`}
  <div class="row">${r.ok?`<strong class="queued" role="status"><span class="lamp busy" aria-hidden="true"></span>Approved. ${draft?"Applies":"Runs"} when the current task ends</strong>`:btn("room-yes:"+slot+","+r.id,draft?"Approve instructions":"Allow once","","primary")}${btn("room-no:"+slot+","+r.id,r.ok?"Cancel":draft?"Discard":"Deny")}${draft&&current===slot?btn("room-edit","Revise"):""}</div></article>`
  }).join("")
 }

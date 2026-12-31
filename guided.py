@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import HTTPException
 
 import native_tools
+from channels import SINGLE
 from engines import CATALOG, MAX_SLOTS
 from protocols import CLOCK
 
@@ -159,7 +160,7 @@ class Guided:
                     raise ValueError
                 seen.add(row["id"])
                 scope = []
-                if item["kind"] != "api":
+                if item["kind"] not in SINGLE:
                     scope = [x for x in item["allow"] if x in row["scope"]]
                     if not scope or len(scope) != len(set(row["scope"])):
                         raise HTTPException(400, f"Choose what it may use on {item['name']}")
@@ -352,7 +353,7 @@ class Guided:
                      **{k: v["about"] for k, v in CATALOG.items()}},
             internet={"none": "No internet", "read": "Reads public web pages", "search": "Also searches. The owner must add a Brave Search key."},
             connections=[
-                dict(name=i["name"], kind=i["kind"], items=[] if i["kind"] == "api" else i["allow"][:60])
+                dict(name=i["name"], kind=i["kind"], items=[] if i["kind"] in SINGLE else i["allow"][:60])
                 for i in self.connections.items
             ],
             agents=[s["name"] for s in found if s],
@@ -421,7 +422,7 @@ class Guided:
                 wanted = self.listed(row.get("items")) if isinstance(row, dict) else []
                 plan["connections"].append(dict(
                     id=link["id"], policy="ask",
-                    scope=[] if link["kind"] == "api" else [x for x in link["allow"] if x in wanted]))
+                    scope=[] if link["kind"] in SINGLE else [x for x in link["allow"] if x in wanted]))
         if "can_message" in body:
             found = await asyncio.gather(*(self.team.status(s) for s in self.keys))
             plan["contacts"] = [c | {"to": None} for c in plan["contacts"] if c["from"]]

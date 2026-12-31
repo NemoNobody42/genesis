@@ -1,6 +1,7 @@
-"""Signed release installer. Run on the trusted Docker host, never in the app."""
+"""Signed release installer. The helper runs it on the Docker host, never in the app."""
 
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -17,17 +18,11 @@ import urllib.request
 from pathlib import Path
 
 VERSION = "0.4.0"
+REPO = "NemoNobody42/genesis"
 ROOT = Path(__file__).resolve().parent
+KEY = ROOT / "publisher.pem"
 WINDOWS = os.name == "nt"
 LIMIT = 64 * 1024 * 1024
-
-
-def valid_repo(repo):
-    return isinstance(repo, str) and bool(
-        re.fullmatch(
-            r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}", repo
-        )
-    )
 
 
 def version(value):
@@ -71,8 +66,8 @@ def fetch(url, limit):
 
 def download(repo, tag, key):
     release = tag.removeprefix("v")
-    if not valid_repo(repo) or version(release) <= version(VERSION):
-        raise ValueError("Invalid repository or downgrade")
+    if version(release) <= version(VERSION):
+        raise ValueError("Not a newer version")
     url = f"https://github.com/{repo}/releases/download/{tag}/{asset(release)}"
     sig = fetch(url + ".sig", 64)
     data = fetch(url, LIMIT)
@@ -133,16 +128,17 @@ def unpack(data, release, stage):
     return files
 
 
-def launch():
+def launch(hidden={}):
     cmd = (
         [sys.executable, "windows_launcher.py", "quiet"]
         if WINDOWS
         else ["sh", "install.sh"]
     )
-    subprocess.run(cmd, cwd=ROOT, check=True)
+    # The home network address keeps working. Setting it up again would ask for a password.
+    subprocess.run(cmd, cwd=ROOT, check=True, timeout=3600, stdin=subprocess.DEVNULL, env={**os.environ, "GENESIS_UPDATE": "1"}, **hidden)
 
 
-def deploy(data, release):
+def deploy(data, release, hidden={}):
     with tempfile.TemporaryDirectory(dir=ROOT.parent) as tmp:
         stage = Path(tmp)
         files = unpack(data, release, stage)
@@ -162,7 +158,7 @@ def deploy(data, release):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 (stage / rel).replace(dest)
                 replaced.append(rel)
-            launch()
+            launch(hidden)
         except (Exception, KeyboardInterrupt):
             for rel in reversed(replaced):
                 if (backup / rel).exists():
@@ -170,147 +166,108 @@ def deploy(data, release):
                     (stage / rel).replace(ROOT / rel)
                 else:
                     (ROOT / rel).unlink()
-            launch()
+            launch(hidden)
             raise
 
 
-# Keep all Docker access on the host. Never interpret console-provided commands.
-EXCHANGE = """
-from pathlib import Path
-import json,sys
-p=Path('/state/updates.json')
-tmp=p.with_name('updater-status.tmp')
-tmp.write_text(sys.stdin.read())
-tmp.replace(p.with_name('updater-status.json'))
-print(json.dumps(json.loads(p.read_text()).get('job',{}) if p.exists() else {}))
+# Runs in a throwaway container of the installed app, which has the cryptography package.
+CHECK = """
+import base64,json,sys
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+d=json.load(sys.stdin)
+key=load_pem_public_key(d['pem'].encode())
+assert isinstance(key,Ed25519PublicKey)
+key.verify(base64.b64decode(d['sig']),base64.b64decode(d['message']))
 """
 
 
-def exchange(status):
-    directory = Path(os.environ["LOCALAPPDATA"]) / "Genesis" if WINDOWS else ROOT
-    cmd = (
-        ["docker", "compose", "-p", "genesis-win", "-f", "compose.yaml"]
-        if WINDOWS
-        else ["./genesis"]
-    )
-    result = subprocess.run(
-        [*cmd, "exec", "-T", "console", "python", "-c", EXCHANGE],
-        cwd=directory,
-        input=json.dumps({"seen": int(time.time()), **status}),
-        text=True,
-        stdout=subprocess.PIPE,
-        timeout=30,
-        check=True,
-    )
-    return json.loads(result.stdout)
+class Publisher:
+    """The public key that came with this version. Only its owner can sign a newer one."""
+
+    def __init__(self, image, hidden):
+        self.pem, self.image, self.hidden = KEY.read_text(), image, hidden
+
+    def verify(self, sig, message):
+        subprocess.run(
+            ["docker", "run", "--rm", "-i", "--network", "none", "--read-only", "--cap-drop", "ALL", self.image, "python", "-c", CHECK],
+            input=json.dumps(dict(pem=self.pem, sig=base64.b64encode(sig).decode(), message=base64.b64encode(message).decode())),
+            text=True, check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **self.hidden,
+        )
 
 
-def watch(repo, key):
-    from cryptography.exceptions import InvalidSignature
+def blocked():
+    """Why this copy cannot update itself, or nothing."""
+    if (ROOT / ".git").exists():
+        return "This copy came from git. Update it with git pull, then start Genesis again."
+    if not KEY.exists():
+        return "This version has no update key, so download and install new versions by hand."
+    if not os.access(ROOT, os.W_OK) or not os.access(ROOT.parent, os.W_OK):
+        return "The Genesis folder cannot be changed by this user, so install new versions by hand."
+    return ""
 
-    state = {"repo": repo, "message": "Listening for approvals"}
-    while True:
-        try:
-            job = exchange(state)
-            if (
-                not job
-                or job["repo"] != repo
-                or not time.time() < job["expires"] <= time.time() + 310
-                or not re.fullmatch("[a-f0-9]{32}", job["id"])
-                or job["id"] == state.get("done")
-            ):
-                time.sleep(15)
-                continue
-            tag = job["tag"]
-            release = tag.removeprefix("v")
-            if version(release) <= version(VERSION):
-                time.sleep(15)
-                continue
-            receipt = ROOT / (".update-" + job["id"])
-            try:
-                receipt.touch(exist_ok=False)
-            except FileExistsError:
-                time.sleep(15)
-                continue
-            state.update(done=job["id"], busy=True, message="Verifying " + tag)
-            try:
-                exchange(state)
-                data = download(repo, tag, key)
-                state.update(message="Installing " + tag)
-                exchange(state)
-                deploy(data, release)
-            except (
-                OSError,
-                ValueError,
-                InvalidSignature,
-                subprocess.SubprocessError,
-                tarfile.TarError,
-            ) as exc:
-                print("Update failed", type(exc).__name__, str(exc), flush=True)
-                state.update(
-                    busy=False,
-                    message="Update failed. Inspect the host terminal and backup.",
-                )
-                continue
-            state.update(
-                busy=False,
-                seen=0,
-                message="Installed " + tag + ". Restart the host updater.",
-            )
-            try:
-                exchange(state)
-            except (OSError, ValueError, subprocess.SubprocessError):
-                print("Installed. Could not report status to the console.", flush=True)
-            return
-        except (
-            OSError,
-            subprocess.SubprocessError,
-            ValueError,
-            TypeError,
-            KeyError,
-            AttributeError,
-        ) as exc:
-            print(
-                "Console unavailable or invalid request", type(exc).__name__, flush=True
-            )
-            time.sleep(15)
+
+def wanted(job):
+    """A request from the console for a newer release, made in the last few minutes."""
+    try:
+        return (
+            bool(re.fullmatch("[a-f0-9]{32}", job["id"]))
+            and time.time() < job["expires"] <= time.time() + 310
+            and version(job["tag"].removeprefix("v")) > version(VERSION)
+        )
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
+def keygen(private):
+    import getpass
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    if private.exists() or KEY.exists():
+        sys.exit(f"A key already exists. Look at {private} and {KEY}.")
+    print("This makes the key that signs Genesis releases. Choose a password for it and keep both safe.")
+    secret = getpass.getpass("New password (12 characters or more): ")
+    if len(secret) < 12 or secret != getpass.getpass("Same password again: "):
+        sys.exit("The passwords differ or are too short. Nothing was created.")
+    key = Ed25519PrivateKey.generate()
+    private.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(private, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
+        file.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                     serialization.BestAvailableEncryption(secret.encode())))
+    KEY.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+    print(f"Private key: {private}\nBack it up somewhere safe and never share it.\nPublic key: {KEY}\nThis one ships with Genesis.")
+
+
+def sign(private, tag, file):
+    import getpass
+
+    from cryptography.hazmat.primitives import serialization
+
+    if tag.removeprefix("v") != VERSION:
+        sys.exit(f"The tag must match version {VERSION}")
+    key = serialization.load_pem_private_key(private.read_bytes(), getpass.getpass("Signing key password: ").encode())
+    data = file.read_bytes()
+    message = signed_bytes(REPO, tag, data)
+    sig = key.sign(message)
+    # What installed copies trust must accept it.
+    serialization.load_pem_public_key(KEY.read_bytes()).verify(sig, message)
+    Path(str(file) + ".sig").write_bytes(sig)
+    print("Signed", file.name)
 
 
 def main():
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-        Ed25519PrivateKey,
-        Ed25519PublicKey,
-    )
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["watch", "sign"])
-    parser.add_argument("--repo", required=True)
-    parser.add_argument("--key", type=Path, required=True)
-    parser.add_argument("--tag")
+    parser = argparse.ArgumentParser(description="For the maintainer: make the signing key, or sign a release.")
+    parser.add_argument("action", choices=["keygen", "sign"])
+    parser.add_argument("--key", type=Path, default=Path.home() / ".genesis-release/signing_key.pem")
+    parser.add_argument("--tag", default="v" + VERSION)
+    parser.add_argument("--file", type=Path, default=ROOT / "dist" / asset(VERSION))
     args = parser.parse_args()
-    if not valid_repo(args.repo):
-        parser.error("Use owner/name")
-    pem = args.key.read_bytes()
-    if args.action == "sign":
-        import getpass
-
-        if not args.tag or args.tag.removeprefix("v") != VERSION:
-            parser.error("Supply the current release --tag")
-        private = serialization.load_pem_private_key(
-            pem, getpass.getpass("Signing key password: ").encode()
-        )
-        if not isinstance(private, Ed25519PrivateKey):
-            parser.error("Expected encrypted Ed25519 signing key")
-        file = ROOT / "dist" / asset(VERSION)
-        Path(str(file) + ".sig").write_bytes(
-            private.sign(signed_bytes(args.repo, args.tag, file.read_bytes()))
-        )
+    if args.action == "keygen":
+        keygen(args.key)
     else:
-        key = serialization.load_pem_public_key(pem)
-        if not isinstance(key, Ed25519PublicKey):
-            parser.error("Expected a trusted Ed25519 public key")
-        watch(args.repo, key)
+        sign(args.key, args.tag, args.file)
 
 
 if __name__ == "__main__":

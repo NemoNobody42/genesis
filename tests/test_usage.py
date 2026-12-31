@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 import httpx
@@ -141,6 +142,35 @@ class Api(ServerCase):
             self.assertEqual(bool(r.json()["system"]), shown)
             self.assertEqual("cpu" in r.json()["agents"]["0"], shown)
             self.assertEqual(r.json()["agents"]["0"]["day"]["input"], 10)
+
+
+
+class Disks(unittest.TestCase):
+    def test_every_real_disk_once(self):
+        text = """/dev/nvme0n1p2 / ext4 rw 0 0
+/dev/nvme0n1p1 /boot/efi vfat rw 0 0
+/dev/nvme0n1p2 /var/lib/docker ext4 rw 0 0
+/dev/loop3 /snap/core/1 squashfs ro 0 0
+tmpfs /run tmpfs rw 0 0
+overlay /var/lib/docker/overlay2/x/merged overlay rw 0 0
+/dev/sdb1 /mnt/My\\040Files btrfs rw 0 0
+nas:/share /mnt/nas nfs4 rw 0 0
+tank/home /tank/home zfs rw 0 0
+tank /tank zfs rw 0 0
+"""
+        self.assertEqual([path for _, path in host_usage.mounts(text)], ["/", "/mnt/My Files", "/tank"])
+
+    def test_unreadable_drive_is_skipped(self):
+        def space(path):
+            if path == "E":
+                raise OSError
+            return SimpleNamespace(used=1, total=2)
+
+        with mock.patch.object(host_usage, "_disks", (0, [])), mock.patch.object(host_usage, "drives", return_value=[("C:", "C"), ("E:", "E")]), \
+                mock.patch.object(host_usage.shutil, "disk_usage", side_effect=space) as read:
+            self.assertEqual(host_usage.disks(), [dict(name="C:", used=1, total=2)])
+            host_usage.disks()
+            self.assertEqual(read.call_count, 2)  # the second call used what was just read
 
 
 if __name__ == "__main__":

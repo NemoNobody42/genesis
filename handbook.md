@@ -10,11 +10,11 @@ Genesis runs independent agents on the owner's own computer. Each agent has its 
 4. To get help planning more agents, make one Genesis agent the overseer in **Settings**.
 
 ## Where things are
-- **Overview** shows every agent, what it did recently, what it does next, and how busy the computer is.
+- **Overview** shows every agent, what it did recently, what it does next, how busy the computer is and how full its disks are.
 - **Approvals** holds actions that wait for the owner.
-- **Communications** sets which agents may message each other and shows what they said.
+- **Communications** sets which agents may message each other, shows what they said, and holds channels for reaching people outside Genesis. Each conversation shows its last message until it is opened.
 - **Templates** holds reusable roles.
-- **Settings** holds connections (devices, services and tool servers, set up once and then given to agents), model endpoints, the overseer choice, your profile and updates.
+- **Settings** holds connections (devices, services and tool servers, set up once and then given to agents), model endpoints, the overseer choice, your profile, the look (theme, **Color** and **Vibrancy**), updates and **Report a problem**.
 - An agent's own page has **Chat**, **Tools**, **Memory**, **Protocols** and **Activity** at the top, with **Settings** and **Pause** beside its name.
 
 # Setting up an agent
@@ -147,13 +147,15 @@ Messages between agents, and the overseer.
 
 ## Letting agents message each other
 1. Open **Communications**.
-2. Choose who may message whom. Permission goes one way unless **Both ways** is chosen.
-3. Choose **Ask me each time** to read each message first, or **Send freely**.
+2. On the map, drag from one agent to another to let the first message the second. Drag back for the other direction. The form under **Who can talk** does the same, with **Both ways** in one go.
+3. A new link glows for a few seconds and asks first. Click its line to find it under **Who can talk**, then keep **Ask me each time** to read each message first, or choose **Send freely**.
 
 The agent that receives a message works with its own tools and permissions, and the answer returns to the sender. One request can set off at most 16 messages, and an agent can send 40 an hour.
 
 ## The overseer
 One Genesis agent can be the overseer. Choose it in **Settings**. It can hand tasks to other agents, collect the answers, and help set up new agents. Approve its instructions first.
+
+It can check whether a new version of Genesis is out. Only the owner can install one.
 
 It can also ask to delete an agent. That only puts a request under Approvals. Nothing is deleted until the owner selects **Approve deletion** and then types the agent's name. This cannot be made automatic, and the overseer cannot ask to delete itself. A request ends after a day.
 
@@ -200,7 +202,7 @@ Ending work, and what the colors mean.
 - **Stop** ends the current work right away. The agent stays running. Hermes can take up to 10 seconds. Finished steps are not undone.
 - **Resume** starts a paused agent again.
 
-Each agent has its own color. The glow around its dot is its status: green is running, stronger green is working, amber needs the owner, and no glow is paused.
+Each agent has its own color. The glow around its dot is its status: green is running, stronger green is working, amber needs the owner, and no glow is paused. On **Overview**, running agents circle the center and a paused one waits close to it, standing still.
 
 # Deleting an agent
 Removing an agent for good.
@@ -226,7 +228,7 @@ Genesis looks in the home folder, in Linux systems under WSL on Windows, and in 
 # Files in chat
 Attaching pictures, documents and video.
 
-Use **Attach files**, or drop or paste them into the message box. Up to six files and 50 MB together. Pictures, video, PDF, Word, PowerPoint, Excel and text files work. The model answers about the files directly, without tools or earlier messages. Attach them again for a later question. Long files are shortened, and sound in videos is not heard.
+Use the **+** button, **Attach files**, or drop or paste them into the message box. Up to six files and 50 MB together. Pictures, video, PDF, Word, PowerPoint, Excel and text files work. The model answers about the files directly and cannot use tools in that one answer. The text of a file stays in the conversation, so later questions about it work, also with OpenClaw and Hermes. A picture is only seen once: attach it again to look at another detail. Long files are shortened, and sound in videos is not heard.
 
 An endpoint must allow files before an agent can send any to it.
 
@@ -242,8 +244,41 @@ What stays private and what each choice exposes.
 ## Least access
 Give an agent only what its job needs. Prefer **Ask me each time** for anything that changes something. Keep reading the web and powerful tools in separate agents that message each other.
 
+# Updates
+How Genesis finds and installs new versions.
+
+Genesis asks GitHub for a new version a minute after starting and then every 6 hours. Change the hours in **Settings** → **Software updates**, or enter 0 to turn it off. **Check now** looks straight away. The overseer can check too when asked.
+
+When a version is out, a notice shows on Overview and a 1 beside Settings.
+
+## Installing a new version
+Select **Install** under **Software updates**. The Genesis helper downloads it, checks the publisher's signature, and restarts Genesis. Agents, chats and settings are kept. If it does not work, the earlier version comes back. Wait until no agent is working. Make a backup first if the data matters.
+
+If there is no Install button, the box says why. Then download the new version from GitHub and start it the same way as the first time.
+
+# Channels
+Reaching people outside Genesis: Telegram, Discord, Slack, email and phone notifications.
+
+## Which to choose
+- To alert only the owner: phone notifications (ntfy) are the quickest to set up. Telegram is also good.
+- To post for a group: Discord or Slack, one channel per webhook.
+- To write to people by address: email.
+
+Messages only go out. Answers do not come back to the agent. An agent can send up to 30 messages an hour on each channel.
+
+## Set one up
+1. Open **Communications** and select **Add channel**. Choose the type and follow the note under the key box.
+2. Telegram: write to @BotFather, send /newbot, copy the token. Send the new bot a message, then select **Load list** and tick who may be written to.
+3. Select **Choose who uses them**, then send the test message offered there.
+4. Select **Give access** beside an agent. With **Ask me each time** the owner reads every message in **Approvals** before it goes.
+
+Agents never see the token, webhook address or password. The owner enters it; never ask for it in chat.
+
 # Troubleshooting
 Common problems and what to check.
+
+## Reporting a problem
+**Settings** → **Report a problem** writes up the version, the kind of computer and recent errors. Names, addresses and keys are taken out. The owner edits it and submits it on GitHub, where anyone can read it. Genesis sends nothing by itself.
 
 ## The agent does not answer
 Check **Settings** → **Endpoints**. If the server is not connected, start it. If the agent is tied to one endpoint, that one must work. Look at **Activity** on the agent for the last error.

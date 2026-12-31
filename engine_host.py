@@ -1,7 +1,8 @@
-"""Installs agent engines and measures usage on the Docker host.
+"""Installs agent engines and Genesis updates, and measures usage, on the Docker host.
 
 Runs beside Docker, never in the app. It reads one small request from the console
-and accepts only an engine listed in engines.py and an existing slot number.
+and accepts only an engine listed in engines.py, an existing slot number, or a newer
+signed release.
 
     python engine_host.py start   run in the background
     python engine_host.py stop    stop after the current step
@@ -11,15 +12,18 @@ and accepts only an engine listed in engines.py and an existing slot number.
 import importlib
 import json
 import os
+import platform
 import secrets
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 from pathlib import Path
 
 import host_usage
 import adopt
+import update_host
 from engines import CATALOG, names, valid_find, valid_job, valid_slots
 
 ROOT = Path(__file__).resolve().parent
@@ -33,6 +37,8 @@ COMPOSE = (
 TOKEN = DATA / ".helper"
 CHOICES = DATA / ".engines"
 RECEIPT = DATA / ".helper-last"
+UPDATED = DATA / ".update-last"
+IMAGE = os.getenv("GENESIS_IMAGE", "genesis-windows:local") if WINDOWS else "genesis:local"
 HIDDEN = dict(creationflags=subprocess.CREATE_NO_WINDOW) if WINDOWS else {}
 # Fixed program. The status goes in on stdin and the request comes back as JSON.
 EXCHANGE = """
@@ -40,13 +46,19 @@ from pathlib import Path
 import json,sys,time
 s=Path('/state')
 t=s/'engines-status.tmp'
-t.write_text(sys.stdin.read())
+d=json.load(sys.stdin)
+u=s/'updater-status.tmp'
+u.write_text(json.dumps(dict(d.pop('updates'),seen=d['seen'])))
+u.replace(s/'updater-status.json')
+t.write_text(json.dumps(d))
 t.replace(s/'engines-status.json')
+r=s/'updates.json'
 p=s/'engines.json'
 w=s/'usage-watch'
 print(json.dumps(dict(
  scans=[json.loads(q.read_text()) for q in s.glob('scan-*.json') if q.is_file()],
  job=json.loads(p.read_text()) if p.exists() else {},
+ update=json.loads(r.read_text()).get('job') if r.exists() else None,
  watched=w.exists() and w.stat().st_mtime>time.time()-20)))
 """
 
@@ -220,6 +232,10 @@ class Reporter:
             self.state = json.loads(RECEIPT.read_text())
         except (OSError, ValueError):
             self.state = {"message": ""}
+        try:
+            self.updates = json.loads(UPDATED.read_text())
+        except (OSError, ValueError):
+            self.updates = {"message": ""}
         self.lock = threading.Lock()
 
     def record(self, ident, failed, message):
@@ -230,7 +246,7 @@ class Reporter:
     def send(self, **changes):
         with self.lock:
             self.state.update(changes)
-            return exchange(self.state)
+            return exchange({**self.state, "updates": {**self.updates, "blocked": update_host.blocked(), "system": f"{platform.system()} {platform.release()}"}})
 
     def quietly(self, **changes):
         try:
@@ -238,7 +254,34 @@ class Reporter:
         except (OSError, ValueError, subprocess.SubprocessError):
             pass  # the console may be restarting
 
-    def during(self, job):
+    def updated(self, ident, failed, message):
+        self.updates = dict(done=ident, failed=failed, message=message)
+        UPDATED.write_text(json.dumps(self.updates))
+
+    def update(self, job):
+        """Verify and install a release. The new version starts its own helper, which reports the result."""
+        self.updated(job["id"], True, "The update stopped before finishing. Try again.")
+        tag = job["tag"]
+
+        def say(text):
+            self.updates.update(busy=True, failed=False, message=text)
+            self.quietly()
+
+        def work(*_):
+            say(f"Downloading and checking {tag}")
+            data = update_host.download(update_host.REPO, tag, update_host.Publisher(IMAGE, HIDDEN))
+            say(f"Installing {tag}. Genesis will restart.")
+            update_host.deploy(data, tag.removeprefix("v"), HIDDEN)
+
+        try:
+            self.during(job, work)
+            self.updated(job["id"], False, f"Installed {tag}")
+        except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as exc:
+            print("Update failed:", type(exc).__name__, exc, flush=True)
+            self.updated(job["id"], True, "The update did not work, so the earlier version was kept. Check the helper log.")
+        self.quietly()
+
+    def during(self, job, work=None):
         stop = threading.Event()
 
         def beat():
@@ -248,7 +291,7 @@ class Reporter:
         thread = threading.Thread(target=beat, daemon=True)
         thread.start()
         try:
-            return perform(job, lambda text: self.quietly(message=text))
+            return (work or perform)(job, lambda text: self.quietly(message=text))
         finally:
             stop.set()
             thread.join()
@@ -291,6 +334,11 @@ def watch(token):
             answer = report.send()
             job = answer["job"]
             kind = job if isinstance(job, dict) else {}
+            new = answer.get("update")
+            if update_host.wanted(new) and new["id"] != report.updates.get("done") and not update_host.blocked():
+                print("Update to", new["tag"], flush=True)
+                report.update(new)
+                continue
             valid = valid_slots if "slots" in kind else valid_find if "find" in kind else valid_job
             if time.time() > forget:
                 report.state.pop("found", None)

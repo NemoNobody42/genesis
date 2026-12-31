@@ -30,8 +30,9 @@ You need **Docker**, **Python 3.10 or newer**, and a model server with an OpenAI
 Needs an x86-64 machine with Docker Engine and the Compose v2 plugin.
 
 ```sh
-git clone https://github.com/NemoNobody42/genesis.git
-cd genesis
+curl -LO https://github.com/NemoNobody42/genesis/releases/download/v0.4.0/genesis-0.4.0-linux.tar.gz
+tar xzf genesis-0.4.0-linux.tar.gz
+cd genesis-0.4.0
 python3 setup.py
 cat .password
 ```
@@ -42,7 +43,7 @@ Open http://127.0.0.1:8787 and sign in with that password.
 
 Needs Docker Desktop, running in Linux container mode.
 
-1. Select **Code → Download ZIP** above and extract it, or clone the repository.
+1. Download `Genesis-0.4.0-Windows.zip` from the [latest release](https://github.com/NemoNobody42/genesis/releases/latest) and extract it.
 2. Double-click **Start Genesis.cmd** and wait for your browser to open. The first build takes a few minutes.
 3. Open **First Login.cmd** to see your first password, then sign in.
 
@@ -57,6 +58,7 @@ More in the [Windows notes](WINDOWS.md).
 ## Privacy and safety
 
 - Genesis runs on your computer and has no cloud service or account of its own. The page listens only on that computer unless you turn on home network access.
+- It asks GitHub for new versions every 6 hours. Change that or turn it off in **Settings → Software updates**.
 - What leaves your computer depends on what you connect. A cloud model, a web search or an outside service sees what is sent to it.
 - Agents run in separate containers. The web app has no access to Docker.
 - Connection tokens are stored on your computer without extra encryption, so protect the computer and its backups.
@@ -66,7 +68,7 @@ Found a security problem? Please report it privately under this repository's **S
 
 ## Status
 
-Genesis is young, at version 0.4.0, and changes quickly. Back up before you update. Bug reports and ideas are welcome in Issues.
+Genesis is young, at version 0.4.0, and changes quickly. Back up before you update. Updates install from **Settings** with one click, or with `git pull` if you cloned the repository. To report a bug, use **Settings → Report a problem**, which fills in the technical details for you, or open an issue here.
 
 ## Learn more
 

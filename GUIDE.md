@@ -76,13 +76,15 @@ An agent sees its recent conversation in full, plus short notes about what came 
 
 Each agent has its own color, used in the sidebar, chat, Overview and the network map. The glow around its dot is its status: green when running, stronger green while working, amber when it needs you, and no glow when paused. The status is also written beside it.
 
-The dots orbiting the center of **Overview** are your agents, and move faster while agents work. If your system is set to reduce motion, the picture stays still.
+The dots orbiting the center of **Overview** are your agents, and move faster while agents work. A paused agent waits still beside the center until you resume it. If your system is set to reduce motion, the picture stays still.
 
 ## Agents talking to each other
 
-Open **Communications** to choose who can message whom. Permission goes one way unless you select **Both ways**. **Ask me each time** holds each message until you deliver or deny it. **Send freely** delivers it when the other agent is idle. The answer always returns to the sender, and both are kept on that screen, along with tasks the overseer hands out.
+**Communications → Add channel** lets agents reach people outside Genesis by Telegram, Discord, Slack, email or a phone notification (ntfy). You choose who can be written to and which agents may use it. With **Ask me each time**, you see the full message before it goes. Messages only go out; answers do not come back to the agent.
 
-The **Agent network** map shows these permissions in 3D. Arrows point to the agent that receives. A solid line means **Send freely**, a dashed line means **Ask first**, and a dotted line means the overseer can hand out tasks. Drag to rotate, or select **Reset view**. Choose an agent from the menu to highlight its lines, read them as text and open its settings with **Configure**. A light in the sender's color travels along the line when a message is sent or answered while the page is open. The overseer has a double ring.
+Open **Communications** to choose who can message whom. Permission goes one way unless you select **Both ways**. **Ask me each time** holds each message until you deliver or deny it. **Send freely** delivers it when the other agent is idle. The answer always returns to the sender, and both are kept on that screen, along with tasks the overseer hands out. Each conversation shows its last message; the button below it opens the rest. A message waiting for your decision is always shown in full.
+
+The **Agent network** map shows these permissions. Arrows point to the agent that receives. A solid line means **Send freely**, a dashed line means **Ask first**, and a dotted line means the overseer can hand out tasks. Drag from one agent to another to let the first message the second; drag back for the other direction. A new line starts as **Ask me each time**. It glows for a few seconds, on the map and in the list. Click a line to find its row under **Who can talk**, where you change or remove it. Choose an agent from the menu to highlight its lines, read them as text and open its settings with **Configure**. A light in the sender's color travels along the line when a message is sent or answered while the page is open. The overseer has a double ring.
 
 - An agent that receives a message cannot see your private chat with it, but it can use its own connections and permissions while answering.
 - One request can set off at most 16 messages, and an agent can send 40 an hour. Undelivered messages lapse after a day.
@@ -96,7 +98,7 @@ An engine must offer an OpenAI-compatible chat API in a container. Write `<name>
 
 ### Resources and tokens
 
-**Overview → Resources** shows CPU, memory, disk and NVIDIA GPU use for the computer, and CPU, memory and tokens for each agent. An agent's numbers include its engine. The helper measures only while Overview is open. Token counts start when this version is installed and cover replies whose model server reports usage. Deleting an agent clears its count.
+**Overview → Resources** shows CPU, memory, NVIDIA GPU use and every fixed or plugged-in disk of the computer, and CPU, memory and tokens for each agent. An agent's numbers include its engine. The helper measures only while Overview is open. Token counts start when this version is installed and cover replies whose model server reports usage. Deleting an agent clears its count.
 
 ### Inference endpoints
 
@@ -111,7 +113,7 @@ The installation default follows the model configuration from .env until you edi
 
 ### Files in chat
 
-Use **Attach files**, drag files onto chat, or paste an image into the message box. Add a question and send. Up to six files and 50 MB total per message are accepted. Every attachment turn goes to the configured model directly, without tools, earlier turns or gateway access. Only enable file access on local endpoints if files must stay on the PC. Only the question, filenames, first visual preview and response appear in chat history. Reattach files for a follow-up.
+Use the **+** button (**Attach files**), drag files onto chat, or paste an image into the message box. Add a question and send. Up to six files and 50 MB total per message are accepted. A message with files goes to the configured model directly, and that one answer cannot use tools. The earlier chat comes along. Only enable file access on local endpoints if files must stay on the PC. The text read from a file stays with the chat, so you can ask about it later. Pictures are seen once; attach one again to ask about another detail.
 
 - JPEG, PNG, WebP, GIF, TIFF and BMP use the first frame.
 - MP4, M4V, MOV, AVI, MKV and WebM use up to eight sampled frames with timestamps. The audio track is not transcribed. Short events between samples may be missed.

@@ -142,7 +142,8 @@ async function goTo(at) {
     setupPage = two in setupPages ? two : null;
   }
   if (page === "handbook") bookPage = one ? decodeURIComponent(one) : "";
-  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "updates", "endpoints"];
+  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "endpoints"];
+  if (page === "updates") return load("settings");
   return load(pages.includes(page) ? page : null);
 }
 addEventListener("popstate", () => {
@@ -156,7 +157,7 @@ async function load(id = null) {
     profile = await api("profile");
     if (!profile.name) return editProfile(true);
   }
-  [bots,endpoints,templates,teamState,engineState,mail]=await Promise.all(["bots","endpoints","templates","team","engines","comms?brief=1"].map(path=>api(path)));
+  [bots,endpoints,templates,teamState,engineState,mail,release]=await Promise.all(["bots","endpoints","templates","team","engines","comms?brief=1","updates"].map(path=>api(path)));
   // A bookmarked agent may have been deleted since.
   if (agentId(id) && !bots.find((b) => b.id === id)?.name) id = null;
   current = id;
@@ -171,7 +172,6 @@ async function load(id = null) {
   if(id==="connections") return await renderConnections();
   if(id==="guided") return await renderGuided();
   if(id==="handbook") return await renderHandbook();
-  if(id==="updates") return await renderUpdates();
   if (id === "endpoints") {
     drawEndpoints();
     await refreshEndpoints();
@@ -215,6 +215,10 @@ function setupFiles() {
     list = $("#files"),
     zone = $("#panel");
   let files = [];
+  // What it takes slides out while the file window is open.
+  const attach = input.closest(".attach");
+  input.addEventListener("click", () => attach.classList.add("open"));
+  for (const done of ["change", "cancel", "blur"]) input.addEventListener(done, () => attach.classList.remove("open"));
   $("#chat").addEventListener("clearfiles", () => {
     files = [];
   });
@@ -293,7 +297,7 @@ async function panel() {
   let p = $("#panel"),
     c = state.config;
   if (tab === "Chat") {
-    p.innerHTML = `${roster()}<div id="feed"></div><div id="review"></div><form id="chat" class="box composer"><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="2"></textarea><div class="row between"><label class="attach">+ Attach files<input type="file" multiple hidden accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><small>Images, video, PDF, Office & text</small><button id="send" class="primary">Send</button><button type="button" id="stop" class="primary stop" data-act="stop" hidden>Stop</button></div><div id="files"></div></form>`;
+    p.innerHTML = `${roster()}<div id="feed"></div><div id="review"></div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select><button id="send" class="primary">Send</button><button type="button" id="stop" class="primary stop" data-act="stop" hidden>Stop</button><div id="files"></div></form>`;
     setupFiles();
     feed();
   } else if (tab === "Tools") await toolsPanel(p);
@@ -447,7 +451,7 @@ document.addEventListener("click", async (e) => {
   if (!button) return;
   let [act, arg] = button.dataset.act.split(":");
   try {
-    if(["settings","templates","updates","approvals","comms","connections","handbook"].includes(act))return await load(act);
+    if(["settings","templates","approvals","comms","connections","handbook"].includes(act))return await load(act);
     if(act==="assign-tools"){
       const f=$("#config");
       if(f.dataset.dirty

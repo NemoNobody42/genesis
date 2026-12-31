@@ -53,6 +53,6 @@ PY
 if [ "$first" = 1 ]; then echo "Read the initial owner password with cat .password and change it after signing in."; fi
 echo "Use Endpoints in the dashboard to verify inference."
 python3 engine_host.py start
-if grep -q '^LAN_IP=.' .env; then
+if [ -z "${GENESIS_UPDATE:-}" ] && grep -q '^LAN_IP=.' .env; then
     ./lan.sh
 fi

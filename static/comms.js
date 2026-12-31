@@ -23,6 +23,10 @@ function mailCards() {
 }
 const mailChoice = (m) =>
   `<div class="row"><button type="button" class="primary" data-mail="${m.id},yes">Deliver</button><button type="button" data-mail="${m.id},no">Deny</button></div>`;
+// Links made a moment ago glow, on the map and in the list, until they have been seen.
+const newLinks = new Map(),
+  GLOW = 15000;
+const isNew = (l) => performance.now() - (newLinks.get(l.src + "," + l.dst) ?? -GLOW) < GLOW;
 const known = (slot) => bots.find((b) => b.id === slot && b.name);
 function linkRows() {
   const live = book.links.filter((l) => known(l.src) && known(l.dst));
@@ -30,11 +34,14 @@ function linkRows() {
     live
       .map(
         (l) =>
-          `<div class="link"><span><strong>${esc(known(l.src).name)}</strong> can message <strong>${esc(known(l.dst).name)}</strong></span><select aria-label="How ${esc(known(l.src).name)} can message ${esc(known(l.dst).name)}" data-link="${l.src},${l.dst}"><option value="ask" ${l.mode === "ask" ? "selected" : ""}>Ask me each time</option><option value="allow" ${l.mode === "allow" ? "selected" : ""}>Send freely</option></select><button type="button" class="plain" data-unlink="${l.src},${l.dst}">Remove<span class="sr-only"> permission</span></button></div>`,
+          `<div class="link ${isNew(l) ? "new" : ""}"><span><strong>${esc(known(l.src).name)}</strong> can message <strong>${esc(known(l.dst).name)}</strong></span><select aria-label="How ${esc(known(l.src).name)} can message ${esc(known(l.dst).name)}" data-link="${l.src},${l.dst}"><option value="ask" ${l.mode === "ask" ? "selected" : ""}>Ask me each time</option><option value="allow" ${l.mode === "allow" ? "selected" : ""}>Send freely</option></select><button type="button" class="plain" data-unlink="${l.src},${l.dst}">Remove<span class="sr-only"> permission</span></button></div>`,
       )
       .join("") || "<p>No agent can message another yet.</p>"
   );
 }
+// Conversations show only their last message until opened.
+const openThreads = new Set();
+const longMail = (m) => m.text.length > 260 || m.text.split("\n").length > 6;
 function threads() {
   const groups = new Map();
   for (const m of book.messages) {
@@ -46,14 +53,21 @@ function threads() {
     [...groups.values()]
       .sort((a, b) => b.at(-1).id - a.at(-1).id)
       .map(
-        (list) =>
-          `<article class="box thread">${list
+        (list) => {
+          const id = String(list[0].thread), all = openThreads.has(id);
+          // A message that needs a decision is always shown in full.
+          const shown = all ? list : list.filter((m) => m === list.at(-1) || m.state === "waiting");
+          const cut = (m) => !all && m.state !== "waiting" && longMail(m);
+          const more = all ? list.length > 1 || list.some(longMail) : shown.length < list.length || shown.some(cut);
+          const label = all ? "Show less" : list.length > 1 ? `Show all ${list.length} messages` : "Show full message";
+          return `<article class="box thread">${shown
             .map((m) => {
               const [text, look] = mailState[m.state] || [m.state, ""];
               const reply = m.kind === "reply" || m.kind === "result";
-              return `<div class="mail ${reply ? "answer" : ""}"><div class="row between"><span><strong class="own-name" ${tinted(m.src)}>${esc(m.src_name)}</strong> to <strong class="own-name" ${tinted(m.dst)}>${esc(m.dst_name)}</strong></span><small>${ago(m.t)}</small></div><div class="said">${esc(m.text)}</div>${text ? `<small class="state"><span class="lamp ${look}" aria-hidden="true"></span>${text}${m.detail ? ". " + esc(m.detail) : ""}</small>` : ""}${m.state === "waiting" ? mailChoice(m) : ""}</div>`;
+              return `<div class="mail ${reply ? "answer" : ""}"><div class="row between"><span><strong class="own-name" ${tinted(m.src)}>${esc(m.src_name)}</strong> to <strong class="own-name" ${tinted(m.dst)}>${esc(m.dst_name)}</strong></span><small>${ago(m.t)}</small></div><div class="said ${cut(m) ? "cut" : ""}">${esc(m.text)}</div>${text ? `<small class="state"><span class="lamp ${look}" aria-hidden="true"></span>${text}${m.detail ? ". " + esc(m.detail) : ""}</small>` : ""}${m.state === "waiting" ? mailChoice(m) : ""}</div>`;
             })
-            .join("")}</article>`,
+            .join("")}${more ? `<button type="button" class="plain" data-thread="${esc(id)}" aria-expanded="${all}">${label}<span class="sr-only"> between ${esc(list[0].src_name)} and ${esc(list[0].dst_name)}</span></button>` : ""}</article>`;
+        },
       )
       .join("") ||
     `<div class="empty"><h2>No messages yet</h2><p>Allow a pair above, then ask an agent in chat to talk to the other one.</p></div>`
@@ -70,13 +84,15 @@ function linkForm() {
   return `<form id="link"><label>From<select name="from">${list(from)}</select></label><label>To<select name="to">${all.map((b) => `<option value="${b.id}" ${b === other ? "selected" : ""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><label>Messages<select name="mode"><option value="ask">Ask me each time</option><option value="allow">Send freely</option></select></label><label class="both"><input type="checkbox" name="both"> Both ways</label><button class="primary">Allow</button></form>`;
 }
 async function renderComms() {
-  book = await api("comms");
+  [book, links] = await Promise.all([api("comms"), api("connections")]);
   if (current !== "comms") return;
   $("section").innerHTML =
     `<h1>Communications</h1><p>Choose who can start a conversation. Replies and overseer tasks have separate return paths.</p>
  <div id="communication-map"></div>
  <div class="box"><h2>Who can talk</h2><div id="links" class="fit">${linkRows()}</div>${linkForm()}</div>
+ <div class="box" id="channels" style="margin-top:20px"></div>
  <h2 class="feed-title">Messages</h2><div id="threads" class="fit cards" aria-live="polite">${threads()}</div>`;
+  drawChannels();
   communicationMap = drawCommunicationMap($("#communication-map"), book);
   timer = setInterval(async () => {
     if (current !== "comms" || document.hidden || modal.open) return;
@@ -88,6 +104,10 @@ async function renderComms() {
   }, 3000);
 }
 function showBook(next) {
+  if (book?.links) {
+    const had = new Set(book.links.map((l) => l.src + "," + l.dst));
+    for (const l of next.links) if (!had.has(l.src + "," + l.dst)) newLinks.set(l.src + "," + l.dst, performance.now());
+  }
   book = next;
   mail = { waiting: next.waiting };
   const badge = $("aside [data-act=comms] b");
@@ -127,6 +147,13 @@ async function addRoom(count) {
     }
   }
 }
+document.addEventListener("click", (e) => {
+  const id = e.target.closest("[data-thread]")?.dataset.thread;
+  if (id === undefined) return;
+  if (!openThreads.delete(id)) openThreads.add(id);
+  put("#threads", threads());
+  $(`[data-thread="${CSS.escape(id)}"]`)?.focus();
+});
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-mail],[data-unlink],[data-slots]");
   if (!b) return;

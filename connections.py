@@ -15,6 +15,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from fastapi import HTTPException
 
+import channels
 import integrations
 import sorting
 
@@ -22,14 +23,14 @@ HIDDEN = "********"
 FIELDS = ("name", "kind", "url", "token", "allow", "method", "description", "write")
 LIMIT = 12  # connections for one agent
 MOST = 400  # items on one connection
-TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API"}
+TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API", **{k: v[0] for k, v in channels.CHANNELS.items()}}
 
 
 def reachable(url, kind=""):
     """Inside a container "localhost" is the container, not the owner's computer."""
     u = urlsplit(url.strip())
     if u.hostname in ("localhost", "127.0.0.1", "::1"):
-        u = u._replace(netloc="host.docker.internal" + (f":{u.port}" if u.port else ""))
+        u = u._replace(netloc=(u.netloc.rpartition("@")[0] + "@" if "@" in u.netloc else "") + "host.docker.internal" + (f":{u.port}" if u.port else ""))
     if kind == "ha":
         # Home Assistant lives at the root. A pasted page or API address, such as
         # /api/mcp or /lovelace/0, would break every request made from it.
@@ -87,13 +88,15 @@ class Library:
             item = {
                 "name": str(body.get("name") or "").strip()[:48] or TITLES[body["kind"]],
                 "kind": body["kind"],
-                "url": reachable(body["url"], body["kind"]),
+                "url": reachable(str(body.get("url") or ""), body["kind"]),
                 "token": str(body.get("token") or ""),
                 "allow": list(dict.fromkeys(x.strip() for x in body.get("allow") or [] if x.strip())),
                 "method": body.get("method") or "GET",
                 "description": str(body.get("description") or "")[:500],
                 "write": body.get("write") is True,
             }
+            if item["kind"] in channels.CHANNELS:
+                channels.tidy(item)  # settles the address before it is compared below
             if item["token"] == HIDDEN:
                 # A stored credential never follows a changed address.
                 if not old or (old["url"], old["kind"]) != (item["url"], item["kind"]):
@@ -119,13 +122,18 @@ class Library:
                     r.raise_for_status()
                     states = [e for e in r.json() if re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", e["entity_id"])][:2000]
                     return sorting.home(states, await self.apps(client, item["url"]))
+            if item["kind"] == "telegram":
+                async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
+                    return await channels.people(client, item)
             if item["kind"] == "mcp":
                 return sorting.tools(await integrations.offered(item))
         except httpx.HTTPStatusError as error:
-            if error.response.status_code in (401, 403):
+            if error.response.status_code in (401, 403) or (item["kind"] == "telegram" and error.response.status_code == 404):
                 raise HTTPException(400, "The service refused this token")
             if error.response.status_code == 404:
                 raise HTTPException(400, "The service is there, but not at this address. Check the part after the port number.")
+            if item["kind"] == "telegram" and error.response.status_code == 409:
+                raise HTTPException(400, "Another program already reads this bot's messages. Make a separate bot for Genesis.")
             raise HTTPException(400, f"The service answered with error {error.response.status_code}")
         except Exception:
             raise HTTPException(400, "Could not reach this service. Check the address and token.")
@@ -183,7 +191,7 @@ class Library:
             return await self.discover(body)
         if action == "save":
             item, old = self.build(body)
-            if item["kind"] != "api" and not item["allow"]:
+            if item["kind"] not in channels.SINGLE and not item["allow"]:
                 raise HTTPException(400, "Choose at least one item agents may use")
             if old:
                 before = dict(old)
@@ -213,6 +221,20 @@ class Library:
                         raise
             else:
                 self.items.append(dict(item, id=secrets.token_hex(8), agents={}))
+        elif action == "test":
+            item = self.find(body.get("id"))
+            if item["kind"] not in channels.CHANNELS:
+                raise HTTPException(400, "Only messaging can be tested this way")
+            args = dict(text="Test from Genesis. This channel works.", subject="Test from Genesis")
+            if item["kind"] in channels.PEOPLE:
+                args["to"] = body.get("to")
+            try:
+                result = await integrations.call(item, "send_message", args)
+            except RuntimeError:
+                raise HTTPException(400, "The test did not go through. Check the key, the address and that the recipient allows it.")
+            if result != "Sent":
+                raise HTTPException(400, result)
+            return self.public()
         elif action == "delete":
             item = self.find(body.get("id"))
             slots, item["agents"] = item["agents"], {}
@@ -229,13 +251,13 @@ class Library:
                 raise HTTPException(400, "Choose an agent and a permission")
             if policy and slot not in item["agents"] and len(self.given(slot)) >= LIMIT:
                 raise HTTPException(409, f"An agent can have {LIMIT} connections")
-            if policy and item["kind"] != "api" and slot not in item["agents"] and "scope" not in body:
+            if policy and item["kind"] not in channels.SINGLE and slot not in item["agents"] and "scope" not in body:
                 raise HTTPException(400, "Select which tools or devices this agent may use")
             scopes = item.setdefault("scopes", {})
             prior = scopes.get(slot)
             scope = body.get("scope", prior) if policy else None
             if policy and ("scope" in body or prior is not None):
-                if (item["kind"] == "api" or not isinstance(scope, list) or not scope
+                if (item["kind"] in channels.SINGLE or not isinstance(scope, list) or not scope
                         or any(not isinstance(x, str) or x not in item["allow"] for x in scope)):
                     raise HTTPException(400, "Choose tools or devices from this connection")
                 scopes[slot] = list(dict.fromkeys(scope))
@@ -272,7 +294,7 @@ def install(app, path, keys, forward):
 
     @app.post("/api/connections")
     async def change(body: dict):
-        if body.get("action") == "discover":
+        if body.get("action") in ("discover", "test"):
             return await library.act(body)
         async with library.lock:
             return await library.act(body)

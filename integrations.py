@@ -6,12 +6,16 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+import channels
+
 
 def validate(c):
     if not isinstance(c.get("allow"), list) or any(
         not isinstance(x, str) or not x for x in c["allow"]
     ):
         raise ValueError("Invalid allowlist")
+    if c.get("kind") in channels.CHANNELS:
+        return channels.validate(c)
     if c.get("token") and not re.fullmatch("[!-~]+", c["token"]):
         raise ValueError("Invalid credential")
     u = urlsplit(c["url"])
@@ -86,6 +90,8 @@ async def call(c, name=None, args=None):
 
 async def _call(c, name, args):
     kind, allow = c["kind"], c["allow"]
+    if name is None and kind in channels.CHANNELS:
+        return [channels.spec(c)]
     if name is None and kind == "api":
         return [
             tool(
@@ -110,6 +116,11 @@ async def _call(c, name, args):
                 },
             )
         ]
+    if kind in channels.CHANNELS:
+        if name != "send_message":
+            raise PermissionError
+        async with asyncio.timeout(25), httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=18) as client:
+            return await channels.send(client, c, args)
     headers = {"Authorization": "Bearer " + c["token"]} if c.get("token") else {}
     async with (
         asyncio.timeout(25),

@@ -1,4 +1,4 @@
-// Perspective scene projected locally into a 2D canvas. No external scripts or assets.
+// The map of who may message whom, drawn on a canvas. No external scripts or assets.
 function drawCommunicationMap(host, initial) {
   const agents = bots.filter((b) => b.name);
   const lead = agents.find((b) => b.id === teamState.overseer);
@@ -21,8 +21,8 @@ function drawCommunicationMap(host, initial) {
           .join("")}
       </div>
     </div>
-    <canvas style="display:block;width:100%;height:clamp(300px,36vw,${agents.length > 6 ? 520 : 390}px);touch-action:pan-y;cursor:grab"
-      role="img" aria-label="3D permission map. Arrows point to recipients. Use the selector below to inspect each agent."></canvas>
+    <canvas style="display:block;width:100%;height:clamp(300px,36vw,${agents.length > 6 ? 520 : 390}px);touch-action:pan-y"
+      role="img" aria-label="Permission map. Arrows point to recipients. Drag from one agent to another to allow messages, or use the form below. Use the selector to inspect each agent."></canvas>
     <div class="row between">
       <div class="row">
         <select aria-label="Inspect agent" style="width:auto;max-width:min(245px,100%);margin:0">
@@ -30,7 +30,7 @@ function drawCommunicationMap(host, initial) {
         </select>
         <button type="button" data-config>${icon("tune")} Configure</button>
       </div>
-      <div class="row"><small>Glow shows status. Double ring is the overseer. Drag to rotate.</small><button type="button" data-reset>Reset view</button></div>
+      <div class="row"><small>${agents.length > 1 ? "Drag from one agent to another to let it send messages. Click a line to change it. " : ""}Double ring is the overseer.</small></div>
     </div>
     <p data-routes style="overflow-wrap:anywhere;margin-bottom:0"></p>
     <small data-event aria-live="polite"></small>
@@ -48,9 +48,7 @@ function drawCommunicationMap(host, initial) {
   const pi = Math.PI,
     cos = Math.cos,
     sin = Math.sin;
-  let yaw = 0,
-    pitch = 0,
-    width,
+  let width,
     height,
     points = [],
     drag,
@@ -137,17 +135,12 @@ function drawCommunicationMap(host, initial) {
     };
   });
   function project({ b, x, y, z }) {
-    const u = x * cos(yaw) - z * sin(yaw);
-    const v = x * sin(yaw) + z * cos(yaw);
-    const depth = v * cos(pitch) + y * sin(pitch);
-    const scale = 1 / (1 - depth * 0.17);
+    const scale = 1 / (1 - z * 0.17);
     return {
       b,
       scale,
-      x: width / 2 + u * Math.max(40, (width - 95) * 0.38) * scale,
-      y:
-        height / 2 +
-        (y * cos(pitch) - v * sin(pitch)) * (height - 110) * 0.36 * scale,
+      x: width / 2 + x * Math.max(40, (width - 95) * 0.38) * scale,
+      y: height / 2 + y * (height - 110) * 0.36 * scale,
       r: scale * (agents.length > 6 ? 13 : 19),
     };
   }
@@ -270,6 +263,20 @@ function drawCommunicationMap(host, initial) {
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.quadraticCurveTo(x, y, b.x, b.y);
+    if (l.mode !== "task" && isNew(l)) {
+      // Fades out, with a slow pulse where motion is welcome.
+      const age = (performance.now() - newLinks.get(l.src + "," + l.dst)) / GLOW,
+        beat = still.matches ? 1 : 0.7 + 0.3 * cos(age * 14 * pi);
+      ctx.globalAlpha = 1;
+      ctx.save();
+      ctx.setLineDash([]);
+      for (const [size, strength] of [[13, 16], [7, 30]]) {
+        ctx.lineWidth = size;
+        ctx.strokeStyle = fade(color(key), strength * beat * Math.min(1, (1 - age) * 3));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.stroke();
     ctx.setLineDash([]);
     const p = at(0.61),
@@ -301,6 +308,37 @@ function drawCommunicationMap(host, initial) {
     }
     ctx.globalAlpha = 1;
   }
+  // The connection being drawn: dashed and amber, because a new one asks first.
+  function pull() {
+    const a = points.find((p) => p.b === drag.from),
+      b = points.find((p) => p.b === drag.to) || drag.at;
+    const turn = Math.atan2(b.y - a.y, b.x - a.x),
+      back = b.r ? b.r + 7 : 0,
+      x = b.x - back * cos(turn),
+      y = b.y - back * sin(turn);
+    ctx.strokeStyle = ctx.fillStyle = color("amber");
+    ctx.lineWidth = 2;
+    ctx.setLineDash(modes.ask[2]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(turn);
+    ctx.beginPath();
+    ctx.moveTo(3, 0);
+    ctx.lineTo(-11, 6);
+    ctx.lineTo(-11, -6);
+    ctx.fill();
+    ctx.restore();
+    if (b.r) {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r + 7, 0, 2 * pi);
+      ctx.stroke();
+    }
+  }
   let frame;
   function requestDraw() {
     if (!frame) frame = requestAnimationFrame(draw);
@@ -331,6 +369,7 @@ function drawCommunicationMap(host, initial) {
     routes.forEach(edge);
     pulses = pulses.filter((p) => now - p.start < 1400);
     pulses.forEach((p) => signal(p, now));
+    if (drag?.at) pull();
     points.forEach(node);
     // Reserve the selected label first. On narrow screens omit overlapping
     // labels. Every agent remains selectable in the keyboard-friendly menu.
@@ -338,55 +377,101 @@ function drawCommunicationMap(host, initial) {
       .slice()
       .sort((a, b) => Number(b.b === selected()) - Number(a.b === selected()))
       .forEach(drawLabel);
-    if (pulses.length) requestDraw();
+    if (pulses.length || routes.some((l) => l.mode !== "task" && isNew(l))) requestDraw();
   }
-  const hit = (e) =>
+  // Where the pointer is on the map, whatever size the page is drawn at.
+  const place = (e) => {
+    const box = canvas.getBoundingClientRect();
+    return { x: ((e.clientX - box.left) * width) / box.width, y: ((e.clientY - box.top) * height) / box.height };
+  };
+  const hit = ({ x, y }) =>
     points
       .slice()
       .reverse()
       .find(
         (p) =>
-          Math.hypot(e.offsetX - p.x, e.offsetY - p.y) < p.r + 10 ||
-          (Math.abs(e.offsetX - p.lx) <= p.half &&
-            Math.abs(e.offsetY - p.ly) < 15),
+          Math.hypot(x - p.x, y - p.y) < p.r + 10 ||
+          (Math.abs(x - p.lx) <= p.half && Math.abs(y - p.ly) < 15),
       );
+  // The line under the pointer, if it is close enough to mean one.
+  function lineAt({ x, y }) {
+    let best = null,
+      near = 10;
+    for (const l of routes) {
+      const path = curve(l);
+      for (let t = 0.04; t < 1; t += 0.02) {
+        const p = path.at(t),
+          away = Math.hypot(p.x - x, p.y - y);
+        if (away < near) [near, best] = [away, l];
+      }
+    }
+    return best;
+  }
+  // Clicking a line leads to its row in the list below.
+  function showRow(l) {
+    if (l.mode === "task") return notice("The overseer can always hand out tasks. Choose the overseer in Settings.");
+    newLinks.set(l.src + "," + l.dst, performance.now());
+    requestDraw();
+    const field = document.querySelector(`#links [data-link="${l.src},${l.dst}"]`),
+      row = field?.closest(".link");
+    if (!row) return;
+    row.classList.remove("new");
+    void row.offsetWidth; // starts the glow again
+    row.classList.add("new");
+    row.scrollIntoView({ block: "nearest", behavior: still.matches ? "auto" : "smooth" });
+    field.focus({ preventScroll: true });
+  }
+  // Drag from one agent to another to let the first message the second.
+  async function connect(from, to) {
+    if (routes.some((l) => l.src === from.id && l.dst === to.id && l.mode !== "task"))
+      return notice(`${from.name} can already message ${to.name}. Change how under Who can talk.`);
+    try {
+      showBook(await api("comms", { action: "link", from: from.id, to: to.id, mode: "ask" }));
+      notice(`${from.name} can now message ${to.name}, and asks you each time. Change that under Who can talk.`);
+    } catch (err) {
+      notice(err.message);
+    }
+  }
+  canvas.onmousedown = (e) => e.preventDefault(); // keeps the focus where a click puts it
   canvas.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return;
-    canvas.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, y: e.clientY, yaw, pitch };
-    canvas.style.cursor = "grabbing";
-  };
-  canvas.onpointermove = (e) => {
-    if (!drag) {
-      const over = hit(e);
-      canvas.style.cursor = over ? "pointer" : "grab";
-      canvas.title = over?.b.name || "";
+    const from = hit(place(e));
+    if (!from) {
+      const line = lineAt(place(e));
+      if (line) showRow(line);
       return;
     }
+    canvas.setPointerCapture(e.pointerId);
+    drag = { from: from.b, start: place(e) };
+    select.value = from.b.id;
+    inspect();
+  };
+  canvas.onpointermove = (e) => {
     if (!e.isPrimary) return;
-    const dx = e.clientX - drag.x,
-      dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-    drag.moved = true;
-    yaw = drag.yaw + dx * 0.009;
-    pitch = Math.max(-1.3, Math.min(1.3, drag.pitch - dy * 0.009));
+    const at = place(e),
+      over = hit(at)?.b,
+      line = !drag && !over && lineAt(at);
+    canvas.style.cursor = drag ? "crosshair" : over || line ? "pointer" : "";
+    canvas.title = line ? "Click to find this permission below" : drag || !over ? "" : `${over.name}. Drag to another agent to let it send messages there.`;
+    if (!drag) return;
+    if (!drag.at && Math.hypot(at.x - drag.start.x, at.y - drag.start.y) < 5) return;
+    drag.at = at;
+    drag.to = over && over !== drag.from ? over : null;
     requestDraw();
   };
-  canvas.onpointerup = (e) => {
-    if (drag && !drag.moved && hit(e)) {
-      select.value = hit(e).b.id;
-      inspect();
-    }
+  canvas.onpointerup = () => {
+    const done = drag;
     drag = null;
-    canvas.style.cursor = "grab";
+    canvas.style.cursor = "";
+    requestDraw();
+    if (done?.at && done.to) connect(done.from, done.to);
   };
   canvas.onpointercancel = () => {
     drag = null;
-  };
-  host.querySelector("[data-reset]").onclick = () => {
-    yaw = pitch = 0;
     requestDraw();
   };
+  // On a touch screen a drag that starts on an agent draws a line. Anywhere else it scrolls the page.
+  canvas.addEventListener("touchstart", (e) => hit(place(e.touches[0])) && e.preventDefault(), { passive: false });
   const observer = new ResizeObserver(() => {
     if (host.isConnected) requestDraw();
     else observer.disconnect();

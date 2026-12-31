@@ -1,4 +1,4 @@
-"""Reads this computer's CPU, memory, disk and GPU, and what each agent uses."""
+"""Reads this computer's CPU, memory, disks and GPU, and what each agent uses."""
 
 import json
 import os
@@ -63,6 +63,58 @@ def gpu(options):
         return None
 
 
+def drives():
+    """Name and path of each fixed or plugged-in drive. Network drives are left out: one that is offline can hang."""
+    if WINDOWS:
+        import ctypes
+
+        kernel, found = ctypes.windll.kernel32, []
+        kernel.SetErrorMode(1)  # an empty card reader must not open a dialog
+        for n in range(26):
+            root = chr(65 + n) + ":\\"
+            if kernel.GetLogicalDrives() >> n & 1 and kernel.GetDriveTypeW(root) in (2, 3):
+                label = ctypes.create_unicode_buffer(261)
+                kernel.GetVolumeInformationW(root, label, 261, None, None, None, None, 0)
+                found.append((f"{root[:2]} {label.value}".strip(), root))
+        return found
+    with open("/proc/mounts", encoding="utf8", errors="replace") as f:
+        return mounts(f.read())
+
+
+def mounts(text):
+    """Real disks from Linux's mount list, each once however often it is mounted."""
+    found = {}
+    for line in text.splitlines():
+        device, path, kind = line.split()[:3]
+        path = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), path)
+        if kind == "zfs":
+            device = device.split("/")[0]
+        elif not device.startswith("/dev/") or device.startswith("/dev/loop") or kind in ("squashfs", "iso9660"):
+            continue
+        if path != "/boot" and not path.startswith("/boot/") and len(path) < len(found.get(device, path + "x")):
+            found[device] = path
+    return sorted((path, path) for path in found.values())
+
+
+_disks = (0, [])
+
+
+def disks():
+    """Used and total space of every drive, read at most twice a minute so sleeping drives stay asleep longer."""
+    global _disks
+    if _disks[0] < time.monotonic() - 30 or not _disks[1]:
+        found = []
+        for name, path in drives():
+            try:
+                space = shutil.disk_usage(path)
+            except OSError:
+                continue  # an empty card reader or a locked drive
+            if space.total:
+                found.append(dict(name=name, used=space.used, total=space.total))
+        _disks = (time.monotonic(), found[:16])
+    return _disks[1]
+
+
 def size(text):
     match = re.fullmatch(r"([\d.]+)([a-zA-Z]+)", text.strip())
     return int(float(match[1]) * UNITS[match[2].lower()]) if match else 0
@@ -112,14 +164,13 @@ def sample(compose, folder, services, options):
     idle2, total2 = cpu_times()
     agents, other = containers(text, services, cores)
     used, full = memory()
-    disk = shutil.disk_usage(folder)
     return dict(
         time=int(time.time()),
         system=dict(
             cpu=round(100 * (1 - (idle2 - idle) / max(1, total2 - total)), 1),
             cores=cores,
             memory=dict(used=used, total=full),
-            disk=dict(used=disk.used, total=disk.total),
+            disks=disks(),
             gpu=gpu(options),
         ),
         agents=agents,

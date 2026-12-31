@@ -45,8 +45,13 @@ class Look(unittest.TestCase):
             for hue, vivid in itertools.product(range(0, 361, 5), (0, 0.25, 0.5, 0.75, 1, 1.25, 1.5)):
                 get = lambda key: rgb(colors[key], hue, vivid)
                 plain = get("bg")[0]
-                # The strongest glow, with and without a pane of glass on it.
-                backs = [plain] + [over(get(g), plain) for g in ("glow-1", "glow-2", "glow-3")]
+                # The glows move, so any of them can cross. Each at its strongest, with and without a pane on it.
+                backs = []
+                for glows in itertools.product((False, True), repeat=3):
+                    back = plain
+                    for name_, on in zip(("glow-1", "glow-2", "glow-3"), glows):
+                        back = over(get(name_), back) if on else back
+                    backs.append(back)
                 backs += [over(rgb(pane, hue), b) for b in backs]
                 for text in ("ink", "sub", "accent"):
                     worst = min(contrast(get(text)[0], b) for b in backs)

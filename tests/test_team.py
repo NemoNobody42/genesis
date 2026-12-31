@@ -70,6 +70,13 @@ class Coordination(ServerCase):
     def deleted(self):
         return [(slot, body) for slot, path, body in self.calls if path == "/run/delete"]
 
+    async def test_only_the_overseer_checks_for_updates(self):
+        await self.login()
+        await self.assign("0")
+        with mock.patch("updater.latest", return_value=dict(tag="v9.0.0", version="9.0.0", notes="n", packaged=True, checked=1)):
+            self.assertIn('"latest": "9.0.0"', await team.team_call("0", KEYS["0"], "check_for_updates", {}))
+            self.assertIn("denied", await team.team_call("1", KEYS["1"], "check_for_updates", {}))
+
     async def test_deletion_request_needs_both_confirmations(self):
         await self.login()
         await self.assign("0")
@@ -150,7 +157,7 @@ class Coordination(ServerCase):
         tools = await team.team_tools("0", KEYS["0"])
         self.assertEqual(
             [t["function"]["name"] for t in tools],
-            ["list_agents", "delegate_task", "request_agent_deletion", "setup_options", "draft_agent_setup"],
+            ["list_agents", "delegate_task", "request_agent_deletion", "check_for_updates", "setup_options", "draft_agent_setup"],
         )
         roster = await team.team_call("0", KEYS["0"], "list_agents", {})
         self.assertNotIn("private", roster)
