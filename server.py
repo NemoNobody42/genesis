@@ -326,8 +326,9 @@ else:
         if body == {"reset": True}:
             await graph.delete("bot" + i)
             return True
-        q = "MATCH (s:Fact)-[r:LINK]->(o:Fact) RETURN s.name,r.label,o.name ORDER BY r.t DESC LIMIT 100"
-        if body:
+        most = 2000 if body == {"all": True} else 100  # an agent looks through all it knows, the page shows the newest
+        q = f"MATCH (s:Fact)-[r:LINK]->(o:Fact) RETURN s.name,r.label,o.name ORDER BY r.t DESC LIMIT {most}"
+        if body and "all" not in body:
             # Only literal parameters are interpolated, never labels or Cypher expressions.
             params = " ".join(
                 k + "=" + json.dumps(str(body[k])[:150], ensure_ascii=False)
@@ -339,7 +340,7 @@ else:
                 + " MERGE (s:Fact {name:$a}) MERGE (o:Fact {name:$c}) MERGE (s)-[r:LINK {label:$b}]->(o) SET r.t=timestamp()"
             )
         result = await graph.execute_command("GRAPH.QUERY", "bot" + i, q)
-        return True if body else result[1]
+        return True if body and "all" not in body else result[1]
 
     async def forward(i, action, body):
         if i not in keys:

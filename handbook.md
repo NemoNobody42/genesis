@@ -108,6 +108,7 @@ Some tools need a key or setup in the engine's own panel first. The list says so
 - Reading or writing its own files: the Files group.
 - Running code or scripts: shell commands or code execution.
 - Clicking through websites: Hermes' browser.
+- Exact numbers: **Calculate**, on for every Genesis agent.
 - Devices at home, or online services: use a connection instead, so that approvals apply.
 
 # Connections
@@ -194,6 +195,16 @@ Open the agent's **Settings**. Under **Recurring task** choose **Every day at a 
 ## Protocols
 A Genesis agent with approved instructions can save a set of steps as a protocol. Ask in chat, for example: every Monday at 9, summarize my open priorities. Protocols can follow a weekly schedule or run when asked. They are listed under **Protocols**, where each can be run, paused or deleted.
 
+## Goals
+For work that takes many steps, ask a Genesis agent with approved instructions, or open **Protocols** and select **New goal**. The agent keeps a list of steps, works in several sittings, and ticks off what is finished until the outcome is reached.
+
+- Each goal has a number of sittings, 12 unless changed. When they run out, or nothing moves in three sittings, the agent stops and says why. **Continue** gives it more.
+- **Pause goal** holds it. **Stop** during a sitting pauses the goal too.
+- Goals use the same permissions as chat. Actions set to **Ask me each time** still wait in **Approvals**. A daily token limit under **Insights** also counts for goals.
+
+## Follow-ups
+Ask for a reminder, or for a check later on: remind me at 5, or look again in two hours whether the backup finished. The agent comes back once and writes in its chat. Follow-ups are listed under **Protocols**, where **Remove** cancels one.
+
 ## Good to know
 Scheduled work runs only while the computer, Docker and the agent are running. Work that needs approval waits for the owner.
 
@@ -202,7 +213,9 @@ What an agent remembers.
 
 A message sent while the agent works waits its turn and is read next. It shows above the message box, where it can be taken back. **Show earlier messages** at the top of a chat brings back older ones.
 
-A Genesis agent keeps facts as a graph: a thing, a relationship and another thing. Ask it to remember something, or add facts under **Memory**. It sees up to 35 recent facts with each message.
+A Genesis agent keeps facts as a graph: a thing, a relationship and another thing. Ask it to remember something, or add facts under **Memory**. It sees the 25 newest facts with each message, and older ones that share words with it.
+
+Longer texts, such as drafts, lists and research, go into notes. Ask it to write something down. Notes are listed under **Memory**, where **Download** saves one as a file and **Delete note** removes it.
 
 OpenClaw and Hermes keep their own notes instead. The **Memory** tab of Genesis does not show those.
 

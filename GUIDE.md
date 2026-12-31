@@ -154,6 +154,10 @@ The interface, graph editor and agent configuration work without a running model
 
 Four workers are provisioned by default on Linux. Set `SLOTS` between 1 and 32 and reinstall to expand. Each worker has a 1 GiB memory limit. Reducing the slot count does not remove stored data. When every slot is used, **Deploy agent** offers to add more, up to 12, through the Genesis helper.
 
+### Goals, follow-ups and notes
+
+A Genesis agent with approved instructions can take on a goal, from chat or with **New goal** under **Protocols**. It works through the steps over several sittings, 12 unless changed, and stops when the outcome is reached, when it needs you, when the sittings run out or when nothing moved in three of them. **Stop** during a sitting pauses the goal. Goals have the same permissions, approvals and token limits as chat. The agent can also follow up once later, such as for a reminder, keep notes (listed under **Memory**) and calculate exactly. Each of these can be switched off under **Tools**. After reading text that looks like a trick, an agent cannot start goals, set follow-ups or write notes for the rest of that task.
+
 ### Chat, instructions and protocols
 
 1. Open a Genesis agent and describe what you want. Try “Help me plan my week. Ask about my priorities, then propose standing instructions for me to review.”

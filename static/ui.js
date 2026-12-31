@@ -346,7 +346,7 @@ async function panel() {
               "",
             )}${names.map((n) => `<g transform="translate(${point(n)})"><circle r="7" fill="var(--green)"/><text text-anchor="middle" y="22" fill="currentColor" font-size="12">${esc(n.slice(0, 20))}</text></g>`).join("")}</svg>`
         : ""
-    }<form id="fact"><div class="grid">${["Subject", "Relationship", "Object"].map((n) => `<input aria-label="${n}" placeholder="${n}" required maxlength="150">`).join("")}</div><button>Add fact</button></form><div class="fit narrow">${facts.map((f) => `<div class="line">${f.map(esc).join(" → ")}</div>`).join("")}</div></div>`;
+    }<form id="fact"><div class="grid">${["Subject", "Relationship", "Object"].map((n) => `<input aria-label="${n}" placeholder="${n}" required maxlength="150">`).join("")}</div><button>Add fact</button></form><div class="fit narrow">${facts.map((f) => `<div class="line">${f.map(esc).join(" → ")}</div>`).join("")}</div></div>${notePanel()}`;
   }
 }
 

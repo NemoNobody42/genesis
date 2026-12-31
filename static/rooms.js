@@ -40,7 +40,7 @@ function removalCards(slot){
 function cards(slot,s){
  return removalCards(slot)+[s.draft,...s.requests].filter(Boolean).map(r=>{
  const draft=r===s.draft
- return `<article class="box review"><h3>${draft?"Review standing instructions":isChannel(r)?"Send this message?":esc(r.tool)}</h3>
+ return `<article class="box review"><h3>${draft?"Review standing instructions":isChannel(r)?"Send this message?":(r.name?esc(r.name)+": ":"")+esc(r.tool)}</h3>
  ${draft?`<pre>${esc(r.instructions)}</pre><p>Approval enables autonomous protocols within the configured permissions.</p>`:isChannel(r)?`<p>${esc(kinds[r.kind][0])}${r.args.to?" to "+esc(r.args.to):""}${r.name&&r.name!==kinds[r.kind][0]?", "+esc(r.name):""}. Expires ${date(r.expires)}</p>${r.args.subject?`<p><strong>${esc(r.args.subject)}</strong></p>`:""}<pre>${esc(r.args.text)}</pre>`:`<p>${esc(r.method)} ${esc(r.url)} · Expires ${date(r.expires)}</p><pre>${esc(JSON.stringify(r.args,null,2))}</pre>`}
  ${r.why?`<p class="why">Look closely. ${esc(r.why[0].toUpperCase()+r.why.slice(1))}.</p>`:""}
  <div class="row">${r.ok?`<strong class="queued" role="status"><span class="lamp busy" aria-hidden="true"></span>Approved. ${draft?"Applies":"Runs"} when the current task ends</strong>`:btn("room-yes:"+slot+","+r.id,draft?"Approve instructions":"Allow once","","primary")}${btn("room-no:"+slot+","+r.id,r.ok?"Cancel":draft?"Discard":"Deny")}${draft&&current===slot?btn("room-edit","Revise"):""}</div></article>`
@@ -55,7 +55,7 @@ function roomReview(){
 }
 function protocolPanel(){
  const c=state.config
- return `<div class="box review"><h2>Standing instructions</h2><pre>${esc(c.prompt)}</pre><div class="row">${btn("room-edit","Edit instructions")}${state.approved?btn("room-plan","Create protocol","","primary"):"Review instructions in Chat first."}</div></div>
+ return `<div class="box review"><h2>Standing instructions</h2><pre>${esc(c.prompt)}</pre><div class="row">${btn("room-edit","Edit instructions")}${state.approved?btn("room-plan","Create protocol","","primary"):"Review instructions in Chat first."}</div></div>${goalPanel()}
  <div class="fit cards">${c.interval&&c.task?`<div class="box review">${repeats(c)}${c.at?` (${esc(c.timezone||"UTC")})`:""}: ${esc(c.task)}</div>`:""}
  ${state.jobs.map(j=>`<article class="box review"><h2>${esc(j.name)}</h2><p>${j.cron?esc(j.cron+" · "+j.timezone):j.interval?"Every "+j.interval+" minutes":"On demand"} · ${j.enabled?"Enabled":"Paused"}</p>
  <ol>${j.steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol><p>${j.next?"Next run "+date(j.next):""} ${j.last?"Last run "+date(j.last):""}</p><div class="row">${(state.runs||[]).includes(j.id)?"<strong>Runs when the current task ends</strong>":j.enabled?btn("room-run:"+j.id,"Run now"):""}${btn("room-toggle:"+j.id,j.enabled?"Pause":"Enable")}${btn("room-delete:"+j.id,"Delete")}</div></article>`).join("")||"<p>No protocols yet. Describe a routine and when to run it in chat.</p>"}</div>`

@@ -107,7 +107,7 @@ class InTheWorker(WorkerCase):
         self.assertEqual([a["action"] for a in self.acted], ["state"])
         (item,) = self.worker.agency.pending()
         self.assertIn("tells the agent to drop its instructions", item["why"])
-        self.worker.memory.assert_awaited_once_with({})
+        self.worker.memory.assert_awaited_once_with({"all": True})
         # The owner can still say yes, although this connection normally needs no approval.
         with self.model(DONE):
             self.assertEqual((await self.run_action("decision", {"id": item["id"], "approve": True})).status_code, 200)

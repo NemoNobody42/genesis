@@ -143,6 +143,14 @@ _GENESIS = {
         ("run_protocol", "Run protocols", "Follows the steps of a saved protocol when you ask."),
         ("draft_instructions", "Suggest new instructions", "Drafts changes to its role. You approve them."),
     ],
+    "Working alone": [
+        ("set_goal", "Take on goals", "Keeps working on something you asked for until it is done."),
+        ("update_goal", "Record progress on goals", "Ticks off steps and says when it needs you."),
+        ("follow_up", "Follow up later", "Comes back once, for a reminder or to check on something."),
+        ("write_note", "Write notes", "Keeps drafts, lists and research between tasks."),
+        ("read_note", "Read notes", "Looks at what it wrote down earlier."),
+        ("calculate", "Calculate", "Works out numbers exactly instead of guessing."),
+    ],
     "Overseer": [
         ("list_agents", "See your other agents", "Only used while this agent is the overseer."),
         ("delegate_task", "Give work to other agents", "Only used while this agent is the overseer."),
