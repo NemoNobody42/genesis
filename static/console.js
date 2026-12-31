@@ -89,7 +89,7 @@ function plane(yaw, pitch, roll) {
 }
 // Each agent has its own ring. Per cycle every ring makes exactly one more turn than the one before
 // it, so all of them meet as a single ring once a cycle and open up again. More rings take longer.
-const RADIUS = 118;
+const RADIUS = 118, PACE = .85; // how fast everything turns; busy agents add to it
 function ringPlane(i, count, phase) {
   const turn = (phase / (40 * Math.max(3, count))) * 2 * Math.PI, own = (i - (count - 1) / 2) * turn;
   return plane(0.5 + 3 * turn, 1.1 + 2 * turn + own, 0.3 + turn + own);
@@ -112,7 +112,7 @@ function paintOrbit(active) {
   const layer = root.querySelector(".satellites"), core = root.querySelector(".core");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const places = new Map(); // by slot: how far round it is, and how close to the center
-  let phase = 20, speed = 1, last = 0, previous;
+  let phase = 20, speed = PACE, last = 0, previous;
   function frame(now) {
     if (!root.isConnected) return;
     requestAnimationFrame(frame);
@@ -121,7 +121,7 @@ function paintOrbit(active) {
     const dt = Math.min(.08, (now-last)/1000);
     last = now;
     const busy = fleet.filter(b=>b.busy).length;
-    speed += (1 + Math.min(4, busy * .85) - speed) * dt * 2;
+    speed += (PACE * (1 + Math.min(4, busy * .85)) - speed) * dt * 2;
     if (!reduce.matches) phase += dt * speed;
     if (previous !== fleet) {
       layer.innerHTML = fleet.map(b=>`<g class="point ${glow(b)}" ${tinted(b.id)}><circle class="halo" r="15"/><circle r="6.5"/></g>`).join("");
