@@ -19,13 +19,140 @@ const setupNext = (d) => setups.pages.find((p) => !d.confirmed.includes(p)) || "
 async function renderGuided() {
   [setups, links] = await Promise.all([api("guided"), api("connections")]);
   if (current !== "guided") return;
+  await readTalk();
+  if (current !== "guided") return;
   drawGuided();
+  clearInterval(timer);
+  timer = setInterval(followTalk, 2000);
 }
+let setupDrawn = ""; // the page's values when it was drawn, to tell whether the owner typed since
+const setupNow = () => JSON.stringify(setupValues($("[data-setup-form]") || { dataset: {} }) || null);
 function drawGuided() {
   const d = setupItem();
-  if (!d) return drawSetupStart();
-  if (d.state === "draft") return drawSetupPage(d);
-  drawSetupProgress(d);
+  if (!d) drawSetupStart();
+  else if (d.state === "draft") drawSetupPage(d);
+  else drawSetupProgress(d);
+  setupDrawn = setupNow();
+  placeTalk();
+}
+
+// The overseer's chat beside the setup. The panel is one element that moves
+// along when the page is redrawn, so a half-written message stays.
+let talk = { slot: null, messages: [], busy: false, revision: null, asked: false },
+  talkBox = null;
+const talkLead = () => (setups.lead?.ready ? setups.lead : null);
+async function readTalk() {
+  const lead = talkLead();
+  if (!lead) return;
+  const s = await api(lead.slot + "/state", {});
+  if (talk.slot !== lead.slot) talkBox = null;
+  talk = { ...talk, slot: lead.slot, messages: s.messages, busy: s.busy, revision: s.logs[0]?.id };
+}
+function placeTalk() {
+  const lead = talkLead(),
+    guide = $(".guide");
+  if (!guide) return;
+  if (!lead) {
+    if (setupItem()?.state === "draft")
+      guide.querySelector("h1").parentElement.insertAdjacentHTML("afterend", `<p class="setup-hint">${setups.lead ? `Resume ${esc(setups.lead.name)} and approve its instructions to talk to it while you do this.` : "Choose an overseer to talk to it while you do this."} ${setups.lead ? btn("bot:" + setups.lead.slot, "Open " + esc(setups.lead.name), "", "plain inline") : btn("settings", "Open Settings", "", "plain inline")}</p>`);
+    return;
+  }
+  if (!setupItem() && !talk.asked) return;
+  if (!talkBox) {
+    talkBox = document.createElement("div");
+    talkBox.className = "box talk";
+    talkBox.role = "complementary";
+    talkBox.ariaLabel = "Chat with " + lead.name;
+    talkBox.innerHTML = `<div class="row between"><h2>${esc(lead.name)}</h2>${btn("bot:" + lead.slot, "Full chat", "", "plain")}</div><div data-talk-feed aria-live="polite"></div>
+ <form data-setup-talk><textarea name="text" required rows="2" maxlength="8000" aria-label="Message ${esc(lead.name)}" placeholder="Ask anything, or say what to change"></textarea><button class="primary">Send</button><button type="button" class="primary stop" data-talk-stop hidden>Stop</button></form>`;
+  }
+  const split = document.createElement("div");
+  split.className = "setup-split";
+  guide.replaceWith(split);
+  split.append(guide, talkBox);
+  drawTalk();
+}
+function drawTalk() {
+  const lead = talkLead();
+  if (!talkBox || !lead) return;
+  // The latest exchange stays in view. What came before it folds away.
+  const recent = talk.messages.filter((m) => m.t > Date.now() / 1000 - 3600),
+    at = Math.max(0, recent.findLastIndex((m) => m.role === "user")),
+    show = (list) => list.map((m) => bubble(m, lead.name, lead.slot)).join(""),
+    old = recent.slice(Math.max(0, at - 10), at),
+    open = talkBox.querySelector("details")?.open;
+  talkBox.querySelector("[data-talk-feed]").innerHTML =
+    (old.length ? `<details ${open ? "open" : ""}><summary>Earlier messages</summary>${show(old)}</details>` : "") + show(recent.slice(at)) +
+    (talk.busy ? `<p role="status">Working…</p>` : "") ||
+    `<p>${esc(lead.name)} sees the page you are on. It can explain the choices and fill in or change any page. You still confirm each one.</p>`;
+  talkBox.querySelector("form .primary").hidden = talk.busy;
+  talkBox.querySelector("[data-talk-stop]").hidden = !talk.busy;
+}
+async function followTalk() {
+  const lead = talkLead();
+  if (current !== "guided" || !lead || document.hidden || modal.open || !talkBox?.isConnected) return;
+  try {
+    const s = await api(lead.slot + "/status", {});
+    if (s.busy === talk.busy && s.revision === talk.revision) return;
+    const [next] = await Promise.all([api("guided"), readTalk()]);
+    if (current !== "guided") return;
+    drawTalk();
+    takeSetups(next, lead.name);
+  } catch {} // it may be restarting. The next round tries again
+}
+const setupParts = {
+  role: ["name", "instructions"], engine: ["engine", "endpoint"], internet: ["fetch", "search"], tools: ["tools"],
+  connections: ["connections"], contacts: ["contacts"], schedule: ["interval", "at", "task", "timezone"],
+};
+// Shows what the overseer changed, but never over something the owner is typing.
+function takeSetups(next, who) {
+  const before = setupItem(),
+    known = setups.drafts.map((d) => d.id);
+  setups = next;
+  const d = setupItem();
+  if (!before) {
+    const fresh = talk.asked && next.drafts.find((x) => x.source === talk.slot && x.state === "draft" && !known.includes(x.id));
+    if (!fresh) return;
+    setupOpen = fresh.id;
+    setupPage = null;
+    return setupTop();
+  }
+  if (!d) return drawGuided();
+  if (d.state !== "draft") return;
+  const changed = Object.keys(setupParts).filter((p) => setupParts[p].some((k) => JSON.stringify(d.plan[k]) !== JSON.stringify(before.plan[k])));
+  if (!changed.length && JSON.stringify([d.notes, d.confirmed]) === JSON.stringify([before.notes, before.confirmed])) return;
+  const form = $("[data-setup-form]"),
+    page = form.dataset.setupForm;
+  if (setupNow() !== setupDrawn && changed.includes(page)) {
+    form.querySelector("[data-setup-theirs]")?.remove();
+    return form.querySelector(".setup-fields").insertAdjacentHTML("beforebegin", `<div class="why" data-setup-theirs role="status"><strong>${esc(who)} changed this page while you were typing</strong><button type="button" data-setup-take>Use its version</button></div>`);
+  }
+  const typed = changed.includes(page) || setupNow() === setupDrawn ? null : form.querySelector(".setup-fields"),
+    drawn = setupDrawn,
+    key = form.elements.key?.value;
+  setupPage = page;
+  drawGuided();
+  const now = $("[data-setup-form]");
+  if (typed && now.dataset.setupForm === page) {
+    now.querySelector(".setup-fields").replaceWith(typed);
+    setupDrawn = drawn;
+  } else if (key && now.elements.key) now.elements.key.value = key;
+  if (changed.length) notice(`${who} changed ${changed.map((p) => setupPages[p][0]).join(", ")}`);
+}
+async function sendTalk(text, form) {
+  const page = form?.dataset.setupForm,
+    values = page && page !== "review" ? setupValues(form) : null;
+  if (values) delete values.key; // never part of a chat
+  const d = await api("guided", { action: "ask", text, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(setupItem() ? { id: setupOpen, page, values } : {}) });
+  talk.asked = true;
+  talk.busy = true;
+  if (d.id) {
+    setups.drafts = setups.drafts.map((x) => (x.id === d.id ? d : x));
+    // What was typed is kept now, unless it could not be used yet.
+    if (!page || setupParts[page]?.every((k) => values[k] === undefined || JSON.stringify(values[k]) === JSON.stringify(d.plan[k]))) setupDrawn = setupNow();
+  }
+  await readTalk();
+  if (current === "guided") talkBox?.isConnected ? drawTalk() : drawGuided();
 }
 
 function drawSetupStart() {
@@ -35,7 +162,7 @@ function drawSetupStart() {
  <p>Go through each setting one page at a time. Nothing is created until the end. The <button type="button" class="plain inline" data-act="handbook">handbook</button> explains every choice.</p>
  <div class="fit cards">${
    lead?.ready
-     ? `<form class="box" data-setup-ask><h2>Tell ${esc(lead.name)} what you want</h2><p>${esc(lead.name)} may ask you a few questions in chat, then fills in the pages for you to check.</p><textarea name="goal" required maxlength="4000" rows="3" aria-label="What should the new agent do?" placeholder="Watch my home sensors and tell me if something looks wrong"></textarea><button class="primary">Start with ${esc(lead.name)}</button></form>`
+     ? `<form class="box" data-setup-ask><h2>Tell ${esc(lead.name)} what you want</h2><p>${esc(lead.name)} may ask you a few questions right here, then fills in the pages for you to check.</p><textarea name="goal" required maxlength="4000" rows="3" aria-label="What should the new agent do?" placeholder="Watch my home sensors and tell me if something looks wrong"></textarea><button class="primary">Start with ${esc(lead.name)}</button></form>`
      : `<div class="box"><h2>Let an overseer fill it in</h2><p>${lead ? `${esc(lead.name)} is your overseer. Resume it and approve its instructions first, then it can plan new agents with you.` : "Choose a Genesis agent as overseer, and it can ask what you want and fill in the pages for you."}</p>${lead ? btn("bot:" + lead.slot, "Open " + esc(lead.name)) : btn("settings", "Choose an overseer")}</div>`
  }
  <div class="box"><h2>Fill it in yourself</h2><p>The same pages, starting empty.</p><div class="row"><button type="button" data-setup-start>Start guided setup</button>${btn("quick", "Use the short form", "", "plain")}</div></div>
@@ -267,7 +394,17 @@ document.addEventListener("click", async (e) => {
       await load("guided");
     } else if ("setupClose" in s) {
       setupOpen = null;
+      talk.asked = false;
       drawGuided();
+    } else if ("setupTake" in s) {
+      setupPage = b.closest("form").dataset.setupForm;
+      drawGuided();
+    } else if ("talkStop" in s) {
+      b.disabled = true;
+      await api(talk.slot + "/stop", {});
+      b.disabled = false;
+      await readTalk();
+      drawTalk();
     } else if (s.setupPage) {
       setupPage = s.setupPage;
       setupTop();
@@ -306,17 +443,23 @@ document.addEventListener(
   "submit",
   async (e) => {
     const form = e.target;
-    if (!("setupAsk" in form.dataset) && !form.dataset.setupForm) return;
+    if (!["setupAsk", "setupTalk", "setupForm"].some((k) => k in form.dataset)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     const button = form.querySelector(".primary");
     button.disabled = true;
     try {
       if ("setupAsk" in form.dataset) {
-        const slot = setups.lead.slot;
-        await api(slot + "/chat", { text: "Help me set up a new agent. This is what I want: " + form.elements.goal.value.trim(), mode: "chat" });
-        tab = "Chat";
-        return await load(slot);
+        await sendTalk("Help me set up a new agent. This is what I want: " + form.elements.goal.value.trim());
+        form.reset();
+        button.disabled = false;
+        return;
+      }
+      if ("setupTalk" in form.dataset) {
+        await sendTalk(form.elements.text.value.trim(), $("[data-setup-form]"));
+        form.reset();
+        button.disabled = false;
+        return;
       }
       const page = form.dataset.setupForm;
       if (page === "review") await setupSend({ action: "create", id: setupOpen });
@@ -333,3 +476,8 @@ document.addEventListener(
   },
   true,
 );
+document.addEventListener("keydown", (e) => {
+  if (!e.target.matches("[data-setup-talk] textarea") || e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  if (!talk.busy) e.target.form.requestSubmit();
+});

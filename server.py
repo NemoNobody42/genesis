@@ -439,6 +439,7 @@ else:
                 return JSONResponse(r.json(), r.status_code)
         body = await req.json()
         body.pop("_owner", None)
+        body.pop("about", None)  # only the guided setup tells an agent what the owner is looking at
         if action == "save" and body.get("endpoint"):
             router.find(body["endpoint"])
         if action == "delete":

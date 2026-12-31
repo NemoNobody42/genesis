@@ -222,14 +222,20 @@ function setupFiles() {
     }
   };
 }
+// Agents write light Markdown. The text is escaped first, so this only adds emphasis.
+const styled = (text) =>
+  esc(text)
+    .replace(/^#{1,4} +(.+)$/gm, "<strong>$1</strong>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/^( *)[-*] +/gm, "$1• ");
+const bubble = (m, name, slot) =>
+  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small><br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${m.role === "user" ? esc(m.text) : styled(m.text)}</div>`;
 function feed() {
   const node = $("#feed");
   node.innerHTML =
     state.messages
-      .map(
-        (m) =>
-          `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(current)}>${esc(state.config.name)}</strong>`} · ${date(m.t)}</small><br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${esc(m.text)}</div>`,
-      )
+      .map((m) => bubble(m, state.config.name, current))
       .join("") + (state.busy ? `<p role="status">${state.pausing ? "Finishing the current step, then pausing. Stop ends it now." : "Working…"}</p>` : "") ||
     '<div class="empty"><h2>Start a conversation</h2><p>Ask a question, paste an image or drop files here.</p></div>';
   roomReview();

@@ -246,6 +246,51 @@ class Guided(ServerCase):
         self.assertEqual(r.status_code, code, r.text)
         return r.json()
 
+    async def test_chat_beside_the_setup(self):
+        item = await self.post(action="start")
+        key = item["id"]
+        await self.overseer("setup-draft", dict(draft_id=key, name="X"), code=400)  # not shared yet
+        got = await self.post(action="ask", id=key, page="role", text="What goes here?", values=dict(name="Scout", instructions=""))
+        self.assertEqual((got["plan"]["name"], got["confirmed"], got["source"]), ("Scout", [], "0"))
+        slot, action, sent = self.calls[-1]
+        self.assertEqual((slot, action, sent["text"]), ("0", "chat", "What goes here?"))
+        self.assertIn(key, sent["about"])
+        self.assertIn('"Scout"', sent["about"])
+        await self.confirm(key)
+        self.guided.find(key)["key"] = "secret-key"
+        await self.post(action="ask", id=key, page="internet", text="Is this safe?", values=dict(fetch=True, search=False))
+        self.assertNotIn("secret-key", json.dumps(self.calls[-1][2]))
+        self.assertEqual(len(self.guided.find(key)["confirmed"]), 7)  # a question changes nothing
+        await self.overseer("setup-draft", dict(draft_id=key, repeat_at="07:00", repeat_task="Look"))
+        item = self.guided.find(key)
+        self.assertEqual((item["plan"]["at"], "schedule" in item["confirmed"], "role" in item["confirmed"]), ("07:00", False, True))
+        # The owner route cannot put words in the overseer's mouth.
+        await self.http.post("/api/0/chat", headers=CSRF, json=dict(text="hi", about="fake"))
+        self.assertNotIn("about", self.calls[-1][2])
+        await self.post(400, action="ask", text=" ")
+        self.bots["0"]["busy"] = True
+        await self.post(409, action="ask", text="hi")
+        self.bots["0"].update(busy=False, active=False)
+        await self.post(409, action="ask", text="hi")
+        self.server.team_state.store(None)
+        await self.post(409, action="ask", text="hi")
+
+    async def test_a_new_overseer_takes_over_and_an_unnamed_draft_is_found(self):
+        key = (await self.post(action="start"))["id"]
+        await self.post(action="ask", text="Help", id=key, page="role", values={})
+        await self.overseer("setup-draft", dict(name="Scout", instructions="Watch"))
+        (item,) = self.guided.items
+        self.assertEqual((item["id"], item["plan"]["name"]), (key, "Scout"))
+        self.bots["1"].update(name="Second", active=True)
+        self.server.team_state.store("1")
+        await self.post(action="ask", text="Hi", id=key, page="role", values={})
+        self.assertEqual((self.calls[-1][0], item["source"]), ("1", "1"))
+        item["plan"].update(adopt=dict(engine="openclaw", id="x", where="home", memory=1, skills=0), engine="openclaw")
+        await self.post(action="ask", text="Hi", id=key, page="role", values={})
+        r = await self.http.post("/team/1/setup-draft", json=dict(draft_id=key, engine="hermes"), headers={"x-key": KEYS["1"], "x-genesis": "1"})
+        self.assertIn("only fits", r.json()["left_out"][0])
+        self.assertEqual(item["plan"]["engine"], "openclaw")
+
     async def test_overseer_can_only_draft(self):
         await self.http.post("/api/connections", headers=CSRF, json=dict(
             action="save", kind="ha", name="House", url="http://home.test:8123", token="fake-secret", allow=["light.desk", "light.bed"], write=True))
@@ -302,8 +347,10 @@ class OverseerChat(WorkerCase):
         with mock.patch.object(self.worker, "team_tools", mock.AsyncMock(return_value=team.SETUP_TOOLS)), \
                 mock.patch.object(self.worker, "team_call", sent), \
                 self.model(self.tool_call("draft_agent_setup", {"name": "Scout"}), done):
-            await self.run_action("chat", {"text": "Set up an agent"})
+            await self.run_action("chat", {"text": "Set up an agent", "about": "\nOn page tools"})
             await self.worker.running
+        self.assertIn("On page tools", self.requests[0]["messages"][0]["content"])
+        self.assertNotIn("On page tools", json.dumps((await self.run_action("state")).json()["messages"]))
         self.assertIn("set up a new agent", self.requests[0]["messages"][0]["content"])
         self.assertEqual(sent.await_args.args[2:], ("draft_agent_setup", {"name": "Scout"}))
         await self.run_action("own-tools", {"tools": {"draft_agent_setup": False}})

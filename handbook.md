@@ -37,6 +37,9 @@ Select **Deploy agent**. There are several ways to start: describe the goal to t
 - Other agents: who it can message and who can message it. See Agents working together.
 - Schedule: a task that repeats. See Schedules and protocols.
 
+## Talking to the overseer during setup
+When there is an overseer, its chat sits beside the setup pages. It sees the page and the draft, explains the choices, and changes any page when asked. The pages update by themselves, and a changed page needs confirming again. It cannot confirm pages, create the agent, or see a Brave Search key. If the owner is typing on the page it changes, their text stays until they select **Use its version**.
+
 ## If creating stops with a problem
 The page says which step failed. **Try again** continues from that step. Finished steps are kept.
 

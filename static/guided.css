@@ -86,7 +86,11 @@
 .setup-nav {
   margin-top: 24px;
 }
+/* The steps fill the width in columns before they take another row. */
 .setup-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 0 24px;
   margin: 0 0 18px;
   padding: 0;
   list-style: none;
@@ -108,6 +112,52 @@
 }
 .setup-steps small {
   display: block;
+}
+/* The setup and the overseer's chat, side by side when there is room. */
+.setup-split {
+  display: grid;
+  gap: 0 20px;
+  align-items: start;
+}
+.setup-split > * {
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .setup-split {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 27vw, 480px);
+  }
+  .setup-split .talk {
+    position: sticky;
+    top: 20px;
+  }
+}
+.talk .bubble {
+  max-width: 100%;
+  margin: 8px 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  background: var(--bg);
+}
+.talk .bubble.user {
+  background: var(--glow);
+}
+.talk form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.talk textarea {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.talk summary {
+  color: var(--sub);
+  cursor: pointer;
+}
+.setup-hint {
+  color: var(--sub);
 }
 @media (max-width: 600px) {
   .setup-scope {

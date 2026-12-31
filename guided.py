@@ -57,6 +57,7 @@ class Guided:
         self.comms, self.team, self.router = comms, team, router
         self.items = json.loads(path.read_text(encoding="utf8")) if path.exists() else []
         self.jobs = {}
+        self.focus = None  # the draft the owner last talked about
         self.pause = 2
 
     # Storage
@@ -222,6 +223,8 @@ class Guided:
             return {}
         if action == "adopt":
             return self.public(self.adopt(body.get("found")))
+        if action == "ask":
+            return await self.ask(body)
         item = self.find(body.get("id"))
         if action == "confirm":
             self.confirm(item, body.get("page"), body.get("values"))
@@ -271,6 +274,73 @@ class Guided:
         except (KeyError, TypeError, ValueError):
             raise HTTPException(400, "Check the template")
 
+    # The chat beside the pages
+
+    def keep(self, item, page, values):
+        """Hold on to what the owner typed, so the overseer sees it. Confirms nothing."""
+        if page not in PAGES or not isinstance(values, dict):
+            return
+        plan = item["plan"]
+        try:
+            new = self.check(page, values, plan)
+        except (HTTPException, KeyError, TypeError, ValueError, AttributeError, ZoneInfoNotFoundError):
+            if page != "role":
+                return
+            sizes = dict(name=48, instructions=12000)  # half a page is worth keeping too
+            new = {k: values[k] for k, n in sizes.items() if isinstance(values.get(k), str) and len(values[k]) <= n}
+        if any(plan.get(k) != v for k, v in new.items()):
+            plan.update(new)
+            gone = {page} | ({"tools"} if "tools" in new else set())
+            item["confirmed"] = [p for p in item["confirmed"] if p not in gone]
+
+    def about(self, item, page):
+        if not item or item["state"] != "draft":
+            return ("\nThe owner is in the guided setup now, with this chat beside it. " + (
+                "Their new agent is already being created, so its setup cannot be changed any more." if item else
+                "They have no draft open yet. When you draft one it opens in front of them by itself, so do not tell them to press anything to open it."))
+        plan = item["plan"]
+        links = {i["id"]: i["name"] for i in self.connections.items}
+        data = {k: plan.get(k) for k in ("name", "instructions", "engine", "tools", "interval", "at", "task", "timezone")}
+        data["internet"] = "search" if plan["search"] else "read" if plan["fetch"] else "none"
+        data["connections"] = [dict(name=links[c["id"]], items=c["scope"]) for c in plan["connections"] if c["id"] in links]
+        if plan.get("adopt"):
+            data["note"] = "Copied from an existing agent, so its engine cannot change."
+        return (
+            "\nThe owner is in the guided setup now, with this chat beside it. They are on the page "
+            + json.dumps(page if page in PAGES else "review") + " of the draft with draft_id " + json.dumps(item["id"]) + "."
+            " When they ask for a change to it, make it at once: call draft_agent_setup with that draft_id and only what changes."
+            " The page in front of them updates by itself, so do not tell them to press anything to see it. They still confirm each page."
+            " If they only ask something, answer it and change nothing. Keep answers short."
+            " The draft so far, as data: " + json.dumps(data, ensure_ascii=False)
+        )
+
+    async def ask(self, body):
+        try:
+            text = words(body.get("text"), 8000, True)
+        except ValueError:
+            raise HTTPException(400, "Write a message first")
+        lead = self.team.overseer
+        status = await self.call(lead, "status", {}, quiet=True) if lead is not None else None
+        if not status or not status.get("active") or status.get("onboarding"):
+            raise HTTPException(409, "Your overseer is not ready to chat")
+        if status.get("busy"):
+            raise HTTPException(409, f"{status['name']} is still working on something. Try again when it is done.")
+        item = self.find(body["id"]) if body.get("id") else None
+        try:
+            zone = ZoneInfo(body.get("timezone") or "UTC").key
+        except (TypeError, ValueError, ZoneInfoNotFoundError):
+            zone = "UTC"
+        if item and item["state"] == "draft":
+            if item["plan"]["timezone"] == "UTC" and "schedule" not in item["confirmed"]:
+                item["plan"]["timezone"] = zone
+            self.keep(item, body.get("page"), body.get("values"))
+            # Asking about a setup lets the overseer of the moment change it.
+            item["source"] = lead
+            self.save()
+        self.focus = item and item["id"]
+        await self.call(lead, "chat", dict(text=text, mode="chat", about=self.about(item, body.get("page")) + " The owner's time zone is " + zone + "."))
+        return self.public(item) if item else {}
+
     # The overseer's side
 
     async def options(self, body, source=None):
@@ -309,7 +379,9 @@ class Guided:
         mine = [i for i in self.items if i["state"] == "draft" and i["source"] == source]
         name = str(body.get("name") or "").strip().casefold()
         item = next((i for i in mine if i["id"] == body.get("draft_id")), None) or next(
-            (i for i in mine if i["plan"]["name"].casefold() == name), None)
+            (i for i in mine if i["plan"]["name"].casefold() == name), None) or next(
+            # The owner is asking about an empty one, and the overseer left out its id.
+            (i for i in mine if i["id"] == self.focus and not i["plan"]["name"]), None)
         if body.get("draft_id") and not item:
             raise HTTPException(400, "That draft no longer exists. Leave out draft_id to start a new one")
         old = item["plan"] if item else blank()
@@ -321,7 +393,9 @@ class Guided:
         except ValueError:
             raise HTTPException(400, "A setup needs a name up to 48 characters and instructions")
         engine = body.get("engine")
-        if engine in ("genesis", *CATALOG):
+        if plan.get("adopt") and engine and engine != plan["engine"]:
+            skipped.append("engine: its copied memory only fits " + plan["engine"])
+        elif engine in ("genesis", *CATALOG):
             if engine != plan["engine"] or not item:
                 plan.update(engine=engine, tools=native_tools.usual(engine))
         elif engine:

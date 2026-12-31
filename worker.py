@@ -459,9 +459,9 @@ async def engine_use(name,args):
     return result
 
 
-async def generate(text, image, origin="chat", earlier=(), sender=""):
+async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
     cfg=get("config")
-    source = source_note(origin, sender)
+    source = source_note(origin, sender) + about
     if origin=="draft":
         return await draft_in_chat(text)
     interactive=origin=="chat" and not image
@@ -633,7 +633,7 @@ async def generate(text, image, origin="chat", earlier=(), sender=""):
 running = None
 
 
-async def run(text, image,origin="chat",earlier=(),sender=""):
+async def run(text, image,origin="chat",earlier=(),sender="",about=""):
     preview = (
         next((p["image_url"]["url"] for p in image if p["type"] == "image_url"), None)
         if isinstance(image, list)
@@ -643,7 +643,7 @@ async def run(text, image,origin="chat",earlier=(),sender=""):
     message("user", text, preview, visual=bool(image), sender=sender, origin=origin)
     try:
         async with asyncio.timeout(420):
-            answer = await generate(text, image,origin,earlier,sender)
+            answer = await generate(text, image,origin,earlier,sender,about)
         message("assistant", answer, visual=bool(image))
         log("Response completed")
         return answer
@@ -688,10 +688,10 @@ def begin(work):
     return running
 
 
-def start(text, image=None,origin="chat",earlier=(),sender=""):
+def start(text, image=None,origin="chat",earlier=(),sender="",about=""):
     if busy() or not get("active") or get("pausing"):
         raise HTTPException(409, "Worker busy or paused")
-    return begin(run(text, image,origin,earlier,sender))
+    return begin(run(text, image,origin,earlier,sender,about))
 
 
 async def outcome(task):
@@ -1230,7 +1230,7 @@ async def handle(action: str, req: Request):
         origin=body.get("mode","chat")
         if origin not in ("chat","draft","manage") or (image and origin!="chat"):
             raise HTTPException(400)
-        start(str(body["text"])[:16000], image,origin,sender=owner_name(req))
+        start(str(body["text"])[:16000], image,origin,sender=owner_name(req),about=str(body.get("about") or "")[:24000])
     elif action == "delete":
         if body.get("confirm") != cfg["name"]:
             raise HTTPException(409, "Type the agent's name to delete it")
