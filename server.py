@@ -377,6 +377,8 @@ else:
     reviews=sync_config.install(app,Path("/state"),keys,forward,router)
     import connections
     library_state=connections.install(app,Path("/state/connections.json"),keys,forward)
+    import cloud
+    cloud.install(app,Path("/state/cloud.json"),keys,library_state)
     comms_state=comms.install(app,Path("/state/comms.db"),keys,forward,team_state)
     team_state.record=comms_state.record
     import guided,handbook

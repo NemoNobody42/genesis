@@ -4,6 +4,8 @@ const kinds = {
   ha: ["Home Assistant", "Lights, switches and sensors in your home", "http://homeassistant.local:8123"],
   mcp: ["MCP server", "Any tool server that speaks MCP over HTTP", "https://example.com/mcp"],
   api: ["Web API", "One web address an agent may call", "https://example.com/status"],
+  google: ["Google", "Your Gmail, calendar, Drive and tasks. Tick what agents may do, then sign in."],
+  microsoft: ["Microsoft", "Your Outlook mail, calendar, OneDrive and To Do. Tick what agents may do, then sign in."],
   telegram: ["Telegram", "A bot of yours writes to people who have messaged it."],
   discord: ["Discord", "Posts in one channel on your server."],
   slack: ["Slack", "Posts in one channel in your workspace."],
@@ -57,10 +59,12 @@ const covers = (i) =>
     ? kinds[i.kind][0] + (single(i) ? "" : `, ${i.allow.length} ${things(i, i.allow.length)}`)
     : single(i)
     ? `${i.method} ${i.url}`
+    : i.account
+    ? `${i.account.signed ? i.account.account || "Signed in" : "Not signed in"}, ${i.allow.length} ${things(i, i.allow.length)}`
     : `${i.allow.length} ${things(i, i.allow.length)}${i.kind === "ha" ? (i.write ? ", can switch lights and switches" : ", read only") : ""}`;
 function linkCard(i) {
   const active = bots.filter((b) => b.name);
-  return `<article class="box"><div class="row between"><div><h2>${esc(i.name)}</h2><small>${esc(covers(i))}</small></div><div class="row">${isChannel(i) ? `<button type="button" data-link-test="${i.id}">Send ${single(i) ? "a test" : "test to " + esc(i.allow[0].split(" <")[0])}</button>` : ""}<button type="button" data-link-edit="${i.id}">Edit</button><button type="button" class="plain" data-link-drop="${i.id}">Remove</button></div></div>
+  return `<article class="box"><div class="row between"><div><h2>${esc(i.name)}</h2><small>${esc(covers(i))}</small>${cloudNote(i)}</div><div class="row">${cloudButton(i)}${isChannel(i) ? `<button type="button" data-link-test="${i.id}">Send ${single(i) ? "a test" : "test to " + esc(i.allow[0].split(" <")[0])}</button>` : ""}<button type="button" data-link-edit="${i.id}">Edit</button><button type="button" class="plain" data-link-drop="${i.id}">Remove</button></div></div>
  <div class="give fit">${active.map((b) => `<div class="setting"><div class="who">${lamp(b)}<div><h3>${esc(b.name)}</h3><p>${access(i, b.id) ? scopeText(i, b.id) : "No access"}</p></div></div>${grantControls(i, b)}</div>`).join("") || "<p>Deploy an agent to give it this connection.</p>"}</div></article>`;
 }
 function drawConnections() {
@@ -99,8 +103,8 @@ function drawLinkRows() {
   if (!node) return;
   const users = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name) + (single(i) ? "" : ` (${scopeOf(i, b.id).length} of ${i.allow.length})`)).join(", ");
   node.innerHTML = `<div class="row between"><h2 id="set-connections">Connections</h2><div class="row">${links.length ? btn("connections", "Choose who uses them", "link") : ""}<button type="button" data-link-edit="">${icon("add")}Add connection</button></div></div>${
-    links.map((i) => `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${esc(covers(i))}. ${users(i) ? "Used by " + users(i) : "No agent uses it yet"}.</p></div><button type="button" data-link-edit="${i.id}">Edit<span class="sr-only"> ${esc(i.name)}</span></button></div>`).join("") ||
-    "<p>Add your home, a tool server or a web API once, then choose which agents may use it.</p>"
+    links.map((i) => `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${esc(covers(i))}. ${users(i) ? "Used by " + users(i) : "No agent uses it yet"}.</p>${cloudNote(i)}</div><div class="row">${i.account && !i.account.signed ? cloudButton(i) : ""}<button type="button" data-link-edit="${i.id}">Edit<span class="sr-only"> ${esc(i.name)}</span></button></div></div>`).join("") ||
+    "<p>Add your home, a tool server, your Google or Microsoft account or a web API once, then choose which agents may use it.</p>"
   }`;
 }
 async function showLinks() {
@@ -201,16 +205,16 @@ function linkEditor(id, slot, kind = "ha") {
   const port = mail ? i.url.match(/:(\d+)$/)?.[1] : ""; // URL() drops port 80
   const option = (k) => `<option value="${k}" ${k === i.kind ? "selected" : ""}>${kinds[k][0]}</option>`;
   modal.innerHTML = `<form id="link-form" data-id="${i.id || ""}" data-slot-next="${slot || ""}"><div class="row between"><h2>${i.id ? "Edit connection" : "Add connection"}</h2>${btn("close", "Cancel", "", "plain")}</div>
- <div class="split"><div><label>Type<select name="kind" ${i.id ? "disabled" : ""}><optgroup label="Tools and devices">${["ha", "mcp", "api"].map(option).join("")}</optgroup><optgroup label="Messages">${channels.map(option).join("")}</optgroup></select></label><p id="kind-help"></p>
+ <div class="split"><div><label>Type<select name="kind" ${i.id ? "disabled" : ""}><optgroup label="Tools and devices">${["ha", "mcp", "api"].map(option).join("")}</optgroup><optgroup label="Your accounts">${["google", "microsoft"].map(option).join("")}</optgroup><optgroup label="Messages">${channels.map(option).join("")}</optgroup></select></label><p id="kind-help"></p>
  <label>Name<input name="name" maxlength="48" value="${esc(i.name)}"></label>
  <label data-for="ha mcp api ntfy">Address<input name="url" type="url" required value="${esc(mail ? "" : i.url)}"></label>
  <div data-for="email"><label>Mail server and port<input name="server" required placeholder="smtp.gmail.com:465" pattern="[A-Za-z0-9.\\-]+:[0-9]+" title="For example smtp.gmail.com:465" value="${esc(mail ? mail.hostname + ":" + port : "")}"></label><label>Your email address<input name="account" type="email" required autocomplete="off" value="${esc(mail ? decodeURIComponent(mail.username) : "")}"></label></div>
- <label><span id="token-label"></span><input name="token" type="password" autocomplete="off" value="${esc(i.token)}"></label>
- <small id="token-help"></small>
+ ${cloudFields(i)}<div data-for="ha mcp api telegram discord slack ntfy email"><label><span id="token-label"></span><input name="token" type="password" autocomplete="off" value="${esc(i.token)}"></label>
+ <small id="token-help"></small></div>
  <div data-for="ha"><label class="check"><input type="checkbox" name="write" ${i.write ? "checked" : ""}> Let agents turn chosen lights and switches on and off</label></div>
  <div data-for="api"><label>Method<select name="method"><option>GET</option><option ${i.method === "POST" ? "selected" : ""}>POST</option></select></label><label>What it does, and what to send<textarea name="description" maxlength="500">${esc(i.description)}</textarea></label></div></div>
  <div data-for="email"><label>People agents may write to, one address on each line<textarea name="people" rows="6" required spellcheck="false" placeholder="ann@example.com">${esc(i.kind === "email" ? i.allow.join("\n") : "")}</textarea></label></div>
- <div data-for="ha mcp telegram"><div class="row between"><h3 id="pick-title"></h3><button type="button" data-discover>Load list</button></div><div class="picker"></div></div></div>
+ <div data-for="ha mcp telegram google microsoft"><div class="row between"><h3 id="pick-title"></h3><button type="button" data-discover>Load list</button></div><div class="picker"></div></div></div>
  <div class="row finish"><button class="primary">${i.id ? "Save changes" : "Add connection"}</button></div></form>`;
   const f = $("#link-form"),
     chosen = new Set(i.allow);
@@ -221,10 +225,11 @@ function linkEditor(id, slot, kind = "ha") {
     f.elements.url.placeholder = kinds[k][2] || "";
     f.elements.name.placeholder = kinds[k][0];
     $("#pick-title").textContent =
-      k === "ha" ? "Devices you may give to agents" : k === "telegram" ? "People agents may write to" : "Tools you may give to agents";
+      k === "ha" ? "Devices you may give to agents" : k === "telegram" ? "People agents may write to" : cloudKinds.includes(k) ? "What agents may do" : "Tools you may give to agents";
     const [label, help] = keyHelp[k] || ["Access token", "Leave empty if the service does not need one."];
     $("#token-label").textContent = label;
     $("#token-help").textContent = help;
+    cloudForm(f, k);
     f.elements.token.required = ["telegram", "discord", "slack", "email"].includes(k);
     for (const el of f.querySelectorAll("[data-for]")) {
       el.hidden = !el.dataset.for.split(" ").includes(k);
@@ -235,8 +240,8 @@ function linkEditor(id, slot, kind = "ha") {
       }
     }
   };
-  f.elements.kind.onchange();
   f.box = picker(f.querySelector(".picker"), { chosen, empty: "Fill in the boxes, then load the list." });
+  f.elements.kind.onchange();
   f.box.show(sorted(i.allow, catalog[i.id]));
   if (!modal.open) modal.showModal();
   // A saved connection can list its things straight away.
@@ -255,6 +260,8 @@ function linkBody(f, action) {
     name: v.name.value,
     url: v.kind.value === "email" ? `smtp://${encodeURIComponent(v.account.value.trim())}@${v.server.value.trim()}` : v.url.value,
     token: v.token.value,
+    app: v.app.value,
+    extra: v.extra.value,
     allow: single({ kind: v.kind.value }) ? [] : v.kind.value === "email" ? v.people.value.split("\n") : [...f.chosen],
     write: v.kind.value === "ha" && v.write.checked,
     method: v.method.value,
@@ -377,7 +384,10 @@ document.addEventListener("submit", async (e) => {
     // Added from an agent's page: go straight on to what that agent may use.
     const kept = links.find((x) => x.id === f.dataset.id),
       fresh = kept ? kept.allow.filter((x) => !had.includes(x)) : [];
-    if (slot && made) grantEditor(made.id, slot);
+    if (made && cloudKinds.includes(made.kind)) {
+      if (["settings", "comms"].includes(current)) await load("connections");
+      await signIn(made.id, slot);
+    } else if (slot && made) grantEditor(made.id, slot);
     else if (fresh.length && lacking(kept, fresh).length) shareForm(kept, fresh);
     else {
       modal.close();

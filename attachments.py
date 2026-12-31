@@ -1,5 +1,7 @@
 """Bounded local file extraction. Invoked as a short-lived process without credentials."""
 
+import asyncio
+import os
 import base64, io, json, re, sys, zipfile
 
 TEXT = "txt md csv tsv json jsonl log yaml yml xml html css js ts py sh ini toml sql srt vtt".split()
@@ -165,6 +167,22 @@ def extract(raw, ext, budget, frames):
     if not result:
         raise ValueError
     return result
+
+
+async def unpack(raw, ext, budget, frames):
+    """`extract` in a separate, limited process, because files can be made to break what opens them. None if it cannot be read."""
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable, "-I", __file__, ext, str(budget), str(frames),
+        env={k: v for k, v in os.environ.items() if k in ("SystemRoot", "SYSTEMROOT", "PATH", "TEMP", "TMP")},
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        output, _ = await proc.communicate(raw)
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+    return None if proc.returncode else json.loads(output)
 
 
 if __name__ == "__main__":

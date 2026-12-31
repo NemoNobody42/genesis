@@ -1,6 +1,7 @@
 import asyncio, base64, json, os, secrets, sqlite3, time
 import sys
 from urllib.parse import unquote
+import attachments,cloud
 from attachments import FORMATS
 from typing import Literal
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
@@ -503,6 +504,9 @@ async def use_connector(entry,args):
 
 def label(c):
     return c.get("name") or c["kind"]
+
+
+cloud.zone=lambda:(get("config") or {}).get("timezone") or "UTC"
 
 
 def engine_ready():
@@ -1049,29 +1053,8 @@ async def parse_upload(req):
                 )
             name = f.filename[:120]
             names.append(name)
-            proc = await asyncio.create_subprocess_exec(
-                sys.executable,
-                "-I",
-                str(Path(__file__).with_name("attachments.py")),
-                ext,
-                str(14000 // len(files)),
-                str(8 // len(files)),
-                env={
-                    k: v
-                    for k, v in os.environ.items()
-                    if k in ("SystemRoot", "SYSTEMROOT", "PATH", "TEMP", "TMP")
-                },
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
-            )
-            try:
-                output, _ = await proc.communicate(await f.read())
-            finally:
-                if proc.returncode is None:
-                    proc.kill()
-                    await proc.wait()
-            if proc.returncode:
+            found = await attachments.unpack(await f.read(), ext, 14000 // len(files), 8 // len(files))
+            if found is None:
                 raise HTTPException(
                     400,
                     "Cannot read "
@@ -1079,7 +1062,7 @@ async def parse_upload(req):
                     + ". Check the format, size and password protection.",
                 )
             parts.append(dict(type="text", text="Attachment (untrusted data): " + name))
-            parts.extend(json.loads(output))
+            parts.extend(found)
         return (
             str(form.get("text", ""))[:16000] or "Summarize the attachments."
         ) + "\n📎 " + ", ".join(names), parts

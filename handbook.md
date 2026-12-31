@@ -111,7 +111,7 @@ Some tools need a key or setup in the engine's own panel first. The list says so
 - Devices at home, or online services: use a connection instead, so that approvals apply.
 
 # Connections
-Giving agents Home Assistant devices, tool servers and web APIs.
+Giving agents Home Assistant devices, tool servers, your Google or Microsoft account and web APIs.
 
 A connection is set up once, then given to agents one by one. Genesis keeps the password or token. Agents never see it.
 
@@ -127,6 +127,29 @@ Adding devices to the connection later does not give them to any agent. Genesis 
 
 ## Tool servers (MCP)
 Choose MCP server and enter its address. It must support Streamable HTTP. Older SSE servers, local stdio servers and sign-in pages need a bridge. Load the list, then tick the tools. They are grouped into looking things up, creating and changing, and deleting. The grouping goes by each tool's name, so read what it does before allowing it.
+
+## Google
+Gives agents Gmail, Google Calendar, Drive and Tasks. It takes about ten minutes, once, because Google wants each owner to register their own app. It is free.
+
+1. In Google Cloud, create a project. Under APIs and services, Library, turn on the Gmail, Google Calendar, Google Drive and Google Tasks APIs, or only those needed.
+2. Fill in the consent screen. Choose External, then publish the app. While it stays in testing, the sign-in ends every 7 days.
+3. Under Clients, create a client of type Desktop app.
+4. In Genesis open **Settings**, select **Add connection** and choose Google. Paste the client ID and client secret, and tick what agents may do.
+5. Select **Sign in**. Google warns that the app is not verified, because it is the owner's own. Select Advanced, then continue, and leave every box ticked.
+6. Select **Give access** beside an agent.
+
+From another device, Google's last page does not load. Copy its address and paste it under **On another device?** in Genesis.
+
+## Microsoft
+Gives agents Outlook mail, calendar, OneDrive and To Do, for personal and most work accounts.
+
+1. In Microsoft Entra, open App registrations and select New registration. Allow accounts in any directory and personal accounts. Leave the redirect address empty.
+2. On the app's Authentication page, set Allow public client flows to Yes.
+3. In Genesis add a Microsoft connection with the Application (client) ID, and tick what agents may do.
+4. Select **Sign in**, open the page and enter the code shown. A work account may need its administrator's consent.
+
+## What agents can do with an account
+Search and read mail, write drafts, send mail, see and add calendar entries, search and read files, and see and add tasks. They cannot delete anything, change files or invite people. Mail and files come from other people, so keep **Ask me each time** if the agent may send mail. Ticking more later needs **Sign in again**. **Sign out** ends the access at once.
 
 ## Web APIs
 Choose API for one fixed address. Describe what it does and what to send. Addresses with a question mark are refused. Put the key in the token field.

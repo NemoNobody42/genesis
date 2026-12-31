@@ -7,6 +7,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 import channels
+import cloud
 import sorting
 
 TLS = httpx.create_ssl_context()  # loading certificates for every call would cost more than the call
@@ -20,6 +21,8 @@ class Problem(RuntimeError):
 
 
 def problem(error):
+    if isinstance(error, cloud.Fault):
+        return Problem(str(error))
     while isinstance(error, BaseExceptionGroup):  # the MCP client wraps what went wrong
         error = error.exceptions[0]
     if isinstance(error, httpx.HTTPStatusError):
@@ -43,6 +46,8 @@ def reads(c, name, args):
     """True only for something that cannot change anything. Unsure counts as a change."""
     if c["kind"] == "ha":
         return isinstance(args, dict) and args.get("action") == "state"
+    if c["kind"] in cloud.KINDS:
+        return cloud.reads(name)
     if c["kind"] == "api":
         return c.get("method", "GET") == "GET"
     if c["kind"] == "mcp":
@@ -74,6 +79,8 @@ def validate(c):
         raise ValueError("Invalid allowlist")
     if c.get("kind") in channels.CHANNELS:
         return channels.validate(c)
+    if c.get("kind") in cloud.KINDS:
+        return cloud.validate(c)
     if c.get("token") and not re.fullmatch("[!-~]+", c["token"]):
         raise ValueError("Invalid credential")
     u = urlsplit(c["url"])
@@ -148,6 +155,8 @@ async def call(c, name=None, args=None):
 
 async def _call(c, name, args):
     kind, allow = c["kind"], c["allow"]
+    if kind in cloud.KINDS:
+        return cloud.specs(c) if name is None else await cloud.ask(c, name, args)
     if name is None and kind in channels.CHANNELS:
         return [channels.spec(c)]
     if name is None and kind == "api":

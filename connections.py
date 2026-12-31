@@ -16,6 +16,7 @@ import httpx
 from fastapi import HTTPException
 
 import channels
+import cloud
 import integrations
 import sorting
 
@@ -23,7 +24,7 @@ HIDDEN = "********"
 FIELDS = ("name", "kind", "url", "token", "allow", "method", "description", "write")
 LIMIT = 12  # connections for one agent
 MOST = 400  # items on one connection
-TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API", **{k: v[0] for k, v in channels.CHANNELS.items()}}
+TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API", **{k: v[0] for k, v in channels.CHANNELS.items()}, **{k: v[0] for k, v in cloud.KINDS.items()}}
 
 
 def reachable(url, kind=""):
@@ -46,6 +47,7 @@ class Library:
             if i["kind"] == "ha":
                 i["url"] = reachable(i["url"], "ha")
         self.lock = asyncio.Lock()
+        self.cloud = None  # sign-ins, see cloud.py
 
     def save(self):
         temp = self.path.with_suffix(".tmp")
@@ -54,7 +56,7 @@ class Library:
         temp.replace(self.path)
 
     def public(self):
-        return [{**i, "token": HIDDEN if i["token"] else ""} for i in self.items]
+        return [{**i, "token": HIDDEN if i["token"] else "", **({"account": self.cloud.about(i)} if self.cloud and i["kind"] in cloud.KINDS else {})} for i in self.items]
 
     def find(self, key):
         found = next((i for i in self.items if i["id"] == key), None)
@@ -97,6 +99,10 @@ class Library:
             }
             if item["kind"] in channels.CHANNELS:
                 channels.tidy(item)  # settles the address before it is compared below
+            if item["kind"] in cloud.KINDS:
+                item.update(url=cloud.KINDS[item["kind"]][1], token="")
+                if body.get("action") == "save":
+                    self.cloud.check(item["kind"], body)
             if item["token"] == HIDDEN:
                 # A stored credential never follows a changed address.
                 if not old or (old["url"], old["kind"]) != (item["url"], item["kind"]):
@@ -113,6 +119,8 @@ class Library:
 
     async def discover(self, body):
         """What a service offers, so the owner can tick items instead of typing them."""
+        if body.get("kind") in cloud.KINDS:
+            return cloud.menu()
         item, _ = self.build({**body, "allow": []})
         headers = {"Authorization": "Bearer " + item["token"]} if item["token"] else {}
         try:
@@ -221,6 +229,8 @@ class Library:
                         raise
             else:
                 self.items.append(dict(item, id=secrets.token_hex(8), agents={}))
+            if item["kind"] in cloud.KINDS:
+                self.cloud.settle(old or self.items[-1], body)
         elif action == "test":
             item = self.find(body.get("id"))
             if item["kind"] not in channels.CHANNELS:
@@ -245,6 +255,8 @@ class Library:
                     item["agents"] = slots
                     raise HTTPException(409, "An agent did not respond, so nothing was removed")
             self.items.remove(item)
+            if item["kind"] in cloud.KINDS:
+                await self.cloud.forget(item["id"])
         elif action == "assign":
             item, slot, policy = self.find(body.get("id")), body.get("slot"), body.get("policy")
             if slot not in self.keys or policy not in (None, "ask", "allow"):
