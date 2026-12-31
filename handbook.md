@@ -200,8 +200,10 @@ Each agent has its own color. The glow around its dot is its status: green is ru
 # Deleting an agent
 Removing an agent for good.
 
-1. Open the agent and select **Settings**.
+1. Select the agent in the sidebar, then **Settings** beside its name.
 2. Select **Delete agent**, check the list of what goes, and type its name.
+
+When two agents share a name, the sidebar and this window show each one's slot, so the right one goes.
 
 This removes its chat, instructions, memory, schedule, protocols and access. With OpenClaw or Hermes it also removes the engine and its notes, skills and sign-ins. Connections, templates and other agents stay. It cannot be undone. To keep the role for later, use **Save as template** first. To only stop an agent for now, use **Pause**.
 

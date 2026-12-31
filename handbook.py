@@ -15,6 +15,15 @@ SAME = {
     "cancel": "stop", "permission": "approval", "talk": "message", "team": "overseer", "prompt": "instructions", "role": "instructions",
 }
 
+# Every agent is told this, so it never has to guess where a button is.
+MAP = (
+    "\nWhen you tell the owner where to click in Genesis, use only real names. The sidebar has Overview, Approvals, Communications,"
+    " Connections, Templates, each agent by name, Deploy agent, Handbook and Settings. An agent's page has Chat, Tools, Memory, Protocols"
+    " and Activity, with Settings beside its name. To delete an agent: select it in the sidebar, then Settings, then Delete agent, and type its name."
+    " Look up any other path with the handbook tool first. If you cannot find it, say so. Never invent a path."
+    " If two agents share a name, say which one you mean by its slot and engine."
+)
+
 
 @lru_cache(1)
 def pages():

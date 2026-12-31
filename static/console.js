@@ -39,7 +39,10 @@ const tinted = (slot) => `style="--tint:var(--${tint(slot)})"`;
 const glow = (b) => (b.pending ? "ask" : b.busy ? "busy" : b.active ? "on" : "off");
 const glowText = (b) =>
   b.pausing ? "Pausing" : { ask: "Needs you", busy: "Working", on: "Running", off: "Paused" }[glow(b)];
-const quietText = (b) => (glow(b) === "on" && !b.pausing ? "" : glowText(b)); // running needs no words
+// Agents may share a name. Then their slot tells them apart, as agents also call it.
+const twin = (id) => bots.some((b) => b.name && b.id !== id && b.name === bots.find((x) => x.id === id)?.name);
+const quietText = (b) => // running needs no words
+  [twin(b.id) && "Slot " + b.id, (glow(b) !== "on" || b.pausing) && glowText(b)].filter(Boolean).join(", ");
 function paintLink(b) {
   const link = $(`aside [data-act="bot:${b.id}"]`);
   if (!link) return;
@@ -162,7 +165,7 @@ function channel(b) {
           ? esc(plain(b.activity)) +
             (b.activity_t ? ", " + ago(b.activity_t) : "")
           : "Ready";
-  return `<li class="channel"><button class="who" data-act="bot:${b.id}">${lamp(b)}<span><strong>${esc(b.name)}</strong><small>${line}</small></span></button>
+  return `<li class="channel"><button class="who" data-act="bot:${b.id}">${lamp(b)}<span><strong>${esc(b.name)}</strong><small>${twin(b.id) ? `Slot ${b.id}, ${engineTitle(b.engine)}. ` : ""}${line}</small></span></button>
  ${trace(b)}
  <div class="controls">${agentConfig(b)}<small>${next && b.active ? `Next: ${esc(next.name)} ${soon(next.t)}` : ""}</small><div class="row">${b.busy ? `<button type="button" data-stop="${b.id}">Stop<span class="sr-only"> ${esc(b.name)}</span></button>` : ""}<button type="button" data-power="${b.id}">${powerLabel(b)}<span class="sr-only"> ${esc(b.name)}</span></button></div></div></li>`;
 }
@@ -204,7 +207,7 @@ function commandBar(active) {
       .slice(0, 4)
       .map((t) => btn("tpl-use:" + t.id, esc(t.name)))
       .join("")}</div></div>`;
-  return `<form id="command" class="command"><label class="to"><span>To</span><select name="slot" ${first ? "" : "disabled"}>${ready.map((b) => `<option value="${b.id}" ${b === first ? "selected" : ""}>${esc(b.name)}</option>`).join("") || "<option>All agents are paused</option>"}</select></label>
+  return `<form id="command" class="command"><label class="to"><span>To</span><select name="slot" ${first ? "" : "disabled"}>${ready.map((b) => `<option value="${b.id}" ${b === first ? "selected" : ""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("") || "<option>All agents are paused</option>"}</select></label>
  <textarea name="text" rows="1" maxlength="16000" aria-label="Task or question" placeholder="${first ? "Give a task or ask a question" : "Resume an agent to give it work"}" ${first ? "" : "disabled"}></textarea>
  <button class="primary" ${first ? "" : "disabled"}>Send</button></form><div id="reply" role="status"></div>`;
 }

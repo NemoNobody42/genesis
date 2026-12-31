@@ -26,7 +26,7 @@ function drawCommunicationMap(host, initial) {
     <div class="row between">
       <div class="row">
         <select aria-label="Inspect agent" style="width:auto;max-width:min(245px,100%);margin:0">
-          ${agents.map((b) => `<option value="${b.id}" ${b === lead ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+          ${agents.map((b) => `<option value="${b.id}" ${b === lead ? "selected" : ""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}
         </select>
         <button type="button" data-config>${icon("tune")} Configure</button>
       </div>

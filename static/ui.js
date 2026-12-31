@@ -152,7 +152,7 @@ async function load(id = null) {
   if (id === teamState.overseer) setups = await api("guided");
   if (id !== current) return;
   $("section").innerHTML =
-    `<div class="agent-bar"><div class="row between"><div class="agent-who">${lamp(shown(id))}<h1>${esc(state.config.name)}</h1><span id="status">${status(state)}</span> <button type="button" class="plain" data-pick="${id}">Runs on ${engineTitle(state.config.engine)}<span class="sr-only">, change engine</span></button>${state.config.engine==="genesis"?"":`<button type="button" class="panel-open" data-panel="${id}">${icon("tune")}${engineTitle(state.config.engine)} settings</button>`}</div><div class="row" id="power">${power()}</div></div><nav>${["Chat", "Tools", "Memory", "Protocols", "Activity"].map((t) => btn("tab:" + t, t, "", t === tab ? "selected" : "")).join("")}</nav></div><div id="engine-job" role="status"></div><div id="panel"></div>`;
+    `<div class="agent-bar"><div class="row between"><div class="agent-who">${lamp(shown(id))}<h1>${esc(state.config.name)}</h1>${twin(id) ? `<small>Slot ${id}</small>` : ""}<span id="status">${status(state)}</span> <button type="button" class="plain" data-pick="${id}">Runs on ${engineTitle(state.config.engine)}<span class="sr-only">, change engine</span></button>${state.config.engine==="genesis"?"":`<button type="button" class="panel-open" data-panel="${id}">${icon("tune")}${engineTitle(state.config.engine)} settings</button>`}</div><div class="row" id="power">${power()}</div></div><nav>${["Chat", "Tools", "Memory", "Protocols", "Activity"].map((t) => btn("tab:" + t, t, "", t === tab ? "selected" : "")).join("")}</nav></div><div id="engine-job" role="status"></div><div id="panel"></div>`;
   await panel();
   watchEngine(id);
   timer = setInterval(async () => {
@@ -351,7 +351,7 @@ function deleteForm() {
     request = configured.request,
     own = c.engine && c.engine !== "genesis",
     lead = teamState.overseer === slot;
-  modal.innerHTML = `<form id="delete-form"><h2>${request ? "Confirm again: delete" : "Delete"} ${esc(c.name)}?</h2><p>This cannot be undone. It removes:</p>
+  modal.innerHTML = `<form id="delete-form"><h2>${request ? "Confirm again: delete" : "Delete"} ${esc(c.name)}?</h2>${twin(slot) ? `<p><strong>Another agent has the same name. This is the one in slot ${slot}, on ${engineTitle(c.engine)}.</strong></p>` : ""}<p>This cannot be undone. It removes:</p>
  <ul><li>Its chat, activity and instructions</li><li>Its memory${own ? `, including ${engineTitle(c.engine)}'s notes, skills, saved sign-ins and settings` : ""}</li><li>Its schedule and protocols</li><li>Its access to connections and other agents</li></ul>
  <p>Your connections, templates and other agents stay.${configured.busy ? " Its current work is stopped." : ""}${lead ? " It is your overseer, so choose another one afterwards." : ""}</p>
  <label>Type <strong>${esc(c.name)}</strong> to confirm<input name="confirm" required autocomplete="off" spellcheck="false"></label>

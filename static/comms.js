@@ -65,9 +65,9 @@ function linkForm() {
   if (all.length < 2)
     return `<p>You need two agents before they can talk.</p>${btn("new", "Deploy agent", "add")}`;
   const list = (items) =>
-    items.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join("");
+    items.map((b) => `<option value="${b.id}">${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("");
   const other = all.find((b) => b.id !== from[0].id);
-  return `<form id="link"><label>From<select name="from">${list(from)}</select></label><label>To<select name="to">${all.map((b) => `<option value="${b.id}" ${b === other ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select></label><label>Messages<select name="mode"><option value="ask">Ask me each time</option><option value="allow">Send freely</option></select></label><label class="both"><input type="checkbox" name="both"> Both ways</label><button class="primary">Allow</button></form>`;
+  return `<form id="link"><label>From<select name="from">${list(from)}</select></label><label>To<select name="to">${all.map((b) => `<option value="${b.id}" ${b === other ? "selected" : ""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><label>Messages<select name="mode"><option value="ask">Ask me each time</option><option value="allow">Send freely</option></select></label><label class="both"><input type="checkbox" name="both"> Both ways</label><button class="primary">Allow</button></form>`;
 }
 async function renderComms() {
   book = await api("comms");

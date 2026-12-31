@@ -16,7 +16,7 @@ function workspaceSettings(){
  showSession()
  $(".settings").insertAdjacentHTML("beforeend",`<form class="box" id="team"><h2>Overseer</h2>
  <p>Choose one Genesis agent to see team status and delegate tasks from chat. Each recipient uses its own permissions. Results return to the overseer.</p>
- <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}</option>`).join("")}</select></label><button class="primary">Save overseer</button></form>
+ <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><button class="primary">Save overseer</button></form>
  <div class="box"><h2>Software updates</h2><p>Review GitHub releases and install signed upgrades.</p>${btn("updates","Manage updates")}</div>`)
 }
 async function saveTeam(f){
@@ -29,7 +29,7 @@ function roster(){
 }
 function removalCards(slot){
  return (bots.find(b=>b.id===slot)?.removals||[]).map(r=>`<article class="box review"><h3>Delete ${esc(r.name)}?</h3>
- <p>${esc(bots.find(b=>b.id===slot).name)} asks to delete this agent for good. Its reason:</p><pre>${esc(r.reason)}</pre><p>Nothing is deleted until you approve this and then type its name.</p>
+ <p>${esc(bots.find(b=>b.id===slot).name)} asks to delete this agent for good.${twin(r.slot)?` Another agent has the same name. This is the one in slot ${r.slot}, on ${engineTitle(bots.find(b=>b.id===r.slot).engine)}.`:""} Its reason:</p><pre>${esc(r.reason)}</pre><p>Nothing is deleted until you approve this and then type its name.</p>
  <div class="row">${btn("room-drop:"+r.slot+","+r.id,"Approve deletion","","danger")}${btn("room-spare:"+slot+","+r.id,"Deny")}</div></article>`).join("")
 }
 function cards(slot,s){

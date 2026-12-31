@@ -340,7 +340,7 @@ async def team_tools(slot, key):
         ),
         tool(
             "request_agent_deletion",
-            "Ask the owner to permanently delete another agent. Use only when the owner asks you to. This deletes nothing:"
+            "Ask the owner to permanently delete another agent. Use only when the owner asks you to. If two agents share the name, first ask which one, giving each slot and engine. This deletes nothing:"
             " the owner must confirm twice. Never say that the agent is gone. Use list_agents for its slot.",
             {
                 "slot": {"type": "string", "description": "Exact slot from list_agents"},
