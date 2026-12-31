@@ -87,11 +87,11 @@ function plane(yaw, pitch, roll) {
     [-cp * sr, cp * cr, sp],
   ];
 }
-// Three rings are enough to read as orbits. Per cycle each makes exactly one more turn than the
-// one before it, so all three meet as a single ring once a cycle and open up again.
-const RINGS = 3, RING_CYCLE = 120; // seconds, while no agent is busy
-function ringPlane(i, phase) {
-  const turn = (phase / RING_CYCLE) * 2 * Math.PI, own = (i - 1) * turn;
+// Each agent has its own ring. Per cycle every ring makes exactly one more turn than the one before
+// it, so all of them meet as a single ring once a cycle and open up again. More rings take longer.
+const RADIUS = 118;
+function ringPlane(i, count, phase) {
+  const turn = (phase / (40 * Math.max(3, count))) * 2 * Math.PI, own = (i - (count - 1) / 2) * turn;
   return plane(0.5 + 3 * turn, 1.1 + 2 * turn + own, 0.3 + turn + own);
 }
 // Keep orbital phase across status refreshes. The center is at SVG (250,150).
@@ -106,9 +106,9 @@ function paintOrbit(active) {
   root.innerHTML = `<svg viewBox="0 0 500 300" fill="none" aria-hidden="true">
     <defs><radialGradient id="halo"><stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>
     <circle cx="250" cy="150" r="140" fill="url(#halo)"/>
-    <g class="rings">${"<circle r='1'/>".repeat(RINGS)}</g>
+    <g class="rings"></g>
     <circle class="core" cx="250" cy="150" r="20"/><g class="satellites"></g></svg>`;
-  const rings = [...root.querySelectorAll(".rings circle")];
+  const rings = root.querySelector(".rings");
   const layer = root.querySelector(".satellites"), core = root.querySelector(".core");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const places = new Map(); // by slot: how far round it is, and how close to the center
@@ -125,18 +125,25 @@ function paintOrbit(active) {
     if (!reduce.matches) phase += dt * speed;
     if (previous !== fleet) {
       layer.innerHTML = fleet.map(b=>`<g class="point ${glow(b)}" ${tinted(b.id)}><circle class="halo" r="15"/><circle r="6.5"/></g>`).join("");
+      // Two halves of a circle: the one nearer to you, and the one behind.
+      rings.innerHTML = fleet.map(b=>`<g ${tinted(b.id)}><path d="M0 -1A1 1 0 0 1 0 1"/><path d="M0 1A1 1 0 0 1 0 -1"/></g>`).join("");
       previous = fleet;
       for (const id of places.keys()) if (!fleet.some(b=>b.id===id)) places.delete(id);
     }
     core.setAttribute("r", 20 + Math.min(6,busy*2) + Math.sin(phase*1.3)*1.3);
-    const paths = rings.map((ring,i)=>{
-      const [u,v] = ringPlane(i, phase);
-      // The picture is wider than tall, so the sphere is stretched sideways.
-      ring.setAttribute("transform",`matrix(${182*u[0]} ${122*u[1]} ${182*v[0]} ${122*v[1]} 250 150)`);
+    const paths = fleet.map((b,i)=>{
+      const [u,v] = ringPlane(i, fleet.length, phase);
+      // Turn the circle in its own plane until its first direction is the point nearest to you.
+      const nearest = Math.atan2(v[2],u[2]), c = Math.cos(nearest), s = Math.sin(nearest);
+      const tilt = Math.hypot(u[2],v[2]), ring = rings.children[i];
+      ring.setAttribute("transform",`matrix(${[c*u[0]+s*v[0], c*u[1]+s*v[1], c*v[0]-s*u[0], c*v[1]-s*u[1]].map(n=>(RADIUS*n).toFixed(2)).join(" ")} 250 150)`);
+      // The far half is fainter, so a tilted ring reads as a circle seen from the side.
+      ring.children[0].style.opacity = (b.active ? .5 : .25) * (1 + .6*tilt);
+      ring.children[1].style.opacity = (b.active ? .5 : .25) * (1 - .6*tilt);
       return [u,v];
     });
     fleet.forEach((b,i)=>{
-      const [ringU,ringV] = paths[(i*7+5)%paths.length];
+      const [ringU,ringV] = paths[i];
       const parked = b.active ? 0 : 1;
       if (!places.has(b.id)) places.set(b.id, {turn: phase, near: parked});
       const place = places.get(b.id);
@@ -144,7 +151,7 @@ function paintOrbit(active) {
       if (!parked && !reduce.matches) place.turn += dt*speed*(1-place.near);
       const a = i*2*Math.PI/fleet.length - .9 + place.turn*(.21+.017*(i%7));
       const [px,py,depth] = ringU.map((value,axis)=>value*Math.cos(a)+ringV[axis]*Math.sin(a));
-      let x = 250+182*px, y = 150+122*py;
+      let x = 250+RADIUS*px, y = 150+RADIUS*py;
       if (parked) place.berth ??= berth(Math.atan2(y-150, x-250), [...places.values()].flatMap(p => p.berth ?? []));
       else if (place.near < .01) delete place.berth;
       if (place.berth !== undefined) {

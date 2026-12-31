@@ -380,7 +380,6 @@ aside .agent-link small:empty {
 @media (prefers-reduced-motion: reduce) {
   .lamp.busy,
   .lamp.own.busy,
-  .turning .rings,
   .point.busy .halo {
     animation: none;
   }
@@ -430,12 +429,11 @@ aside .agent-link small:empty {
   pointer-events: none;
 }
 .rings {
-  stroke: currentColor;
-  opacity: 0.34;
-  transform-origin: 250px 150px;
+  opacity: 0.8;
 }
-.turning .rings {
-  animation: turn 50s linear infinite;
+.rings path {
+  stroke: var(--tint);
+  vector-effect: non-scaling-stroke;
 }
 .core {
   fill: currentColor;
@@ -463,11 +461,6 @@ aside .agent-link small:empty {
 }
 .point.busy .halo {
   animation: signal 1.6s ease-in-out infinite;
-}
-@keyframes turn {
-  to {
-    transform: rotate(360deg);
-  }
 }
 @keyframes signal {
   50% {

@@ -433,10 +433,6 @@ nav button {
   overflow-wrap: anywhere;
 }
 
-.rings circle {
-  vector-effect: non-scaling-stroke;
-}
-
 /* The color and vibrancy sliders in Settings */
 .hue button {
   flex: none;
