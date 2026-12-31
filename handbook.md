@@ -13,8 +13,9 @@ Genesis runs independent agents on the owner's own computer. Each agent has its 
 - **Overview** shows every agent, what it did recently, what it does next, how busy the computer is and how full its disks are.
 - **Approvals** holds actions that wait for the owner.
 - **Communications** sets which agents may message each other, shows what they said, and holds channels for reaching people outside Genesis. Each conversation shows its last message until it is opened.
+- **Insights** shows tokens, tasks and tools over time, limits, and the activity log.
 - **Templates** holds reusable roles.
-- **Settings** holds connections (devices, services and tool servers, set up once and then given to agents), model endpoints, the overseer choice, your profile, the look (theme, **Color** and **Vibrancy**), updates and **Report a problem**.
+- **Settings** holds connections (devices, services and tool servers, set up once and then given to agents), model endpoints, the overseer choice, your profile, the look (theme, **Color** and **Vibrancy**), the **Prompt firewall**, updates and **Report a problem**.
 - An agent's own page has **Chat**, **Tools**, **Memory**, **Protocols** and **Activity** at the top, with **Settings** and **Pause** beside its name.
 
 # Setting up an agent
@@ -90,7 +91,7 @@ It works from the next message, on Genesis, OpenClaw and Hermes. Only public HTT
 Without a search key an agent can still read pages it knows the address of. Put the addresses in its instructions, such as a news site's front page or an RSS feed.
 
 ## Safety
-Web pages can contain text written to mislead an agent. Avoid combining internet access with tools that run commands or control devices without asking.
+Web pages can contain text written to mislead an agent. The prompt firewall watches for that. See Prompt firewall. Avoid combining internet access with tools that run commands or control devices without asking.
 
 # Built-in tools
 Turning an agent's own tools on and off.
@@ -136,9 +137,11 @@ Use the agent's **Tools** tab or **Settings** → **Connections** → **Choose w
 # Approvals
 Actions that wait for the owner.
 
-When an agent wants to use something set to **Ask me each time**, the action appears in **Approvals** and in its chat. Check the agent, the destination and the details before approving. An approval covers that one action. It expires after 15 minutes. The agent gets the result as a new message.
+When an agent wants to use something set to **Ask me each time**, the action appears in **Approvals** and in its chat. Check the agent, the destination and the details before approving. An approval covers that one action. It waits for a day, then ends. The agent keeps working on everything else meanwhile, gets the result as a new message, and carries on from there.
 
 If the agent is still working, an approval waits in line and goes ahead when that work ends. **Cancel** takes it back. **Stop** ends the work and puts queued approvals back to waiting. Denying applies at once.
+
+A note that says **Look closely** means the prompt firewall noticed something suspicious before the agent asked.
 
 New standing instructions also wait there for review. An agent whose dot glows amber needs the owner.
 
@@ -174,6 +177,8 @@ Scheduled work runs only while the computer, Docker and the agent are running. W
 # Memory and long chats
 What an agent remembers.
 
+A message sent while the agent works waits its turn and is read next. It shows above the message box, where it can be taken back. **Show earlier messages** at the top of a chat brings back older ones.
+
 A Genesis agent keeps facts as a graph: a thing, a relationship and another thing. Ask it to remember something, or add facts under **Memory**. It sees up to 35 recent facts with each message.
 
 OpenClaw and Hermes keep their own notes instead. The **Memory** tab of Genesis does not show those.
@@ -191,6 +196,9 @@ Any server with an OpenAI-compatible API works, such as Ollama, LM Studio or lla
 
 ## Order and assignments
 Agents use endpoints from the top down and move on when one fails. An agent can also be tied to one endpoint, with no fallback. **Connected** means the server listed the model. Send a message to check that it answers.
+
+## Cost
+A paid model can have a price for a million tokens read and written. Fill it in on the endpoint, and **Insights** adds up the cost.
 
 ## From inside Docker
 Genesis runs in Docker, so localhost means the container. The form changes localhost to host.docker.internal. The model server must accept connections from other machines, not only from itself.
@@ -231,6 +239,30 @@ Attaching pictures, documents and video.
 Use the **+** button, **Attach files**, or drop or paste them into the message box. Up to six files and 50 MB together. Pictures, video, PDF, Word, PowerPoint, Excel and text files work. The model answers about the files directly and cannot use tools in that one answer. The text of a file stays in the conversation, so later questions about it work, also with OpenClaw and Hermes. A picture is only seen once: attach it again to look at another detail. Long files are shortened, and sound in videos is not heard.
 
 An endpoint must allow files before an agent can send any to it.
+
+# Insights and logs
+Tokens, tasks, tools and everything that happened.
+
+Open **Insights** and choose 24 hours, 7 days, 30 days or 90 days. The columns show tokens by agent, and the tables show each agent, model and tool. A model server that does not report tokens counts as zero.
+
+## Limiting tokens
+Type a number under **Limit for 24 hours** beside an agent and press Enter. When the agent has used that many tokens in the last 24 hours, its model stops answering until enough time has passed or the limit is raised. Empty means no limit.
+
+## Activity log
+The **Activity log** lists tasks, tool calls, approvals, what the firewall noticed and what the owner changed, including sign-ins and wrong passwords. Search it, filter it by agent or kind, or use **Save as CSV**. It never holds message text or passwords. The newest 20,000 entries of each agent are kept.
+
+# Prompt firewall
+Protection against text written to trick an agent.
+
+Web pages, mail, files and tool answers can hold orders meant for the agent instead of the owner. This is called prompt injection. The **Prompt firewall** in **Settings** checks everything that comes from outside.
+
+- **Standard** labels outside text as data and looks for hidden characters and typical tricks. When it finds one, the agent must ask the owner before it changes anything, for the rest of that task. It cannot save memories, message other agents or open addresses that carry data either.
+- **Strict** also withholds the suspicious text, and an agent that read anything from outside asks before every change.
+- **Off** only labels outside text.
+
+At every level a saved key or password never leaves through a tool, and a tool whose description gives orders is not offered. What the firewall noticed is in the **Activity log** under Firewall.
+
+No filter catches everything. Least access and **Ask me each time** remain the strongest protection. The shell and web tools of OpenClaw and Hermes run in those engines, so the firewall does not see them.
 
 # Security and privacy
 What stays private and what each choice exposes.

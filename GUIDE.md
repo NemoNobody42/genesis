@@ -98,7 +98,7 @@ An engine must offer an OpenAI-compatible chat API in a container. Write `<name>
 
 ### Resources and tokens
 
-**Overview → Resources** shows CPU, memory, NVIDIA GPU use and every fixed or plugged-in disk of the computer, and CPU, memory and tokens for each agent. An agent's numbers include its engine. The helper measures only while Overview is open. Token counts start when this version is installed and cover replies whose model server reports usage. Deleting an agent clears its count.
+**Overview → Resources** shows CPU, memory, NVIDIA GPU use and every fixed or plugged-in disk of the computer, and CPU, memory and tokens for each agent. An agent's numbers include its engine. The helper measures only while Overview is open. For history, costs and limits open **Insights**. Token counts start when this version is installed and cover replies whose model server reports usage. Deleting an agent clears its count.
 
 ### Inference endpoints
 
@@ -142,6 +142,10 @@ To disable LAN access run ./lan.sh disable, clear LAN_IP and rerun ./install.sh.
 
 The interface, graph editor and agent configuration work without a running model. Chat and automated model work require working inference. Enter plain unquoted paths and values in .env. Rerun ./install.sh after changing it.
 
+### Insights and the activity log
+
+**Insights** shows tokens by agent over 24 hours, 7, 30 or 90 days, with tables for agents, models and tools. Set prices per million tokens on an endpoint to see costs. **Limit for 24 hours** stops an agent's model calls once it used that many tokens in the last 24 hours. The **Activity log** below can be searched, filtered and saved as CSV. It holds tasks, tool calls, approvals, firewall findings, sign-ins and owner changes, never message text. The console keeps model-call counts for 90 days in `insights.db` in its volume. Each worker keeps its newest 20,000 log entries.
+
 ## Working with agents
 
 Four workers are provisioned by default on Linux. Set `SLOTS` between 1 and 32 and reinstall to expand. Each worker has a 1 GiB memory limit. Reducing the slot count does not remove stored data. When every slot is used, **Deploy agent** offers to add more, up to 12, through the Genesis helper.
@@ -151,7 +155,8 @@ Four workers are provisioned by default on Linux. Set `SLOTS` between 1 and 32 a
 1. Open a Genesis agent and describe what you want. Try “Help me plan my week. Ask about my priorities, then propose standing instructions for me to review.”
 2. Read the proposed instructions before approving them. You can keep chatting and refine the role. A model needs tool support to submit a proposal.
 3. Once the role is approved, the agent can create protocols within its permissions. A protocol is a sequence of instructions that can run on demand or on a schedule. For example, ask “Every Monday at 9, summarize my open priorities and ask me to pick three.” Confirm the schedule and time zone. For five-field cron schedules, use named weekdays such as `0 9 * * mon`.
-4. Check Chat for results and Activity for tool attempts. Review **Approvals** for actions that need your decision. Check the agent, destination and arguments before approving. A pending action expires after 15 minutes. Approval covers that request only.
+4. Check Chat for results and Activity for tool attempts. Review **Approvals** for actions that need your decision. Check the agent, destination and arguments before approving. A pending action waits for a day, and the agent works on other things meanwhile. After your decision it continues where it left off. Approval covers that request only.
+5. You can send another message while the agent works. It waits above the message box, where you can take it back, and is read next.
 
 ### Pause and Stop
 
@@ -198,6 +203,12 @@ Grant only the capabilities an agent needs. Actions allowed without review can r
 - MCP supports Streamable HTTP with an optional access token and the tools you tick. Legacy SSE, stdio and OAuth flows require a separate bridge. See the [Home Assistant MCP server](https://www.home-assistant.io/integrations/mcp_server/).
 - API connects to one fixed endpoint with GET or a JSON POST body. Describe the permitted operation and request shape. Query strings and URL credentials are rejected. Use the access token field. Redirects are disabled. When changing an address, enter the token again.
 - The [optional terminal plugin](terminal/README.md) offers five fixed read-only diagnostics to the second slot. No host shell, SSH access or Docker socket is supplied. Install it only if needed.
+
+### Prompt firewall
+
+Text from web pages, connected services and files can be written to steer a model. **Settings → Prompt firewall** decides what happens. **Standard** wraps outside text in random markers, removes hidden characters and looks for typical tricks. After a finding, every change needs your approval for the rest of that task, and the agent cannot save memories, message other agents or open addresses that carry data. **Strict** withholds suspicious text and asks before every change once anything from outside was read. **Off** only labels. At every level, saved credentials are kept from leaving through a tool, and tools with descriptions that give orders are left out.
+
+These are heuristics and can miss an attack or flag a harmless page. They cover tools that run through Genesis, not the native tools of OpenClaw and Hermes.
 
 ## Optional image folder
 

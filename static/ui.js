@@ -23,6 +23,7 @@ const paths = {
   link: "M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3",
   tune: "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   mail: "M3 5h13v9H9l-4 4v-4H3zM19 9h2v9h-2v3l-3-3h-5",
+  chart: "M4 20V11M10 20V4M16 20v-7M21 20H3",
   home: "M3 11l9-8 9 8v10H3zM9 21v-7h6v7",
 };
 const icon = (k) =>
@@ -101,7 +102,8 @@ async function follow(id = current) {
     next.busy !== state.busy ||
     next.pausing !== state.pausing ||
     next.active !== state.active ||
-    next.logs[0]?.id !== state.logs[0]?.id;
+    next.logs[0]?.id !== state.logs[0]?.id ||
+    next.asks.length !== state.asks.length;
   state = next;
   $("#status").innerHTML = status(state);
   $(".agent-who .lamp").outerHTML = lamp(shown(id));
@@ -142,7 +144,7 @@ async function goTo(at) {
     setupPage = two in setupPages ? two : null;
   }
   if (page === "handbook") bookPage = one ? decodeURIComponent(one) : "";
-  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "endpoints"];
+  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "endpoints", "insights"];
   if (page === "updates") return load("settings");
   return load(pages.includes(page) ? page : null);
 }
@@ -172,6 +174,7 @@ async function load(id = null) {
   if(id==="connections") return await renderConnections();
   if(id==="guided") return await renderGuided();
   if(id==="handbook") return await renderHandbook();
+  if(id==="insights") return await renderInsights();
   if (id === "endpoints") {
     drawEndpoints();
     await refreshEndpoints();
@@ -274,21 +277,30 @@ const styled = (text) =>
     .replace(/^( *)[-*] +/gm, "$1• ");
 const bubble = (m, name, slot) =>
   `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small><br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${m.role === "user" ? esc(m.text) : styled(m.text)}</div>`;
+// Pages of older messages, kept while this agent stays open.
+let older = { slot: null, rows: [], end: false };
 function feed() {
   const node = $("#feed");
+  if (older.slot !== current) older = { slot: current, rows: [], end: false };
+  const first = state.messages[0]?.id,
+    past = older.rows.filter((m) => m.id < first),
+    gap = past.length && past.at(-1).id !== first - 1;
+  if (gap) older = { slot: current, rows: [], end: false }; // new messages moved on: read back again
   node.innerHTML =
-    state.messages
+    (state.messages.length >= 40 && !older.end ? '<button type="button" class="plain earlier" data-act="earlier">Show earlier messages</button>' : "") +
+    [...(gap ? [] : past), ...state.messages]
       .map((m) => bubble(m, state.config.name, current))
-      .join("") + (state.busy ? `<p role="status">${state.pausing ? "Finishing the current step, then pausing. Stop ends it now." : "Working…"}</p>` : "") ||
+      .join("") + (state.busy ? `<p role="status">${state.pausing ? "Finishing the current step, then pausing. Stop ends it now." : "Working…"}</p>` : "") +
+    (state.asks.length ? `<div class="asks">${state.asks.map((a) => `<div><small>Read next</small><span>${esc(a.text)}</span><button type="button" class="plain" data-act="unask:${a.id}" aria-label="Remove this message">×</button></div>`).join("")}</div>` : "") ||
     '<div class="empty"><h2>Start a conversation</h2><p>Ask a question, paste an image or drop files here.</p></div>';
   roomReview();
   const send = $("#send"),
     stop = $("#stop"),
     focused = [send, stop].includes(document.activeElement);
   send.disabled = !state.active;
-  send.hidden = state.busy;
+  send.textContent = state.busy ? "Send next" : "Send";
   stop.hidden = !state.busy;
-  if (focused) (state.busy ? stop : send).focus();
+  if (focused && stop.hidden && document.activeElement !== send) send.focus();
   $("#chat textarea").placeholder = state.active
     ? "Message " + state.config.name + "…"
     : "Resume this agent to chat";
@@ -451,7 +463,7 @@ document.addEventListener("click", async (e) => {
   if (!button) return;
   let [act, arg] = button.dataset.act.split(":");
   try {
-    if(["settings","templates","approvals","comms","connections","handbook"].includes(act))return await load(act);
+    if(["settings","templates","approvals","comms","connections","handbook","insights"].includes(act))return await load(act);
     if(act==="assign-tools"){
       const f=$("#config");
       if(f.dataset.dirty
@@ -487,6 +499,20 @@ document.addEventListener("click", async (e) => {
     if (act === "toggle") {
       await request(powerAction(state));
       await follow();
+    }
+    if (act === "unask") {
+      await request("unask", { id: arg });
+      await follow();
+      feed();
+    }
+    if (act === "earlier") {
+      const slot = current,
+        height = document.scrollingElement.scrollHeight,
+        rows = await request("history", { before: older.rows[0]?.id ?? state.messages[0].id });
+      if (slot !== current) return;
+      older = { slot, rows: [...rows, ...older.rows], end: rows.length < 40 };
+      feed();
+      scrollTo(0, scrollY + document.scrollingElement.scrollHeight - height); // stay on the message being read
     }
     if (act === "stop") {
       e.target.closest("button").disabled = true;
@@ -524,7 +550,7 @@ document.addEventListener("click", async (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("#chat textarea") && e.key === "Enter" && !e.shiftKey) {
+  if (e.target.matches("#chat textarea") && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     if (!$("#send").disabled) $("#chat").requestSubmit();
   }
@@ -599,6 +625,7 @@ document.addEventListener("submit", async (e) => {
         text = f.querySelector("textarea").value.trim();
       if (!input.files.length && !text) return;
       let target = current;
+      if (input.files.length && state.busy) return notice("Files can be sent when the current work is done.");
       if (input.files.length) {
         if(f.elements.mode.value!=="chat")return notice("Switch to Chat to send attachments.");
         let data = new FormData();
@@ -613,7 +640,15 @@ document.addEventListener("submit", async (e) => {
           send.disabled = false;
           send.textContent = "Send";
         }
-      } else await request("chat", { text,mode:f.elements.mode.value });
+      } else {
+        await request("chat", { text, mode: f.elements.mode.value });
+        // Anything typed since stays.
+        const box = f.isConnected && f.querySelector("textarea");
+        if (box && box.value.trim() !== text) {
+          state = await request("state");
+          return feed();
+        }
+      }
       if (current !== target || !f.isConnected) return;
       $("#files").replaceChildren();
       f.dispatchEvent(new Event("clearfiles"));

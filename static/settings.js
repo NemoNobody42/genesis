@@ -91,6 +91,7 @@ function endpointEditor(e = {}) {
  <label>Model ID<input name="model" required maxlength="256" list="model-list" value="${esc(e.model)}" placeholder="Test to list models, or enter an ID"></label>
  <datalist id="model-list"></datalist><div id="model-options"></div>
  <label>Context size in tokens<input name="context" type="number" min="1024" max="20000000" placeholder="Detected automatically" value="${e.context || ""}"></label>
+ <div class="split even"><label>Price per million tokens read<input name="price_in" type="number" min="0" max="10000" step="any" placeholder="Free" value="${e.price_in || ""}"></label><label>Per million written<input name="price_out" type="number" min="0" max="10000" step="any" placeholder="Free" value="${e.price_out || ""}"></label></div>
  <label><input type="checkbox" name="filesAllowed" ${e.files ? "checked" : ""}> Allow files and skycam images</label><br>
  <label><input type="checkbox" name="enabled" ${e.enabled === false ? "" : "checked"}> Enable for inference</label>
  </div></div><div class="row between finish"><small>Only enable servers you trust.</small><button class="primary">Save endpoint</button></div></form>`;
@@ -124,6 +125,8 @@ function formEndpoint(action) {
     clear_key: !!v.clear?.checked,
     files: v.filesAllowed.checked,
     context: Number(v.context.value) || null,
+    price_in: Number(v.price_in.value) || null,
+    price_out: Number(v.price_out.value) || null,
     enabled: v.enabled.checked,
   };
 }
