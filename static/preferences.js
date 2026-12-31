@@ -16,6 +16,22 @@ async function showSession(){
 }
 // Settings screen, plus growing text areas and document scrolling for chat.
 // Shares $, btn, esc, bots, icon, glyph and engineTitle with ui.js, at call time only.
+// The one color everything is mixed from, as an angle on the color wheel.
+const HUE = 285;
+function setHue(value) {
+  const hue = value === undefined || !(value >= 0 && value <= 360) ? HUE : Number(value);
+  document.documentElement.style.setProperty("--hue", hue);
+  return hue;
+}
+document.addEventListener("input", (e) => {
+  if (!e.target.matches("#hue")) return;
+  localStorage.hue = setHue(e.target.value);
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-hue-reset]")) return;
+  delete localStorage.hue;
+  $("#hue").value = setHue();
+});
 function themeName() {
   return document.body.classList.contains("light") ? "Light" : "Dark";
 }
@@ -52,6 +68,7 @@ function renderSettings() {
  <section class="box" aria-labelledby="set-general"><h2 id="set-general">General</h2>
  ${row("Owner profile", esc(profile.name), btn("profile", "Edit profile"))}
  ${row("Appearance", `<span id="theme-state" role="status">${themeName()} theme</span> · saved in this browser`, btn("theme", "Switch theme", "theme"))}
+ ${row('<label for="hue">Color</label>', "Slide to recolor everything. Saved in this browser.", `<div class="hue"><input id="hue" type="range" min="0" max="360" value="${setHue(localStorage.hue)}"><button type="button" class="plain" data-hue-reset>Reset</button></div>`)}
  ${row("Owner password", "Changing it signs out every session.", btn("password", "Change password", "key"))}
  <form id="session-form"></form>
  </section>

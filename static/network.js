@@ -40,6 +40,7 @@ function drawCommunicationMap(host, initial) {
   const select = host.querySelector("select");
   const styles = getComputedStyle(host);
   const color = (name) => styles.getPropertyValue("--" + name).trim();
+  const fade = (c, percent) => `color-mix(in srgb, ${c} ${percent}%, transparent)`;
   const ink = color("ink"),
     panel = color("panel"),
     accent = color("accent"),
@@ -159,7 +160,7 @@ function drawCommunicationMap(host, initial) {
   function halo(x, y, r, fill) {
     const light = ctx.createRadialGradient(x, y, 0, x, y, r);
     light.addColorStop(0, fill);
-    light.addColorStop(1, fill + "00");
+    light.addColorStop(1, fade(fill, 0));
     disk(x, y, r, light);
   }
   function node(p) {
@@ -176,7 +177,7 @@ function drawCommunicationMap(host, initial) {
     ctx.beginPath();
     ctx.arc(x, y, r + 5, 0, 2 * pi);
     ctx.lineWidth = active ? 2 : 1;
-    ctx.strokeStyle = active ? ink : own + "77";
+    ctx.strokeStyle = active ? ink : fade(own, 47);
     ctx.stroke();
     if (p.b === lead) {
       ctx.beginPath();
@@ -198,7 +199,7 @@ function drawCommunicationMap(host, initial) {
   }
   function drawLabel(p) {
     const { x, y, r } = p;
-    ctx.font = "600 13px system-ui";
+    ctx.font = "600 12.5px Sora, system-ui";
     ctx.textAlign = "center";
     const max = Math.min(width * 0.43, 180);
     let label = p.b.name;

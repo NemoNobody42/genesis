@@ -17,12 +17,12 @@ setup.py attachments.py openclaw_setup.py hermes_setup.py requirements.txt deplo
 server.py worker.py routing.py integrations.py genesis install.sh lan.sh Caddyfile
 agency.py protocols.py agent_templates.py team.py windows_launcher.py release.py update_host.py updater.py engines.py engine_host.py adopt.py native_controls.py native_tools.py guided.py handbook.py handbook.md access_settings.py internet.py engine_snapshot.py sync_config.py usage.py host_usage.py context.py comms.py panels.py connections.py sorting.py engine_tools.py
 static/index.html static/ui.css static/ui.js static/settings.js static/preferences.js
-static/rooms.js static/rooms.css static/tools.css static/updates.js static/console.js static/sync.js static/engines.js static/network.js static/comms.js static/access.js static/access.css static/guided.js static/handbook.js static/handbook.css static/guided.css static/connections.js static/picker.js static/templates.js
+static/rooms.js static/rooms.css static/tools.css static/updates.js static/console.js static/sync.js static/engines.js static/network.js static/comms.js static/access.js static/access.css static/guided.js static/handbook.js static/handbook.css static/guided.css static/glass.css static/fonts/sora.woff2 static/fonts/sora-ext.woff2 static/fonts/SORA-LICENSE.txt static/connections.js static/picker.js static/templates.js
 terminal/README.md terminal/Dockerfile terminal/requirements.txt terminal/.dockerignore
 terminal/compose.terminal.yaml terminal/terminal_service.py terminal/test_terminal.py
 tests/agent_fixture.py tests/test_attachments.py tests/test_engines.py tests/test_hermes_setup.py
 tests/test_routing_review.py tests/test_boundary.py tests/test_claude.py tests/smoke.py tests/ui.py
-tests/model_fixture.py tests/fixture_smoke.py tests/test_skycam.py tests/test_profile.py tests/test_native_controls.py tests/test_guided.py tests/test_handbook.py tests/test_delete.py tests/test_adopt.py tests/test_internet.py tests/test_web_worker.py tests/test_access_settings.py tests/test_snapshot.py tests/test_sync.py tests/test_sender.py tests/test_rooms.py tests/test_team.py tests/test_updater.py tests/test_console.py tests/test_engine_install.py tests/test_usage.py tests/test_context.py tests/test_comms.py tests/test_panels.py tests/test_connections.py tests/test_sorting.py
+tests/model_fixture.py tests/fixture_smoke.py tests/test_skycam.py tests/test_profile.py tests/test_native_controls.py tests/test_guided.py tests/test_handbook.py tests/test_delete.py tests/test_adopt.py tests/test_internet.py tests/test_web_worker.py tests/test_access_settings.py tests/test_snapshot.py tests/test_sync.py tests/test_sender.py tests/test_rooms.py tests/test_team.py tests/test_updater.py tests/test_console.py tests/test_engine_install.py tests/test_usage.py tests/test_context.py tests/test_comms.py tests/test_panels.py tests/test_connections.py tests/test_sorting.py tests/test_look.py
 """.split() + ["First Login.cmd", "Start Genesis.cmd", "Stop Genesis.cmd", "Genesis Settings.cmd"]
 EXECUTABLES = {"install.sh", "genesis", "lan.sh"}
 
@@ -34,7 +34,9 @@ def build():
         path = ROOT / filename
         if path.is_symlink() or not path.resolve().is_relative_to(ROOT):
             raise ValueError(f"Unexpected source path {filename}")
-        data = path.read_bytes().replace(b"\r\n", b"\n")
+        data = path.read_bytes()
+        if not filename.endswith(".woff2"):
+            data = data.replace(b"\r\n", b"\n")
         sources[filename] = data.replace(b"\n", b"\r\n") if filename.endswith(".cmd") else data
 
     DIST.mkdir(exist_ok=True)

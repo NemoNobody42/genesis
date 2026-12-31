@@ -44,6 +44,7 @@ let bots = [],
   timer,
   noticeTimer;
 document.body.classList.toggle("light", localStorage.theme === "light");
+setHue(localStorage.hue);
 function notice(text) {
   let out = $("#notice");
   (modal.open ? modal : document.body).append(out);
