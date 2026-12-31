@@ -1,4 +1,4 @@
-"""Offline checks for hermes_setup.py. Live container results: delegations/outbox/004.md."""
+"""Offline checks for hermes_setup.py."""
 import json
 import pathlib
 import sys

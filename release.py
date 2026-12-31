@@ -12,7 +12,7 @@ from update_host import VERSION, asset
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 FILES = """
-README.md WINDOWS.md ARCHITECTURE.md UPDATES.md Dockerfile .dockerignore .env.example .gitignore
+README.md GUIDE.md LICENSE docs/overview.jpg docs/light.jpg docs/devices.jpg WINDOWS.md ARCHITECTURE.md UPDATES.md Dockerfile .dockerignore .env.example .gitignore
 setup.py attachments.py openclaw_setup.py hermes_setup.py requirements.txt deploy.py
 server.py worker.py routing.py integrations.py genesis install.sh lan.sh Caddyfile
 agency.py protocols.py agent_templates.py team.py windows_launcher.py release.py update_host.py updater.py engines.py engine_host.py adopt.py native_controls.py native_tools.py guided.py handbook.py handbook.md access_settings.py internet.py engine_snapshot.py sync_config.py usage.py host_usage.py context.py comms.py panels.py connections.py sorting.py engine_tools.py
@@ -35,7 +35,7 @@ def build():
         if path.is_symlink() or not path.resolve().is_relative_to(ROOT):
             raise ValueError(f"Unexpected source path {filename}")
         data = path.read_bytes()
-        if not filename.endswith(".woff2"):
+        if not filename.endswith((".woff2", ".jpg")):
             data = data.replace(b"\r\n", b"\n")
         sources[filename] = data.replace(b"\n", b"\r\n") if filename.endswith(".cmd") else data
 

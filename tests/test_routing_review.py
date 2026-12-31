@@ -450,7 +450,7 @@ class Responses(RoutingCase):
 
 class Installation(unittest.TestCase):
     def test_changed_env_reaches_an_unedited_default(self):
-        """README: edit .env, then rerun ./install.sh."""
+        """GUIDE: edit .env, then rerun ./install.sh."""
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder, "endpoints.json")
             with mock.patch.dict(routing.os.environ, {"MODEL_URL": "http://old.test/v1"}):

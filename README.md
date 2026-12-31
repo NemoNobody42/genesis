@@ -1,220 +1,82 @@
-# Genesis 0.4.0 · local agent console
+# Genesis
 
-Genesis is a single-owner agent console for Linux. You can also [try it on Windows](WINDOWS.md) with Docker Desktop. Each agent gets its own Docker worker, SQLite database, workspace volume, task schedule, tool list and graph namespace. The console and FalkorDB are shared. An OpenAI-compatible inference server provides Qwen4 chat, vision and function calls. No model weights or cloud subscription are included.
+**Run your own AI agents, on your own computer, with you in charge.**
 
-## Install
+Genesis is a private control panel for independent AI agents. Each one gets its own chat, instructions, memory, tools and schedule. You choose what every agent may touch, and it can ask you before it acts. It works with the local model server you already have.
 
-Use a dedicated Linux x86-64 machine with Python 3.10+, Docker Engine, the Docker Compose v2 plugin, and an account able to run Docker. Initial setup needs internet access to pull images and Python packages. Use a private persistent directory. The installer builds from source and starts a Compose project named genesis. Use one installation per Docker host.
+![The Genesis overview: two agents running, a command bar, activity and resource use](docs/overview.jpg)
 
-~~~sh
-tar xzf genesis-0.4.0-linux.tar.gz
-cd genesis-0.4.0
+## What it does
+
+- **Independent agents.** Give each one a role, let it work on a schedule, and pause or stop it at any time. A guided setup walks you through it, or an overseer agent can draft it for you.
+- **Your choice of engine.** Run agents on the built-in Genesis engine, or install [OpenClaw](https://docs.openclaw.ai) or [Hermes](https://hermesagent.com/docs) with one button. You can adopt agents you already have.
+- **Your models.** Works with any OpenAI-compatible server, such as Ollama, llama.cpp, LM Studio or vLLM. Add several, set their order, or pin an agent to one. Long chats are fitted to the model's window.
+- **Connections you control.** Home Assistant, MCP servers and web APIs, given to agents one device or tool at a time. Large lists are sorted into groups, everyday things first.
+- **Approvals.** Set anything to ask first, and it waits for your yes.
+- **Teamwork.** Agents can message each other, but only along the routes you allow.
+- **Graph memory.** Agents on the Genesis engine remember facts in a local FalkorDB graph that you can read and edit.
+- **Your look.** Glass panels in dark or light, and one slider that recolors everything.
+
+| Choose devices from sorted groups | Light theme |
+| --- | --- |
+| ![Choosing Home Assistant devices, sorted into groups](docs/devices.jpg) | ![The overview in the light theme](docs/light.jpg) |
+
+## Get started
+
+You need **Docker**, **Python 3.10 or newer**, and a model server with an OpenAI-compatible API. Genesis does not include a model. Use one that supports tool calls, and vision if you want agents to read images.
+
+### Linux
+
+Needs an x86-64 machine with Docker Engine and the Compose v2 plugin.
+
+```sh
+git clone https://github.com/NemoNobody42/genesis.git
+cd genesis
 python3 setup.py
 cat .password
-~~~
+```
 
-Open http://127.0.0.1:8787 on the Linux computer. From another computer, run `ssh -N -L 8787:127.0.0.1:8787 user@linux-pc` and visit that same address locally. Change the initial password in **Settings**. The initial password file stops working after a change. Keep a record in a password manager.
+Open http://127.0.0.1:8787 and sign in with that password.
 
-### Signing in and your profile
+### Windows
 
-- **Staying signed in.** You are signed out after 12 hours or when the console restarts. Select **30 days**, **60 days**, **90 days** or **Forever** at login or in **Settings → General → Stay signed in on this device** to stay signed in through restarts. Forever renews a one-year browser cookie each time the console loads. Clearing cookies or browser expiry requires another sign-in. Use it only on a device you trust. **Sign out** ends it on that device, and changing the password signs out every device.
-- **Your name.** Genesis asks for it the first time you sign in, including after an upgrade. It appears in chats and is shared with the agents you message, so the model server that answers sees it too.
-- **Contact details.** Email, phone and location are optional. They are saved only in this installation's Docker volume and are not given to agents. Genesis does not use them for password recovery. Change or clear them under **Settings → Owner profile**.
+Needs Docker Desktop, running in Linux container mode.
 
-### Upgrading from Orbit
+1. Select **Code → Download ZIP** above and extract it, or clone the repository.
+2. Double-click **Start Genesis.cmd** and wait for your browser to open. The first build takes a few minutes.
+3. Open **First Login.cmd** to see your first password, then sign in.
 
-Back up the existing installation and its named volumes. If LAN access was enabled, run `./lan.sh disable` in the old directory before updating. Extract the Genesis files over the existing installation, keeping the old `orbit` launcher, .env, .keys, .password and any terminal/.env in place. Run `./install.sh`. The installer recognizes the old launcher and keys, records .orbit-upgrade and continues using the original Compose project and volumes. Use `./genesis` for future commands. Sign in again at https://genesis.local if LAN access is enabled. The old .local name is retired.
+More in the [Windows notes](WINDOWS.md).
 
-### Choosing an agent
+### Then
 
-Every agent can run on Genesis (built in), OpenClaw or Hermes. To change one, open the agent and select **Runs on**, or use **Settings → Agents → Engine**. Choose **Install and switch** and Genesis downloads the pinned official container, starts it for that agent and switches over when it is ready. The first download is about 2.7 GB for OpenClaw and 5.9 GB for Hermes. Each running copy needs roughly 0.5 to 1 GB of memory. If the engine cannot start, the agent keeps its previous engine.
+1. Change your password in **Settings**.
+2. Open **Settings → Endpoints** and check that your model is connected. From inside Docker, a server on the same computer is at `host.docker.internal`, not `localhost`.
+3. Select **Deploy agent** and say hello.
 
-Installing is done by the Genesis helper, a small program on the host that the installer starts. The web app has no Docker access. It can only ask the helper for an engine listed in `engines.py`. If the app says the helper is not running, for example after a reboot, run `python3 engine_host.py start` in the Genesis folder. Use `python3 engine_host.py stop` to turn it off and read `.helper.log` for details.
+## Privacy and safety
 
-The setup wizard and `./install.sh --agents` can still prepare both engines in advance on slots 2 and 3.
+- Genesis runs on your computer and has no cloud service or account of its own. The page listens only on that computer unless you turn on home network access.
+- What leaves your computer depends on what you connect. A cloud model, a web search or an outside service sees what is sent to it.
+- Agents run in separate containers. The web app has no access to Docker.
+- Connection tokens are stored on your computer without extra encryption, so protect the computer and its backups.
+- Genesis is made for one trusted owner. **Do not put it on the public internet.** It has had no outside security audit.
 
-### Setting up an agent
+Found a security problem? Please report it privately under this repository's **Security** tab if that option is shown. Otherwise open an issue that asks for a private contact, without the details.
 
-**Deploy agent** opens guided setup. It goes through role, engine, internet, tools, connections, other agents and schedule, one page at a time. Confirm each page with **Looks good, next**. Nothing is created until **Create agent** on the last page. You can leave and continue later. There are four ways to start:
+## Status
 
-- **Tell your overseer what you want.** It asks a few questions in chat, fills in the pages and says why. It can only draft: you confirm every page, and it cannot create an agent or allow anything without asking. To change a draft, tell it in chat or edit the page. This needs an overseer on Genesis with approved instructions (**Settings → Agents**).
-- **Fill it in yourself**, starting empty.
-- **Adopt one you already have.** See below.
-- **Use the short form**, or a template such as Personal assistant, Research analyst or Data analyst.
+Genesis is young, at version 0.4.0, and changes quickly. Back up before you update. Bug reports and ideas are welcome in Issues.
 
-If a step fails while the agent is being created, **Try again** continues from that step.
+## Learn more
 
-To change an agent later, select **Settings** at the top of its page, or the sliders button beside its name. A recurring task can run every day at a set time or every few minutes, in the time zone you choose.
+- [User guide](GUIDE.md): every feature, settings, home network access and backups
+- [Windows notes](WINDOWS.md)
+- [Updates](UPDATES.md)
+- [Architecture](ARCHITECTURE.md): how it is built and where the trust boundaries are
 
-### Adopting an existing agent
+To run the tests, use Python 3.13 with `requirements.txt` installed: `python -m unittest discover -s tests`
 
-**Look for agents** searches this computer for OpenClaw and Hermes: your home folder, Linux systems under WSL on Windows, and other Docker containers. Select **Adopt** to copy one into Genesis. Its SOUL.md becomes the instructions, which you can edit, and its notes, memory and skills are copied into a new engine of the same kind.
+## License
 
-The original is only read. It keeps running and is never changed, so decide yourself whether to turn it off. Passwords, keys, chat accounts, chat history and tool switches are not copied. Files over 1 MB, more than 20 MB in total and files that look like credentials are left out. Notes are copied as they are, so check them if you ever told the agent a password. The search runs only when you ask.
-
-Open **Templates** to create reusable roles or duplicate an existing one. Edit a saved template to change its instructions, engine or recurring task for future deployments. Existing agents retain their own settings. Leave secrets out of templates and set up credentials under **Settings → Connections**.
-
-Each installed engine has its own credentials and persistent volume. Switching keeps the chat history. Its connections come along. The overseer must run on Genesis. To free memory, switch back to Genesis and choose **Uninstall**. Do this before deleting the agent, because the engine stays with the slot. Its data volume is kept. A gateway needs a local model server too. **Settings → Endpoints** lists available models. Send a message to test the selected gateway.
-
-**Engine settings.** An agent on OpenClaw or Hermes has an **OpenClaw settings** or **Hermes settings** button. It opens that engine's own panel in a new tab, already signed in, for chat apps, skills and built-in tools. Everyday tool switches are also in Genesis, under **Tools**. The link works once, and signing out of Genesis closes the panel. On this computer each panel has its own address, such as `http://agent-1.localhost:8787`. With network access on, panels use ports 8440 and up on `genesis.local`, so allow those ports in your firewall. Your changes are kept after a restart. Genesis restores only what it needs: the engine's sign-in, its link to your model endpoints and the Genesis tools.
-
-**Who handles what.** Genesis handles anything shared or sensitive: connections, stored credentials, approvals, messages between agents, schedules and model endpoints. The engine's panel handles what only that engine has. Its built-in tools start turned off, except session status in OpenClaw. See [Built-in tools](#built-in-tools-and-internet-access) to turn them on.
-
-**Sync an engine.** Open the agent, click **Runs on** and choose **Sync settings**. This restores the OpenClaw or Hermes default model route through Genesis and the Genesis tool connection. The helper keeps one backup beside the engine configuration and restarts that engine. Only sync when the engine is idle. Native channels, skills and tool permissions stay separate. When you return from the engine panel, Genesis checks for changes to supported settings. Review the differences, then choose **Accept changes** or **Later**. To revisit a change, select **Runs on → Review engine settings**. The first scan compares against an empty record. Accepting saves a summary specific to that engine, including native tools and channels, without assigning extra permissions. A changed engine name updates the Genesis agent name. If exactly one configured endpoint matches the model, you can also select it. Keys and service addresses stay out of the review. Native settings remain in the engine even if you decline. If an engine tab loses its login, reopen it from Genesis or use **Reconnect** after signing in. Standing instructions travel with each Genesis chat request.
-
-**Engine limits.** Genesis uses the [OpenClaw Chat Completions gateway](https://docs.openclaw.ai/gateway/openai-http-api) and [Hermes API server](https://hermesagent.com/docs/user-guide/docker) for text chat and scheduled prompts. File reviews and automatic graph recall need Genesis. Genesis handles the schedule to avoid duplicate jobs. Removing an agent clears its Genesis records and starts a new session on reuse. It does not erase the engine's volume or its own memories. Reserve each engine for the same trusted owner. See [Pause and Stop](#pause-and-stop) for ending work in progress.
-
-**Model sizing.** Genesis fits every request to the model server's context window, for its own agents and for OpenClaw and Hermes, so a long chat gets shortened rather than refused. OpenClaw and Hermes were tested with Qwen on a 32,768-token Ollama server. A larger window keeps more of the conversation in full. The bundled server uses 65,536 tokens when a gateway is installed and 16,384 otherwise, so check GPU and RAM capacity first.
-
-## Long conversations
-
-An agent sees its recent conversation in full, plus short notes about what came before. When the conversation passes half the window, the oldest turns move into the notes. Nothing is deleted from the stored history, and Genesis agents can search all of it with `recall_conversation`. Genesis asks the model server for its window. If it guesses wrong, set **Context size in tokens** on the endpoint. If a server still refuses a request as too long, Genesis shortens it and tries again.
-
-## Overview at a glance
-
-Each agent has its own color, used in the sidebar, chat, Overview and the network map. The glow around its dot is its status: green when running, stronger green while working, amber when it needs you, and no glow when paused. The status is also written beside it.
-
-The dots orbiting the center of **Overview** are your agents, and move faster while agents work. If your system is set to reduce motion, the picture stays still.
-
-## Agents talking to each other
-
-Open **Communications** to choose who can message whom. Permission goes one way unless you select **Both ways**. **Ask me each time** holds each message until you deliver or deny it. **Send freely** delivers it when the other agent is idle. The answer always returns to the sender, and both are kept on that screen, along with tasks the overseer hands out.
-
-The **Agent network** map shows these permissions in 3D. Arrows point to the agent that receives. A solid line means **Send freely**, a dashed line means **Ask first**, and a dotted line means the overseer can hand out tasks. Drag to rotate, or select **Reset view**. Choose an agent from the menu to highlight its lines, read them as text and open its settings with **Configure**. A light in the sender's color travels along the line when a message is sent or answered while the page is open. The overseer has a double ring.
-
-- An agent that receives a message cannot see your private chat with it, but it can use its own connections and permissions while answering.
-- One request can set off at most 16 messages, and an agent can send 40 an hour. Undelivered messages lapse after a day.
-- Agents on Genesis, OpenClaw and Hermes can all start and answer messages.
-- Removing a permission also stops messages that are still waiting.
-- Each chat message shows who sent it: you, another agent, the overseer or an automation. Genesis sets this from the signed-in session or the agent's own key, never from the message text. An agent is told to treat another agent's message as information, not as your approval.
-
-### Adding another engine
-
-An engine must offer an OpenAI-compatible chat API in a container. Write `<name>_setup.py` with a pinned `IMAGE` and a `service()` function, following `hermes_setup.py`, then add one entry to `CATALOG` in `engines.py`, and list the new file in `release.py`. The buttons, templates and helper pick it up from there.
-
-### Resources and tokens
-
-**Overview → Resources** shows CPU, memory, disk and NVIDIA GPU use for the computer, and CPU, memory and tokens for each agent. An agent's numbers include its engine. The helper measures only while Overview is open. Token counts start when this version is installed and cover replies whose model server reports usage. Deleting an agent clears its count.
-
-### Inference endpoints
-
-Open **Settings → Endpoints**. Settings also contains the theme and password controls. Use **Find local servers** to check common ports on the Docker host (11434, 1234, 8080, 8000, 3900 and 11435). This is an on-demand check of /v1/models without API keys. No LAN scan is performed. To connect to a different machine, use **Add endpoint**. Enter a friendly name, an OpenAI-compatible base URL and an optional bearer key. Test the connection, select a model and save. Localhost in the form maps to host.docker.internal. Use HTTPS on untrusted networks.
-
-The installation default follows the model configuration from .env until you edit it in the dashboard. Saved changes, priorities and agent assignments take effect on subsequent requests without restarting. The console stores keys in its private Docker volume. They are masked in the UI, but accessible to the Docker administrator. Changing the URL requires clearing or replacing the key.
-
-- **Connected** means the models API listed the selected model. It does not verify tool use, vision or generation speed. Refresh to retest. Health checks run every 30 seconds on the page when idle.
-- **Higher** and **Lower** change the automatic order. Connection errors, timeouts, missing models, rejected keys, rate limits and transient server errors can trigger a retry on the next enabled endpoint. Unavailable servers briefly cool down. Streaming responses are never switched midstream.
-- **Agent assignments** lets you pin an agent to one endpoint, without fallback. You can also select the server during deployment. A disabled or unavailable pinned server stops inference for that agent.
-- Only enable endpoints trusted with the conversation and tool output. New endpoints require opt-in for files and folder images. The original installation default retains file access. Pin an agent to prevent sending its data to a fallback. The same router handles Genesis, OpenClaw and Hermes.
-
-### Files in chat
-
-Use **Attach files**, drag files onto chat, or paste an image into the message box. Add a question and send. Up to six files and 50 MB total per message are accepted. Every attachment turn goes to the configured model directly, without tools, earlier turns or gateway access. Only enable file access on local endpoints if files must stay on the PC. Only the question, filenames, first visual preview and response appear in chat history. Reattach files for a follow-up.
-
-- JPEG, PNG, WebP, GIF, TIFF and BMP use the first frame.
-- MP4, M4V, MOV, AVI, MKV and WebM use up to eight sampled frames with timestamps. The audio track is not transcribed. Short events between samples may be missed.
-- PDF uses text from up to 40 pages plus previews of the first few pages. Only previewed pages of scanned PDFs are visible to the model.
-- DOCX, PPTX and XLSX use extracted text and cell values. Formatting, embedded media and calculations may be absent. Plain UTF-8 text, CSV, Markdown, logs, JSON, subtitles and common source files are supported.
-- A message shares a budget of 14,000 extracted characters and eight video frames or PDF previews. Long files may be truncated. Encrypted files and unsupported codecs can fail. Split large files into smaller parts.
-
-### Optional home network address
-
-For **https://genesis.local** on Debian or Ubuntu with systemd, reserve the PC's IPv4 address in your router and run:
-
-~~~sh
-sudo apt install avahi-daemon avahi-utils curl
-~~~
-
-Set LAN_IP in .env to that address (for example LAN_IP=192.168.1.40) and run ./install.sh. This requests sudo for an Avahi service that publishes an extra mDNS name without renaming the computer. Caddy listens on TCP 443 at that address only. Leave that port free and allow HTTPS and mDNS (UDP 5353) on the trusted LAN. Do not forward the port on your router. Use the full https://genesis.local URL. Clients need mDNS support on the same local network.
-
-Before signing in, copy only genesis-root.crt from the installation directory over a trusted channel, check the SHA-256 value printed during installation and import it as a trusted certificate authority on each client. This grants trust to certificates issued by this installation. Protect the TLS volume and never export its private key. Remove that trust when retiring Genesis. The default loopback URL and SSH tunnel remain available without certificate installation.
-
-To disable LAN access run ./lan.sh disable, clear LAN_IP and rerun ./install.sh. If the IP changes, update LAN_IP and rerun the installer. On upgrades keep the same project directory and existing .env and keys. Do not replace .env with the example.
-
-### Choose one inference setup in .env
-
-1. For an existing local server, leave GGUF blank. Set MODEL_URL to its container-reachable base ending in /v1, MODEL to its exact model ID, and MODEL_KEY if required. The default host.docker.internal maps to the Linux host gateway. A service listening only on host loopback is unreachable from Docker. Restrict the inference port to trusted clients. Use Endpoints to list models, then send a chat to verify generation.
-2. For the optional bundled llama.cpp service, set GGUF to an absolute path to a compatible single-file Qwen4 GGUF. For vision, set MMPROJ to its matching projector file. Set NVIDIA=1 only with a configured NVIDIA container runtime and recent Compose GPU support. The CPU default may be slow. The installer mounts these files read-only and starts a private server with alias qwen4. This option overrides MODEL_URL and MODEL. No files are downloaded automatically. Verify model format, tool template, GPU memory, and vision with the chosen build and hardware. See the [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B).
-
-The interface, graph editor and agent configuration work without a running model. Chat and automated model work require working inference. Enter plain unquoted paths and values in .env. Rerun ./install.sh after changing it.
-
-## Working with agents
-
-Four workers are provisioned by default on Linux. Set `SLOTS` between 1 and 32 and reinstall to expand. Each worker has a 1 GiB memory limit. Reducing the slot count does not remove stored data. When every slot is used, **Deploy agent** offers to add more, up to 12, through the Genesis helper.
-
-### Chat, instructions and protocols
-
-1. Open a Genesis agent and describe what you want. Try “Help me plan my week. Ask about my priorities, then propose standing instructions for me to review.”
-2. Read the proposed instructions before approving them. You can keep chatting and refine the role. A model needs tool support to submit a proposal.
-3. Once the role is approved, the agent can create protocols within its permissions. A protocol is a sequence of instructions that can run on demand or on a schedule. For example, ask “Every Monday at 9, summarize my open priorities and ask me to pick three.” Confirm the schedule and time zone. For five-field cron schedules, use named weekdays such as `0 9 * * mon`.
-4. Check Chat for results and Activity for tool attempts. Review **Approvals** for actions that need your decision. Check the agent, destination and arguments before approving. A pending action expires after 15 minutes. Approval covers that request only.
-
-### Pause and Stop
-
-**Pause** lets the agent finish its current step and then holds it. It shows **Pausing** until then, and **Cancel pause** calls it off. **Stop**, beside the message box while an agent works, ends the work right away and leaves the agent running. Hermes can take up to 10 seconds to end a running command. Steps already completed are not undone.
-
-Pause before removing an agent. Actions already sent to external services cannot be recalled. Removing an agent clears its Genesis history, configuration, queue and graph after name confirmation.
-
-### Coordinating agents
-
-Select one Genesis agent as overseer. Ask it to list the team and delegate a specific task, such as “Have the writing partner draft a short project update using these notes.” The receiving agent uses its own permissions. You can still open each conversation directly. Only delegate information that the recipient and its inference endpoint may receive.
-
-### Memory
-
-Graph memory stores subject, relationship and object triples. Add them directly in Memory or ask the agent to remember something. With each message a Genesis agent also gets up to 35 recent facts. See [Long conversations](#long-conversations) for how much chat it sees. The graph draws the latest ten relationships and lists up to 100. The chat shows 40 messages. Each agent retains up to 1,000 messages, inline images for the last 12 messages, and 300 activity entries.
-
-### Deleting an agent
-
-Open the agent's **Settings** and select **Delete agent**, then type its name. This removes its chat, instructions, memory, schedule, protocols and access. For OpenClaw and Hermes the Genesis helper also removes the engine's container and stored notes, including those of an engine the agent used before, so the next agent in that slot starts clean. It must be running for that. Deleting cannot be undone.
-
-### The handbook
-
-**Handbook** in the sidebar explains setup, engines, tools, connections, schedules and common problems. Every agent can look things up in the same text with its own `handbook` tool, on any engine, so you can ask one instead of reading. It is one file, `handbook.md`. An engine sees the tool from its next new session after an update.
-
-### Built-in tools and internet access
-
-An agent's **Tools** tab has a switch for everything it can do.
-
-- **Internet access** works on every engine. **Read web pages** fetches public HTTPS pages and needs no key. **Search the web** uses Brave Search with your own key, and Brave may charge for it. Use **Test** to check either one. Each site sees the address requested and your internet address.
-- **Built-in tools** lists every tool its engine offers, by group, with a search box. Turn on what the agent needs, then save. OpenClaw and Hermes restart to apply it. Some tools also need setup or a key in the engine's own panel, and the list says so. If you made your own tool rules in OpenClaw, Genesis shows them but does not change them.
-
-An OpenClaw or Hermes tool acts without Genesis approvals. **Run shell commands** in particular lets the agent change its own engine's settings and tools. It stays inside that engine's container and cannot approve Genesis requests. Web pages can contain text written to mislead an agent, so think twice before combining internet access with powerful tools.
-
-### Connections
-
-Open **Settings → Connections** to set up a service once, then select **Give access** beside an agent. Tick the tools or devices that agent may use, and choose **Ask me each time** or **Allowed**. Nothing is ticked until you choose it, and two agents can have different tools from the same connection. A web API is a single address, so there is only the permission to choose.
-
-The agent's **Tools** tab has the same controls, and **Add connection** there sets up a new service for that agent. Use **Choose tools** or **Choose devices** to change the selection, and **Remove access** to take it away. If you remove a tool from the connection itself, agents lose it too, and an agent left with nothing loses access. Access given in an earlier version covers the whole connection until you choose specific items.
-
-This works on Genesis, OpenClaw and Hermes, and applies from the next message. Credentials stay in Genesis, and engines never receive them. Changing or removing a connection withdraws requests that are waiting for approval.
-
-Grant only the capabilities an agent needs. Actions allowed without review can run autonomously, including during scheduled work. Review service responses as potentially untrusted data. Tool outputs or external pages may attempt to steer a model. Keep privileged actions outside this deployment.
-
-- Home Assistant takes a base URL, a dedicated account's access token and the devices you tick after **Load list**. Reads are filtered. Writes are off by default. Enabling writes allows turn_on and turn_off only for listed lights and switches. Generic MCP connections to Home Assistant rely on server-side entity permissions instead.
-- MCP supports Streamable HTTP with an optional access token and the tools you tick. Legacy SSE, stdio and OAuth flows require a separate bridge. See the [Home Assistant MCP server](https://www.home-assistant.io/integrations/mcp_server/).
-- API connects to one fixed endpoint with GET or a JSON POST body. Describe the permitted operation and request shape. Query strings and URL credentials are rejected. Use the access token field. Redirects are disabled. When changing an address, enter the token again.
-- The [optional terminal plugin](terminal/README.md) offers five fixed read-only diagnostics to the second slot. No host shell, SSH access or Docker socket is supplied. Install it only if needed.
-
-## Optional image folder
-
-Set `IMAGE_FOLDER` to a dedicated, readable absolute directory of still images before installing. Only the first slot gets this read-only mount. Enable scanning on that agent. An existing legacy path remains in use until you specify `IMAGE_FOLDER`. Set it to an empty value and reinstall to disable the mount. You can still attach individual images in any chat.
-
-The scanner samples the latest JPEG or PNG every five seconds. It checks bright differences, straight lines and broad flashes with OpenCV and queues up to 50 candidates for vision review. It can miss frames, mistake noise for motion, or miss slow events. The first exposure can trigger. The queue keeps the newest candidates on overflow. Original files stay in your source archive. Use a small rolling directory. There is no continuous video recorder, guaranteed event identification, external alert delivery or deduplicated event catalog in this release. Check results against known examples before relying on detections.
-
-## Operation and trust boundaries
-
-~~~sh
-./genesis ps
-./genesis logs --tail 50
-./genesis restart bot0
-./genesis stop
-./genesis start
-~~~
-
-Back up the installation's .env, .keys, .password and Docker volumes together while stopped. Protect these with filesystem permissions and encrypted backups. Compose configuration includes credentials. Avoid publishing `docker compose config` output. The dashboard password is hashed with Argon2id. The bootstrap secret and service credentials remain readable by the Docker administrator. Connection credentials are stored without separate encryption in the console's volume and in the SQLite volume of each agent that has access. Your profile is stored in the console's volume the same way. Saved sign-ins are stored only as hashes. Use HTTPS to trusted destinations. The app binds to loopback and has no built-in public TLS endpoint. Outbound network access is available to workers. No external security audit has been performed.
-
-Reinstalling preserves named volumes. To stop and remove containers while retaining data, run `./genesis down`. Avoid the volume-removal option unless you intend to destroy stored data. After disabling the optional terminal plugin, keep its token out of version control.
-
-## Validation
-
-The repository includes unittest suites in tests/ and terminal/. Run `python -m unittest discover -s tests` and `python -m unittest discover -s terminal` in a Python 3.13 environment with requirements.txt installed. tests/smoke.py, tests/fixture_smoke.py and tests/ui.py modify disposable fixtures on port 18787 and must never target a real installation. See [architecture](ARCHITECTURE.md) for data flows and trust boundaries.
+[MIT](LICENSE). The bundled Sora font is under the [SIL Open Font License](static/fonts/SORA-LICENSE.txt).

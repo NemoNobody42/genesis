@@ -1,6 +1,6 @@
 # Genesis 0.4.0 architecture
 
-Genesis runs one Docker Compose project per installation. A single owner signs in to a FastAPI console. Every deployed agent occupies a worker slot with its own conversation, SQLite state, persistent volume, connection credentials and schedule. The owner can chat directly with any agent. See the [release guide](README.md) for setup and [Windows notes](WINDOWS.md) for the Docker Desktop launcher.
+Genesis runs one Docker Compose project per installation. A single owner signs in to a FastAPI console. Every deployed agent occupies a worker slot with its own conversation, SQLite state, persistent volume, connection credentials and schedule. The owner can chat directly with any agent. See the [user guide](GUIDE.md) for setup and [Windows notes](WINDOWS.md) for the Docker Desktop launcher.
 
 ## Request paths
 
