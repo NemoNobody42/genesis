@@ -138,6 +138,10 @@ _GENESIS = {
         ("remember", "Save facts", "Adds facts about you and your work to its memory."),
         ("recall_conversation", "Look back at the chat", "Searches older messages that are only summarised."),
     ],
+    "Pictures": [
+        ("find_pictures", "Search old pictures", "Finds pictures you sent before by what they show, their name or what was said."),
+        ("view_picture", "Look at old pictures again", "Needs a model that can see, on an endpoint that allows files."),
+    ],
     "Protocols": [
         ("create_protocol", "Create protocols", "Saves a set of steps, which it may also schedule."),
         ("run_protocol", "Run protocols", "Follows the steps of a saved protocol when you ask."),

@@ -86,6 +86,7 @@ function drawTalk() {
     (old.length ? `<details ${open ? "open" : ""}><summary>Earlier messages</summary>${show(old)}</details>` : "") + show(recent.slice(at)) +
     (talk.busy ? `<p role="status">Working…</p>` : "") ||
     `<p>${esc(lead.name)} sees the page you are on. It can explain the choices and fill in or change any page. You still confirm each one.</p>`;
+  showPictures(talkBox);
   talkBox.querySelector("form .primary").hidden = talk.busy;
   talkBox.querySelector("[data-talk-stop]").hidden = !talk.busy;
 }

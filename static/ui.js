@@ -284,7 +284,7 @@ const styled = (text) =>
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/^( *)[-*] +/gm, "$1• ");
 const bubble = (m, name, slot) =>
-  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${m.role === "user" ? esc(m.text) : styled(m.text)}</div>`;
+  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? esc(m.text) : styled(m.text)}</div>`;
 // Pages of older messages, kept while this agent stays open.
 let older = { slot: null, rows: [], end: false };
 function feed() {
@@ -301,6 +301,7 @@ function feed() {
       .join("") + (state.busy ? `<p role="status">${state.pausing ? "Finishing the current step, then pausing. Stop ends it now." : "Working…"}</p>` : "") +
     (state.asks.length ? `<div class="asks">${state.asks.map((a) => `<div><small>Read next</small><span>${esc(a.text)}</span><button type="button" class="plain" data-act="unask:${a.id}" aria-label="Remove this message">×</button></div>`).join("")}</div>` : "") ||
     '<div class="empty"><h2>Start a conversation</h2><p>Ask a question, paste an image or drop files here.</p></div>';
+  showPictures(node);
   answered();
   roomReview();
   const send = $("#send"),
@@ -345,7 +346,8 @@ async function panel() {
               "",
             )}${names.map((n) => `<g transform="translate(${point(n)})"><circle r="7" fill="var(--green)"/><text text-anchor="middle" y="22" fill="currentColor" font-size="12">${esc(n.slice(0, 20))}</text></g>`).join("")}</svg>`
         : ""
-    }<form id="fact"><div class="grid">${["Subject", "Relationship", "Object"].map((n) => `<input aria-label="${n}" placeholder="${n}" required maxlength="150">`).join("")}</div><button>Add fact</button></form><div class="fit narrow">${facts.map((f) => `<div class="line">${f.map(esc).join(" → ")}</div>`).join("")}</div></div>${notePanel()}`;
+    }<form id="fact"><div class="grid">${["Subject", "Relationship", "Object"].map((n) => `<input aria-label="${n}" placeholder="${n}" required maxlength="150">`).join("")}</div><button>Add fact</button></form><div class="fit narrow">${facts.map((f) => `<div class="line">${f.map(esc).join(" → ")}</div>`).join("")}</div></div><div class="box" id="gallery" hidden></div>${notePanel()}`;
+    await loadGallery(current);
   }
 }
 

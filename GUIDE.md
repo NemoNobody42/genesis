@@ -117,7 +117,7 @@ The installation default follows the model configuration from .env until you edi
 
 ### Files in chat
 
-Use the **+** button (**Attach files**), drag files onto chat, or paste an image into the message box. Add a question and send. Up to six files and 50 MB total per message are accepted. A message with files goes to the configured model directly, and that one answer cannot use tools. The earlier chat comes along. Only enable file access on local endpoints if files must stay on the PC. The text read from a file stays with the chat, so you can ask about it later. Pictures are seen once; attach one again to ask about another detail.
+Use the **+** button (**Attach files**), drag files onto chat, or paste an image into the message box. Add a question and send. Up to six files and 50 MB total per message are accepted. A message with files goes to the configured model directly, and that one answer cannot use tools. The earlier chat comes along. Only enable file access on local endpoints if files must stay on the PC. The text read from a file stays with the chat, so you can ask about it later. Pictures are kept in the agent's archive, made smaller (at most 1280 pixels, WebP), so it can search them and look again later. See them under **Memory**. Each agent keeps up to 300 MB; then the oldest leave. While idle, the agent describes new pictures for its search, which uses some tokens.
 
 - JPEG, PNG, WebP, GIF, TIFF and BMP use the first frame.
 - MP4, M4V, MOV, AVI, MKV and WebM use up to eight sampled frames with timestamps. The audio track is not transcribed. Short events between samples may be missed.

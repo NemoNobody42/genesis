@@ -169,10 +169,41 @@ def extract(raw, ext, budget, frames):
     return result
 
 
+def squeeze(raws):
+    """Pictures for the archive: at most 1280 pixels wide or high, as WebP. None for one that cannot be read."""
+    from PIL import Image, ImageOps
+
+    out = []
+    for raw in raws:
+        try:
+            with Image.open(io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as im:
+                if im.width * im.height > 40000000:
+                    raise ValueError
+                im = ImageOps.exif_transpose(im).convert("RGB")
+                im.thumbnail((1280, 1280))
+                dst = io.BytesIO()
+                im.save(dst, "WEBP", quality=78, method=4)
+            out.append(dict(data=base64.b64encode(dst.getvalue()).decode(), width=im.width, height=im.height))
+        except Exception:
+            out.append(None)
+    return out
+
+
+async def pack(raws):
+    """`squeeze` in the same kind of process as `unpack`."""
+    done = await limited(json.dumps([base64.b64encode(r).decode() for r in raws]).encode(), "squeeze")
+    return done or [None] * len(raws)
+
+
 async def unpack(raw, ext, budget, frames):
-    """`extract` in a separate, limited process, because files can be made to break what opens them. None if it cannot be read."""
+    """`extract`, or None if it cannot be read."""
+    return await limited(raw, ext, str(budget), str(frames))
+
+
+async def limited(raw, *args):
+    """A separate, limited process, because files can be made to break what opens them."""
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-I", __file__, ext, str(budget), str(frames),
+        sys.executable, "-I", __file__, *args,
         env={k: v for k, v in os.environ.items() if k in ("SystemRoot", "SYSTEMROOT", "PATH", "TEMP", "TMP")},
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
     )
@@ -192,15 +223,11 @@ if __name__ == "__main__":
         resource.setrlimit(resource.RLIMIT_CPU, (18, 20))
         resource.setrlimit(resource.RLIMIT_AS, (720 * 1024**2, 720 * 1024**2))
     try:
-        print(
-            json.dumps(
-                extract(
-                    sys.stdin.buffer.read(),
-                    sys.argv[1],
-                    int(sys.argv[2]),
-                    int(sys.argv[3]),
-                )
-            )
-        )
+        given = sys.stdin.buffer.read()
+        if sys.argv[1] == "squeeze":
+            found = squeeze([base64.b64decode(p) for p in json.loads(given)])
+        else:
+            found = extract(given, sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+        print(json.dumps(found))
     except Exception:
         sys.exit(2)

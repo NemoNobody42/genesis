@@ -285,9 +285,22 @@ Genesis looks in the home folder, in Linux systems under WSL on Windows, and in 
 # Files in chat
 Attaching pictures, documents and video.
 
-Use the **+** button, **Attach files**, or drop or paste them into the message box. Up to six files and 50 MB together. Pictures, video, PDF, Word, PowerPoint, Excel and text files work. The model answers about the files directly and cannot use tools in that one answer. The text of a file stays in the conversation, so later questions about it work, also with OpenClaw and Hermes. A picture is only seen once: attach it again to look at another detail. Long files are shortened, and sound in videos is not heard.
+Use the **+** button, **Attach files**, or drop or paste them into the message box. Up to six files and 50 MB together. Pictures, video, PDF, Word, PowerPoint, Excel and text files work. The model answers about the files directly and cannot use tools in that one answer. The text of a file stays in the conversation, so later questions about it work, also with OpenClaw and Hermes. Pictures are kept too, see below. Long files are shortened, and sound in videos is not heard.
 
 An endpoint must allow files before an agent can send any to it.
+
+# Old pictures
+Finding and looking again at pictures sent before.
+
+Every picture sent in chat is kept in the agent's picture archive, however long the chat gets. It is made smaller, at most 1280 pixels, and stored once even if it is sent again. Pages of a PDF and samples of a video are kept as pictures too.
+
+- Just ask: "What did the label on the boiler say?" The agent uses **Search old pictures** and **Look at old pictures again**. Both are on from the start and can be turned off under **Tools**. OpenClaw and Hermes agents find them in their connections list.
+- While an agent has nothing to do, it writes a short description of each new picture so that searching works. This uses a few tokens on the agent's model.
+- The owner sees all of them under **Memory**, with a search. Select a picture to open it, and **Delete picture** to remove it.
+- Each agent has room for 300 MB, which is thousands of pictures. When it is full the oldest leave first.
+- An agent sees only its own pictures. Deleting the agent deletes them.
+
+Looking again needs a model that can see, on an endpoint that allows files.
 
 # Insights and logs
 Tokens, tasks, tools and everything that happened.
