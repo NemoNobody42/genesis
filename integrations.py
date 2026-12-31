@@ -1,12 +1,70 @@
 """Only the signed-in owner configures destinations and capabilities."""
 
-import asyncio, json, re
+import asyncio, copy, json, re, time
 from urllib.parse import urlsplit
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 import channels
+import sorting
+
+TLS = httpx.create_ssl_context()  # loading certificates for every call would cost more than the call
+LISTED = 300  # seconds an MCP server's tool list is remembered. Asking takes three requests, before every reply.
+MOST = 12000  # characters of one answer
+_listed = {}
+
+
+class Problem(RuntimeError):
+    """A failure in words that hold no address, key or server text."""
+
+
+def problem(error):
+    while isinstance(error, BaseExceptionGroup):  # the MCP client wraps what went wrong
+        error = error.exceptions[0]
+    if isinstance(error, httpx.HTTPStatusError):
+        code = error.response.status_code
+        return Problem("The service refused the saved key." if code in (401, 403) else "The service has nothing at that address."
+                       if code == 404 else "The service is busy. Try later." if code == 429 else f"The service answered with error {code}.")
+    if isinstance(error, (TimeoutError, httpx.TimeoutException)):
+        return Problem("The service did not answer in time.")
+    if isinstance(error, httpx.TransportError):
+        return Problem("The service could not be reached.")
+    if isinstance(error, (KeyError, TypeError, ValueError)):
+        return Problem("The service did not understand the arguments, or its answer was not readable.")
+    return Problem("The service did not complete the request.")
+
+
+def fingerprint(c):
+    return json.dumps([c["kind"], c["url"], c.get("token"), sorted(c["allow"])])
+
+
+def reads(c, name, args):
+    """True only for something that cannot change anything. Unsure counts as a change."""
+    if c["kind"] == "ha":
+        return isinstance(args, dict) and args.get("action") == "state"
+    if c["kind"] == "api":
+        return c.get("method", "GET") == "GET"
+    if c["kind"] == "mcp":
+        _, _, hinted = _listed.get(fingerprint(c), (0, [], {}))
+        return sorting.tools([(name, name, hinted.get(name, {}))])[0]["group"] == sorting.READ
+    return False
+
+
+def readable(result):
+    """What an MCP tool said, without the wrapping that only programs need."""
+    parts = [p.text if getattr(p, "text", None) is not None else f"[{p.type}, not shown]" for p in result.content]
+    text = "\n".join(parts).strip()
+    if not text and result.structuredContent:
+        text = json.dumps(result.structuredContent, ensure_ascii=False)
+    return ("The tool reported an error: " if result.isError else "") + shorten(text or "Done. It returned nothing.")
+
+
+def shorten(text):
+    if len(text) <= MOST:
+        return text
+    head = MOST * 3 // 4
+    return f"{text[:head]}\n[… {len(text) - MOST} characters left out. Ask for less, or for one part …]\n{text[head - MOST:]}"
 
 
 def validate(c):
@@ -61,7 +119,7 @@ async def offered(c):
     headers = {"Authorization": "Bearer " + c["token"]} if c.get("token") else {}
     async with (
         asyncio.timeout(25),
-        httpx.AsyncClient(headers=headers, follow_redirects=False, trust_env=False, timeout=18) as client,
+        httpx.AsyncClient(headers=headers, follow_redirects=False, trust_env=False, timeout=18, verify=TLS) as client,
         streamable_http_client(c["url"], http_client=client) as (r, w, _),
         ClientSession(r, w) as session,
     ):
@@ -84,8 +142,8 @@ async def call(c, name=None, args=None):
         return await _call(c, name, args)
     except PermissionError:
         raise
-    except Exception:
-        raise RuntimeError("Connector request failed") from None
+    except Exception as error:
+        raise problem(error) from None
 
 
 async def _call(c, name, args):
@@ -119,13 +177,15 @@ async def _call(c, name, args):
     if kind in channels.CHANNELS:
         if name != "send_message":
             raise PermissionError
-        async with asyncio.timeout(25), httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=18) as client:
+        async with asyncio.timeout(25), httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=18, verify=TLS) as client:
             return await channels.send(client, c, args)
+    if name is None and kind == "mcp" and _listed.get(fingerprint(c), (0,))[0] > time.monotonic():
+        return copy.deepcopy(_listed[fingerprint(c)][1])
     headers = {"Authorization": "Bearer " + c["token"]} if c.get("token") else {}
     async with (
         asyncio.timeout(25),
         httpx.AsyncClient(
-            headers=headers, follow_redirects=False, trust_env=False, timeout=18
+            headers=headers, follow_redirects=False, trust_env=False, timeout=18, verify=TLS
         ) as client,
     ):
         url = c["url"]
@@ -142,7 +202,7 @@ async def _call(c, name, args):
                             cursor = page.nextCursor
                             if not cursor:
                                 break
-                        return [
+                        specs = [
                             dict(
                                 type="function",
                                 function=dict(
@@ -155,14 +215,13 @@ async def _call(c, name, args):
                             if t.name in allow
                             and re.fullmatch("[a-zA-Z0-9_-]{1,55}", t.name)
                         ]
+                        if len(_listed) > 40:
+                            _listed.clear()
+                        _listed[fingerprint(c)] = time.monotonic() + LISTED, specs, {t.name: hints(t.annotations) for t in found}
+                        return copy.deepcopy(specs)
                     if name not in allow:
                         raise PermissionError
-                    result = (await session.call_tool(name, args)).model_dump_json()
-                    return (
-                        result
-                        if len(result) <= 8000
-                        else json.dumps({"truncated": True, "preview": result[:3500]})
-                    )
+                    return readable(await session.call_tool(name, args))
         if kind == "ha" and name == "home" and args["entity"] in allow:
             e, action = args["entity"], args["action"]
             domain = e.split(".")[0]
@@ -210,4 +269,4 @@ async def _call(c, name, args):
             return json.dumps(
                 [clean(x) for x in value] if isinstance(value, list) else clean(value)
             )[:8000]
-        return resp.text[:8000]
+        return shorten(resp.text)

@@ -71,6 +71,7 @@ class RoutingCase(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.addCleanup(self.server.comms_state.db.close)
+        self.addCleanup(self.server.oversight_state.db.close)
         self.router = self.server.router
         self.router.data = {
             "endpoints": [endpoint("alpha"), endpoint("beta")],
@@ -507,8 +508,10 @@ class Cancellation(unittest.IsolatedAsyncioTestCase):
                 },
             )
             self.addCleanup(module.comms_state.db.close)
+            self.addCleanup(module.oversight_state.db.close)
             async with contextlib.AsyncExitStack() as stack:
                 stack.callback(module.comms_state.db.close)
+                stack.callback(module.oversight_state.db.close)
                 upstream = await stack.enter_async_context(self.serve(provider))
                 console = await stack.enter_async_context(self.serve(module.app))
                 module.router.data = {

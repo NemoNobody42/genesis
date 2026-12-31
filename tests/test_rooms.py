@@ -69,9 +69,12 @@ class Rooms(WorkerCase):
         return response.json()
 
     async def decide(self, item, approve=True, status=200):
-        return await self.send(
-            "decision", {"approve": approve, "id": item["id"]}, status
-        )
+        """After an approved action the agent goes on by itself, so let that end too."""
+        with self.model(DONE):
+            reply = await self.send("decision", {"approve": approve, "id": item["id"]}, status)
+            if approve and reply is True:
+                await self.rest()
+        return reply
 
     async def chat(self, *answers):
         with self.model(*answers):
@@ -225,6 +228,7 @@ class Rooms(WorkerCase):
         await self.rest()
         self.assertEqual(self.ran, [])
         self.assertEqual((await self.send("status"))["pending"], 1)
+        finish.set()
         await self.decide(item)  # idle now, so it runs at once
         self.assertEqual(self.ran, ["light.desk"])
 

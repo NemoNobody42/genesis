@@ -17,6 +17,7 @@ from fastapi import HTTPException, Request
 
 from integrations import tool
 
+TLS = httpx.create_ssl_context()  # loading certificates costs more than most requests here
 MODES = ("ask", "allow")
 HOPS = 8  # messages one request can set off before the agents must stop
 THREAD = 16  # and in total, when agents answer with more questions
@@ -278,7 +279,7 @@ def install(app, path, keys, forward, team):
         return dict(
             links=comms.links(),
             messages=messages,
-            waiting=[m for m in messages if m["state"] == "waiting"],
+            waiting=comms.waiting(),
             version=comms.version(),
         )
 
@@ -323,7 +324,7 @@ def install(app, path, keys, forward, team):
 
 
 async def _post(slot, key, action, body, timeout):
-    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+    async with httpx.AsyncClient(timeout=timeout, trust_env=False, verify=TLS) as client:
         return await client.post(
             f"http://console:8000/comms/{slot}/{action}",
             json=body,

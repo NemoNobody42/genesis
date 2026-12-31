@@ -286,8 +286,7 @@ class Mcp(unittest.IsolatedAsyncioTestCase):
             tools = await integrations.call(c)
             self.assertEqual([t["function"]["name"] for t in tools], ["echo"])
             self.assertIn("text", tools[0]["function"]["parameters"]["properties"])
-            out = json.loads(await integrations.call(c, "echo", {"text": "hello"}))
-            self.assertEqual(out["content"][0]["text"], "hello")
+            self.assertEqual(await integrations.call(c, "echo", {"text": "hello"}), "hello")
             error = await failure(c, "danger", {})
             self.assertTrue(
                 any(isinstance(e, PermissionError) for e in flatten(error)), repr(error)
@@ -327,12 +326,24 @@ class Mcp(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual([t["function"]["name"] for t in tools], ["first", "second"])
 
-    async def test_large_result_is_still_valid_json(self):
+    async def test_tool_list_is_remembered_for_the_same_connection_only(self):
+        seen = []
+        with Server(paged_mcp(seen)) as s:
+            c = conn("mcp", s.url + "/mcp", allow=["first"])
+            (await integrations.call(c))[0]["function"]["name"] = "changed by the caller"
+            asked = len(seen)
+            self.assertEqual((await integrations.call(c))[0]["function"]["name"], "first")
+            self.assertEqual(len(seen), asked)
+            await integrations.call({**c, "allow": ["second"]})
+            self.assertGreater(len(seen), asked)
+
+    async def test_large_result_is_shortened(self):
         with Server(paged_mcp([])) as s:
             out = await integrations.call(
                 conn("mcp", s.url + "/mcp", allow=["first"]), "first", {}
             )
-        json.loads(out)
+        self.assertLess(len(out), integrations.MOST + 200)
+        self.assertIn("left out", out)
 
 
 if __name__ == "__main__":

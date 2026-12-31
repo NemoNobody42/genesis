@@ -1,7 +1,10 @@
 """Owner decisions, standing instructions and bounded per-agent automation."""
 import time,secrets,json
 from fastapi import HTTPException
+from firewall import Refused
 from protocols import Procedure,next_repeat,next_time,describe
+
+LIFE=86400  # a request waits a day, like messages between agents
 
 class Agency:
     def __init__(self,get,put,log,message):
@@ -35,7 +38,7 @@ class Agency:
         if item is None:
             raise HTTPException(409,"This request is no longer pending")
         if not item.get("ok"):
-            item.update(ok=now,expires=now+900)
+            item.update(ok=now,expires=now+3600)
             self.put("pending",items)
             self.log("Approved once: "+item["tool"]+". It runs after the current task")
 
@@ -84,17 +87,17 @@ class Agency:
         self.log("Denied: "+item["tool"])
         self.message("assistant","The request for "+item["tool"]+" was denied. No action taken.")
 
-    def hold(self,index,c,tool,args):
+    def hold(self,index,c,tool,args,why=""):
         if not isinstance(args,dict) or len(json.dumps(args))>12000:
             raise ValueError
         if c["kind"]=="ha" and (args.get("entity") not in c["allow"] or
             (args.get("action")!="state" and not (c["write"] and args.get("action") in ("turn_on","turn_off") and args["entity"].split(".")[0] in ("light","switch")))):
             raise PermissionError
         items=self.pending()
-        if len(items)>=20:
-            raise PermissionError
         if not any(p["index"]==index and p["args"]==args and p["tool"]==tool for p in items):
-            items.append(dict(id=secrets.token_hex(12),expires=int(time.time())+900,index=index,kind=c["kind"],name=c.get("name",""),
+            if len(items)>=20:
+                raise Refused("Twenty requests already wait for the owner. Finish without this one.")
+            items.append(dict(id=secrets.token_hex(12),expires=int(time.time())+LIFE,why=why,index=index,kind=c["kind"],name=c.get("name",""),
                 url=c["url"],method=c["method"] if c["kind"]=="api" else "",tool=tool,args=args))
             self.put("pending",items)
         self.log("Approval required: "+tool)

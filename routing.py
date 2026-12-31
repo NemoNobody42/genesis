@@ -74,6 +74,11 @@ def base_url(value):
     return value
 
 
+def price(value):
+    """What a million tokens cost, in the owner's currency. Nothing for a local model."""
+    return value if type(value) in (int, float) and 0 < value <= 10000 else None
+
+
 def auth(e):
     return {"Authorization": "Bearer " + e["token"]} if e["token"] else {}
 
@@ -140,6 +145,7 @@ class Router:
         self.last = {}
         self.windows = context.Windows()
         self.meter = Meter(path.with_name("usage.json"))
+        self.call = lambda *_: None  # the insights ledger, see oversight.py
         self.initial = dict(
             id="default",
             name="Installation default",
@@ -206,6 +212,8 @@ class Router:
             model=b.get("model", "").strip(),
             files=b.get("files") is True,
             context=context.number(b.get("context")),
+            price_in=price(b.get("price_in")),
+            price_out=price(b.get("price_out")),
             enabled=b.get("enabled", True) is True,
         )
 
@@ -302,6 +310,10 @@ class Router:
         ready = [e for e in items if self.cooldown.get(e["id"], 0) <= time.monotonic()]
         return ready or items
 
+    def count(self, i, e, tokens, began):
+        self.meter.add(i, tokens)
+        self.call(i, e, tokens, (time.monotonic() - began) * 1000)
+
     async def relay(self, i, request, operation):
         try:
             body = await request.json() if request.method == "POST" else {}
@@ -325,6 +337,7 @@ class Router:
         if not choices:
             raise HTTPException(503, "No eligible endpoint")
         for e in choices:
+            began = time.monotonic()
             budget = 165 / len(choices)
             client = httpx.AsyncClient(
                 timeout=httpx.Timeout(budget, connect=min(4, budget)), trust_env=False
@@ -418,7 +431,7 @@ class Router:
                                 seen.feed(chunk)
                                 yield chunk
                         finally:
-                            self.meter.add(i, seen.finish())
+                            self.count(i, e, seen.finish(), began)
                             await res.aclose()
                             await client.aclose()
 
@@ -430,7 +443,7 @@ class Router:
                         tokens = reported(json.loads(content))
                     except (ValueError, RecursionError):
                         tokens = None
-                    self.meter.add(i, tokens)
+                    self.count(i, e, tokens, began)
                 return Response(
                     content,
                     media_type="application/json",

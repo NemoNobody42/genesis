@@ -97,6 +97,7 @@ class ServerCase(unittest.IsolatedAsyncioTestCase):
             {"KEYS": json.dumps(KEYS), "INITIAL_PASSWORD": PASSWORD},
         )
         self.addCleanup(self.server.comms_state.db.close)
+        self.addCleanup(self.server.oversight_state.db.close)
         self.server.graph = mock.Mock(
             execute_command=mock.AsyncMock(return_value=[[], [["a", "b", "c"]], []])
         )
@@ -532,10 +533,7 @@ class ModelBoundary(WorkerCase):
         self.assertTrue(
             all(len(c.args) == 1 for c in call.await_args_list), "a tool was executed"
         )
-        self.assertEqual(
-            self.requests[-1]["messages"][-1]["content"],
-            "Tool failed or permission denied",
-        )
+        self.assertIn("has not allowed", self.requests[-1]["messages"][-1]["content"])
 
     async def test_tool_errors_do_not_reach_model_or_logs(self):
         await self.run_action("save", self.config(connectors=[HA]))
@@ -561,7 +559,7 @@ class ModelBoundary(WorkerCase):
         history = json.dumps(
             [dict(r) for r in self.worker.db.execute("SELECT * FROM history")]
         )
-        self.assertIn("HTTPStatusError 500", history)
+        self.assertIn("error 500", history)
         self.assertNotIn("model.test", history)
         self.assertNotIn("fake-model-key", history)
 

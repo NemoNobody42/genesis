@@ -97,8 +97,25 @@ else:
         return {"x-genesis-owner": quote(profile["name"], safe="")} if profile else {}
     failures = collections.defaultdict(collections.deque)
     app.mount("/static", StaticFiles(directory="static"))
+    SHIELDS = {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "same-origin",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Permissions-Policy": "camera=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=(), microphone=(self)",
+        "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    }
 
     @app.middleware("http")
+    async def protect(req, nxt):
+        res = await guard(req, nxt)
+        res.headers.update(SHIELDS)
+        path = req.scope["path"]
+        # The page's own files are kept, and checked for a newer version each time. Everything else is never stored.
+        kept = path.startswith("/static/") and res.status_code in (200, 304)
+        res.headers["Cache-Control"] = "public, max-age=2592000" if kept and path.startswith("/static/fonts/") else "no-cache" if kept else "no-store"
+        return res
+
     async def guard(req, nxt):
         if req.scope["path"].startswith("/inference/"):
             i = req.scope["path"].split("/")[2]
@@ -121,7 +138,9 @@ else:
             return await nxt(req)
         if req.method != "GET" and req.headers.get("x-genesis") != "1":
             return JSONResponse({}, 403)
-        if req.headers.get("sec-fetch-site") == "cross-site":
+        # Coming back from signing in to Google is the one visit that starts on another site.
+        # It proves itself with a single-use code, and is answered without looking at the session.
+        if req.headers.get("sec-fetch-site") == "cross-site" and req.scope["path"] != "/oauth/callback":
             return JSONResponse({}, 403)
         upload = req.scope["path"].endswith("/upload") and req.scope["path"].startswith(
             "/api/"
@@ -142,6 +161,7 @@ else:
                 sessions[token] = remembered[digest(token)]
             if sessions.get(token, 0) <= time.time():
                 return JSONResponse({}, 401)
+        sent = None
         if req.method == "POST":
             data = bytearray()
             async for chunk in req.stream():
@@ -149,12 +169,10 @@ else:
                     return JSONResponse({}, 413)
                 data.extend(chunk)
             try:
-                if (
-                    not upload
-                    and req.scope["path"] != "/api/logout"
-                    and not isinstance(json.loads(data), dict)
-                ):
-                    return JSONResponse({}, 400)
+                if not upload and req.scope["path"] != "/api/logout":
+                    sent = json.loads(data)
+                    if not isinstance(sent, dict):
+                        return JSONResponse({}, 400)
             except (ValueError, RecursionError):
                 return JSONResponse({}, 400)
             req._body = bytes(data)
@@ -168,13 +186,8 @@ else:
         if req.method == "GET" and req.scope["path"] == "/api/profile" and res.status_code == 200:
             if sessions.get(token) == indefinite:
                 session_cookie(res, req, token, "forever")
-        res.headers.update(
-            {
-                "Cache-Control": "no-store",
-                "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-            }
-        )
+        if req.method == "POST" and req.scope["path"].startswith("/api/"):
+            oversight_state.deed(req.scope["path"], sent, res.status_code)
         return res
 
     @app.get("/signed-in")
@@ -267,11 +280,11 @@ else:
         if value != body.get("confirm"):
             raise HTTPException(400, "New passwords do not match")
         try:
-            ph.verify(password.read_text(), body["current"])
+            await asyncio.to_thread(ph.verify, password.read_text(), body["current"])
         except Exception:
             raise HTTPException(403, "Incorrect current password")
         temp = password.with_suffix(".new")
-        temp.write_text(ph.hash(value))
+        temp.write_text(await asyncio.to_thread(ph.hash, value))
         temp.chmod(0o600)
         temp.replace(password)
         sessions.clear()
@@ -306,9 +319,8 @@ else:
 
     @app.post("/memory/{i}")
     async def memory(i: str, req: Request):
-        if i not in keys or not secrets.compare_digest(
-            req.headers.get("x-key", ""), keys[i]
-        ):
+        given = req.headers.get("x-key", "")
+        if i not in keys or not given.isascii() or not secrets.compare_digest(given, keys[i]):
             raise HTTPException(403)
         body = await req.json()
         if body == {"reset": True}:
@@ -333,17 +345,19 @@ else:
         if i not in keys:
             raise HTTPException(404)
         try:
-            async with httpx.AsyncClient(timeout=430 if action in ("delegate","inbox") else 35, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=430 if action in ("delegate","inbox") else 35, trust_env=False, verify=comms.TLS) as client:
                 r = await client.post(
                     f"http://bot{i}:8000/run/" + action,
                     json=body,
-                    headers={"x-key": keys[i], **(owner_headers() if action == "chat" else {})},
+                    headers={"x-key": keys[i], "x-genesis-shield": oversight_state.level, **(owner_headers() if action == "chat" else {})},
                 )
                 return JSONResponse(r.json(), r.status_code)
         except Exception:
             return JSONResponse({"detail": "Worker unavailable"}, 503)
 
-    import team, updater
+    import comms, oversight, team, updater
+    oversight_state=oversight.install(app,Path("/state/oversight.json"),keys,forward)
+    router.call=oversight_state.call
     async def working():
         replies = await asyncio.gather(*(forward(i, "status", {}) for i in keys))
         return any(r.status_code == 200 and json.loads(r.body).get("busy") for r in replies)
@@ -363,7 +377,6 @@ else:
     reviews=sync_config.install(app,Path("/state"),keys,forward,router)
     import connections
     library_state=connections.install(app,Path("/state/connections.json"),keys,forward)
-    import comms
     comms_state=comms.install(app,Path("/state/comms.db"),keys,forward,team_state)
     team_state.record=comms_state.record
     import guided,handbook
@@ -416,6 +429,8 @@ else:
             else req.scope["path"].split("/")[-1]
         )
         await req.body()
+        if op == "chat/completions":
+            oversight_state.check(i)
         task = asyncio.create_task(router.relay(i, req, op))
 
         async def disconnected():
@@ -444,7 +459,7 @@ else:
             mime = req.headers.get("content-type", "")
             if not mime.startswith("multipart/form-data;"):
                 raise HTTPException(400)
-            async with httpx.AsyncClient(trust_env=False, timeout=60) as client:
+            async with httpx.AsyncClient(trust_env=False, timeout=60, verify=comms.TLS) as client:
                 r = await client.post(
                     f"http://bot{i}:8000/run/upload",
                     content=await req.body(),
@@ -468,6 +483,7 @@ else:
             reviews.clear(i)
             team_state.clear(i)
             router.meter.clear(i)
+            oversight_state.clear(i)
             comms_state.clear(i)
             library_state.clear(i)
         if result.status_code == 200 and (

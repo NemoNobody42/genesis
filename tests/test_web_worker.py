@@ -84,7 +84,7 @@ class WebWorker(WorkerCase):
         self.assertIn("web_fetch", tools)
         results = [m["content"] for m in self.requests[-1]["messages"] if m["role"] == "tool"]
         self.assertEqual(len(results), 2)
-        self.assertTrue(all("Untrusted web content" in r for r in results))
+        self.assertTrue(all("Untrusted outside content" in r for r in results))
         await self.settings(OFF)
         with self.model(fetch, DONE):
             await self.worker.run("Look again", None)
@@ -130,7 +130,7 @@ class WebWorker(WorkerCase):
                 items = json.loads(await rpc("connections"))
                 self.assertEqual({i["name"] for i in items}, {"web_fetch", "web_search"})
                 args = {"name": "web_search", "arguments": {"query": "public"}}
-                self.assertIn("Untrusted web content", await rpc("use_connection", args))
+                self.assertIn("Untrusted outside content", await rpc("use_connection", args))
                 await rpc("use_connection", dict(args, key="replace"), failed=True)
                 await self.settings(OFF)
                 await rpc("use_connection", args, failed=True)

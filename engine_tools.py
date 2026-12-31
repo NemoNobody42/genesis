@@ -8,6 +8,7 @@ apply at once.
 import json
 import secrets
 
+import firewall
 import handbook
 
 from fastapi import HTTPException, Request
@@ -104,6 +105,8 @@ def install(app, token, ready, listing, use):
                 text = await use(args["name"], inner)
             else:
                 raise PermissionError
+        except firewall.Refused as why:
+            failed, text = True, str(why)
         except Exception:
             failed = True
             text = "That did not run. It was not rejected by the owner. "

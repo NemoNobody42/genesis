@@ -24,6 +24,7 @@ class Profile(ServerCase):
             "server", self.server.password.parent.parent, {"KEYS": json.dumps(KEYS)}
         )
         self.addCleanup(app.comms_state.db.close)
+        self.addCleanup(app.oversight_state.db.close)
         http = client(app.app, cookies=self.http.cookies)
         self.addAsyncCleanup(http.aclose)
         return http
