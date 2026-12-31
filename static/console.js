@@ -208,7 +208,7 @@ function channel(b) {
           : "Ready";
   return `<li class="channel"><button class="who" data-act="bot:${b.id}">${lamp(b)}<span><strong>${esc(b.name)}</strong><small>${twin(b.id) ? `Slot ${b.id}, ${engineTitle(b.engine)}. ` : ""}${line}</small></span></button>
  ${trace(b)}
- <div class="controls">${agentConfig(b)}<small>${next && b.active ? `Next: ${esc(next.name)} ${soon(next.t)}` : ""}</small><div class="row">${b.busy ? `<button type="button" data-stop="${b.id}">Stop<span class="sr-only"> ${esc(b.name)}</span></button>` : ""}<button type="button" data-power="${b.id}">${powerLabel(b)}<span class="sr-only"> ${esc(b.name)}</span></button></div></div></li>`;
+ <div class="controls">${agentConfig(b)}<small>${next && b.active ? `Next: ${esc(next.name)} ${soon(next.t)}` : ""}</small><div class="row">${b.busy ? stopButton(`data-stop="${b.id}"`, `Stop ${esc(b.name)}`) : ""}<button type="button" data-power="${b.id}">${powerLabel(b)}<span class="sr-only"> ${esc(b.name)}</span></button></div></div></li>`;
 }
 function rack(active, free, lost) {
   return `<div class="axis" aria-hidden="true"><span></span><div><span style="left:0">12 h ago</span><span style="left:33.3%">6 h ago</span><span class="now" style="left:66.7%">Now</span><span class="end">In 6 h</span></div><span></span></div>

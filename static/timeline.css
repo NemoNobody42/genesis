@@ -21,14 +21,14 @@
   margin: 10px 0 0;
   font-size: 15px;
 }
-.stop {
+.moment {
   --dot: color-mix(in oklab, var(--accent) var(--age, 100%), var(--panel));
   position: relative;
   min-width: 0;
   padding: 22px 22px 0 0;
 }
 /* The line, with an arrowhead between stops that points forward in time. */
-.stop::before {
+.moment::before {
   content: "";
   position: absolute;
   top: 6px;
@@ -38,7 +38,7 @@
   background: var(--dot);
   opacity: 0.55;
 }
-.stop::after {
+.moment::after {
   content: "";
   position: absolute;
   top: 3px;
@@ -49,17 +49,17 @@
   border-width: 2px 2px 0 0;
   transform: rotate(45deg);
 }
-.newest .stop::after {
+.newest .moment::after {
   transform: rotate(-135deg);
 }
-.stop > header {
+.moment > header {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
   gap: 0 10px;
   margin-bottom: 6px;
 }
-.stop > header::before {
+.moment > header::before {
   content: "";
   position: absolute;
   top: 0;
@@ -69,15 +69,15 @@
   border-radius: 50%;
   background: var(--dot);
 }
-.stop time,
-.stop strong {
+.moment time,
+.moment strong {
   font-weight: 650;
 }
-.stop > ol {
+.moment > ol {
   border-left: 1px solid var(--border);
   margin-left: 6px;
 }
-.stop > ol li {
+.moment > ol li {
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -85,13 +85,13 @@
   position: relative;
   overflow-wrap: anywhere;
 }
-.stop > ol li > span {
+.moment > ol li > span {
   min-width: 0;
 }
-.stop > ol li > small {
+.moment > ol li > small {
   white-space: nowrap;
 }
-.stop > ol li::before {
+.moment > ol li::before {
   content: "";
   position: absolute;
   left: -3px;
@@ -101,34 +101,34 @@
   border-radius: 50%;
   background: var(--sub);
 }
-.stop > ol .done::before {
+.moment > ol .done::before {
   background: var(--green);
 }
-.stop > ol .ask::before {
+.moment > ol .ask::before {
   background: var(--amber);
 }
-.stop > ol .bad::before {
+.moment > ol .bad::before {
   background: var(--red);
 }
-.stop > ol .bad > span {
+.moment > ol .bad > span {
   color: var(--red);
 }
-.stop.now::before {
+.moment.now::before {
   right: auto;
   width: 14px;
 }
-.newest .stop.now::before {
+.newest .moment.now::before {
   right: 0;
   width: auto;
 }
-.oldest .stop.now::after {
+.oldest .moment.now::after {
   display: none;
 }
-.stop.now > header::before {
+.moment.now > header::before {
   box-shadow: 0 0 0 4px var(--glow), 0 0 14px var(--accent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .stop.now.busy > header::before {
+  .moment.now.busy > header::before {
     animation: stop-now 1.6s ease-in-out infinite alternate;
   }
 }
@@ -145,11 +145,11 @@
   .timeline .day {
     margin-bottom: 12px;
   }
-  .stop {
+  .moment {
     padding: 0 0 22px 28px;
   }
-  .stop::before,
-  .newest .stop.now::before {
+  .moment::before,
+  .newest .moment.now::before {
     top: 4px;
     bottom: -4px;
     left: 6px;
@@ -157,12 +157,12 @@
     width: 2px;
     height: auto;
   }
-  .oldest .stop.now::before,
-  .newest .stop:last-child::before,
-  .stop::after {
+  .oldest .moment.now::before,
+  .newest .moment:last-child::before,
+  .moment::after {
     display: none;
   }
-  .stop > header::before {
+  .moment > header::before {
     top: 4px;
   }
 }

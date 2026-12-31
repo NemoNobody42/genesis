@@ -256,7 +256,7 @@ Genesis runs in Docker, so localhost means the container. The form changes local
 Ending work, and what the colors mean.
 
 - **Pause** lets the agent finish its current step, then holds it. It shows Pausing until then. **Cancel pause** calls it off.
-- **Stop** ends the current work right away. The agent stays running. Hermes can take up to 10 seconds. Finished steps are not undone.
+- **Stop**, the red square, ends the current work right away. The agent stays running. Hermes can take up to 10 seconds. Finished steps are not undone.
 - **Resume** starts a paused agent again.
 
 Each agent has its own color. The glow around its dot is its status: green is running, stronger green is working, amber needs the owner, and no glow is paused. On **Overview**, running agents circle the center and a paused one waits close to it, standing still.

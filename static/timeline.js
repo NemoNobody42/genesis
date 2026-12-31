@@ -69,12 +69,12 @@ function timelineView(logs, slot, busy) {
       long = s.end - s.start;
     return {
       day: s.day,
-      html: `<li class="stop" style="--age:${Math.round(35 + (65 * (i + 1)) / stops.length)}%"><header><time datetime="${new Date(s.start * 1000).toISOString()}" title="${date(s.start)}">${clock(s.start)}</time><small>${[wait >= 60 ? timelineSpan(wait) + " later" : "", long ? "took " + timelineSpan(long) : ""].filter(Boolean).join(", ")}</small></header><ol>${s.steps
+      html: `<li class="moment" style="--age:${Math.round(35 + (65 * (i + 1)) / stops.length)}%"><header><time datetime="${new Date(s.start * 1000).toISOString()}" title="${date(s.start)}">${clock(s.start)}</time><small>${[wait >= 60 ? timelineSpan(wait) + " later" : "", long ? "took " + timelineSpan(long) : ""].filter(Boolean).join(", ")}</small></header><ol>${s.steps
         .map((x) => `<li class="${x.look}"><span>${esc(x.text)}${x.count > 1 ? ` <small>× ${x.count}</small>` : ""}</span>${x.took > 1 ? `<small>${timelineSpan(x.took)}</small>` : ""}</li>`)
         .join("")}</ol></li>`,
     };
   });
-  items.push({ day: stops.at(-1).day, html: `<li class="stop now${busy ? " busy" : ""}"><header><strong>Now</strong><small>${busy ? "Working" : "Quiet for " + timelineSpan(Math.max(0, Math.round(Date.now() / 1000) - stops.at(-1).end))}</small></header></li>` });
+  items.push({ day: stops.at(-1).day, html: `<li class="moment now${busy ? " busy" : ""}"><header><strong>Now</strong><small>${busy ? "Working" : "Quiet for " + timelineSpan(Math.max(0, Math.round(Date.now() / 1000) - stops.at(-1).end))}</small></header></li>` });
   if (order === "newest") items.reverse();
   let day = "";
   const line = items.map((x) => (x.day === day ? "" : `<li class="day"><h2>${timelineDay((day = x.day))}</h2></li>`) + x.html).join(""),

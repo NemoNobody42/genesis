@@ -65,7 +65,7 @@ function placeTalk() {
     talkBox.role = "complementary";
     talkBox.ariaLabel = "Chat with " + lead.name;
     talkBox.innerHTML = `<div class="row between"><h2>${esc(lead.name)}</h2>${btn("bot:" + lead.slot, "Full chat", "", "plain")}</div><div data-talk-feed aria-live="polite"></div>
- <form data-setup-talk><textarea name="text" required rows="2" maxlength="8000" aria-label="Message ${esc(lead.name)}" placeholder="Ask anything, or say what to change"></textarea><button class="primary">Send</button><button type="button" class="primary stop" data-talk-stop hidden>Stop</button></form>`;
+ <form data-setup-talk><textarea name="text" required rows="2" maxlength="8000" aria-label="Message ${esc(lead.name)}" placeholder="Ask anything, or say what to change"></textarea><button class="primary">Send</button>${stopButton("data-talk-stop hidden")}</form>`;
   }
   const split = document.createElement("div");
   split.className = "setup-split";

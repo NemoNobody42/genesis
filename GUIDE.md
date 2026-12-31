@@ -168,7 +168,7 @@ A Genesis agent with approved instructions can take on a goal, from chat or with
 
 ### Pause and Stop
 
-**Pause** lets the agent finish its current step and then holds it. It shows **Pausing** until then, and **Cancel pause** calls it off. **Stop**, beside the message box while an agent works, ends the work right away and leaves the agent running. Hermes can take up to 10 seconds to end a running command. Steps already completed are not undone.
+**Pause** lets the agent finish its current step and then holds it. It shows **Pausing** until then, and **Cancel pause** calls it off. **Stop**, the red square beside the message box while an agent works, ends the work right away and leaves the agent running. Hermes can take up to 10 seconds to end a running command. Steps already completed are not undone.
 
 Pause before removing an agent. Actions already sent to external services cannot be recalled. Removing an agent clears its Genesis history, configuration, queue and graph after name confirmation.
 

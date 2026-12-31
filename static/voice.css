@@ -6,6 +6,27 @@
   min-height: 38px;
   padding: 0;
 }
+.halt {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+  color: var(--red);
+}
+.halt svg {
+  fill: currentColor;
+}
+#power .halt {
+  align-self: stretch;
+  min-height: 0;
+}
+.controls .halt {
+  width: 34px;
+  min-height: 0;
+  padding: 5px 0;
+}
 .composer .tool[hidden] {
   display: none;
 }
@@ -127,7 +148,8 @@
     flex: 1 1 76px;
     min-width: 0;
   }
-  .composer .tool {
+  .composer .tool,
+  .composer .halt {
     width: 42px;
     min-height: 44px;
   }

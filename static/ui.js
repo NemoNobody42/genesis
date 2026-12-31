@@ -16,6 +16,7 @@ const paths = {
   theme: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 3v18M15 5v14M18 6v12",
   exit: "M10 4H4v16h6M10 12h12M17 7l5 5-5 5",
   add: "M12 4v16M4 12h16",
+  stop: "M6 6h12v12H6z",
   key: "M2 8a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11 11l10 10M16 16l3-3M19 19l3-3",
   go: "M3 12h18M14 5l7 7-7 7",
   sky: "M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z",
@@ -35,6 +36,8 @@ const icon = (k) =>
 const brand = `<div class="brand">${icon("genesis")}Genesis</div>`;
 const btn = (act, text, ico = "", cls = "") =>
   `<button type="button" class="${cls}" data-act="${act}">${ico ? icon(ico) : ""}${text}</button>`;
+// Stop is always the same square. Its name is read aloud and shown on hover.
+const stopButton = (attrs, name = "Stop") => `<button type="button" class="halt" title="${name}" aria-label="${name}" ${attrs}>${icon("stop")}</button>`;
 const glyph = (n) =>
   /web/i.test(n)
       ? "web"
@@ -96,7 +99,7 @@ const status = (b) =>
 const powerLabel = (b) => (b.pausing ? "Cancel pause" : b.active ? "Pause" : "Resume");
 const powerAction = (b) => (b.active && !b.pausing ? "pause" : "resume");
 const power = () =>
-  `${state.busy && tab !== "Chat" ? btn("stop", "Stop work") : ""}${btn("toggle", powerLabel(state))}${btn("edit", "Settings", "tune")}`;
+  `${state.busy && tab !== "Chat" ? stopButton('data-act="stop"', "Stop work") : ""}${btn("toggle", powerLabel(state))}${btn("edit", "Settings", "tune")}`;
 // The open agent in the same shape as the agent list.
 const shown = (id) => ({ ...state, id, pending: bots.find((b) => b.id === id)?.removals?.length || [...(state.requests || []), state.draft].some((r) => r && !r.ok) });
 // Shows a new state without redrawing the page, so a half-written message stays.
@@ -315,7 +318,7 @@ async function panel() {
   let p = $("#panel"),
     c = state.config;
   if (tab === "Chat") {
-    p.innerHTML = `${roster()}<div id="feed"></div><div id="review"></div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select>${voiceButtons()}<button id="send" class="primary">Send</button><button type="button" id="stop" class="primary stop" data-act="stop" hidden>Stop</button><div id="files"></div></form>`;
+    p.innerHTML = `${roster()}<div id="feed"></div><div id="review"></div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select>${voiceButtons()}<button id="send" class="primary">Send</button>${stopButton('id="stop" data-act="stop" hidden')}<div id="files"></div></form>`;
     setupFiles();
     feed();
   } else if (tab === "Tools") await toolsPanel(p);
