@@ -12,7 +12,8 @@ summary{cursor:pointer;padding-block:.65rem}
 .agent-link button:first-child{min-width:0}
 .agent-config,.controls .agent-config{display:inline-flex;padding:7px;justify-content:center;color:var(--sub);background:transparent;border-color:transparent}
 .agent-config:hover,.agent-config:focus-visible{color:var(--accent);background:var(--glow)}
-.channel .controls{display:grid;grid-template-columns:auto auto;justify-content:end;align-content:center;align-items:center}
+.channel .controls{display:grid;grid-template-columns:1fr auto;align-content:center;align-items:center}
+.channel .controls>.agent-config{justify-self:end}
 .channel .controls small{grid-row:1;grid-column:1/-1}
 .channel .controls small:empty{display:none}
 @media(max-width:800px){

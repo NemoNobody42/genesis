@@ -51,6 +51,7 @@ let bots = [],
 document.body.classList.toggle("light", localStorage.theme === "light");
 setDial("hue");
 setDial("vivid");
+showMotion();
 function notice(text) {
   let out = $("#notice");
   (modal.open ? modal : document.body).append(out);
@@ -480,6 +481,12 @@ document.addEventListener("click", async (e) => {
       localStorage.theme = document.body.classList.toggle("light")
         ? "light"
         : "dark";
+    }
+    if (act === "motion") {
+      if (motion.limited) delete localStorage.motion;
+      else localStorage.motion = "limited";
+      showMotion();
+      $('[data-act="motion"]')?.focus();
     }
     if (act === "logout") {
       await api("logout", {});

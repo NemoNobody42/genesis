@@ -54,7 +54,6 @@ function drawCommunicationMap(host, initial) {
     drag,
     routes = [],
     pulses = [];
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
   const selected = () => agents.find((b) => b.id === select.value);
   function inspect() {
     const agent = selected();
@@ -266,7 +265,7 @@ function drawCommunicationMap(host, initial) {
     if (l.mode !== "task" && isNew(l)) {
       // Fades out, with a slow pulse where motion is welcome.
       const age = (performance.now() - newLinks.get(l.src + "," + l.dst)) / GLOW,
-        beat = still.matches ? 1 : 0.7 + 0.3 * cos(age * 14 * pi);
+        beat = motion.limited ? 1 : 0.7 + 0.3 * cos(age * 14 * pi);
       ctx.globalAlpha = 1;
       ctx.save();
       ctx.setLineDash([]);
@@ -299,7 +298,7 @@ function drawCommunicationMap(host, initial) {
     const path = curve(p.route || p),
       own = color(tint(p.src)); // a message travels in its sender's color
     for (let i = 10; i >= 0; i--) {
-      const t = still.matches ? 0.5 : elapsed - i * 0.009;
+      const t = motion.limited ? 0.5 : elapsed - i * 0.009;
       if (t < 0) continue;
       const pos = path.at(p.reply && p.route ? 1 - t : t);
       ctx.globalAlpha = 1 - i / 11;
@@ -418,7 +417,7 @@ function drawCommunicationMap(host, initial) {
     row.classList.remove("new");
     void row.offsetWidth; // starts the glow again
     row.classList.add("new");
-    row.scrollIntoView({ block: "nearest", behavior: still.matches ? "auto" : "smooth" });
+    row.scrollIntoView({ block: "nearest", behavior: motion.limited ? "auto" : "smooth" });
     field.focus({ preventScroll: true });
   }
   // Drag from one agent to another to let the first message the second.

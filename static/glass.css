@@ -188,6 +188,16 @@ body.light {
     animation: none;
   }
 }
+/* Limit motion, in Settings. A new connection's highlight only fades, so it stays. */
+.still :not(.link),
+.still ::before,
+.still ::after {
+  animation: none !important;
+  transition: none !important;
+}
+.still .orb {
+  scale: 1;
+}
 h1 {
   font: 500 clamp(24px, 2.9vw, 36px) / 1.16 var(--face);
 }

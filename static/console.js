@@ -110,19 +110,18 @@ function paintOrbit(active) {
     <circle class="core" cx="250" cy="150" r="20"/><g class="satellites"></g></svg>`;
   const rings = root.querySelector(".rings");
   const layer = root.querySelector(".satellites"), core = root.querySelector(".core");
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const places = new Map(); // by slot: how far round it is, and how close to the center
   let phase = 20, speed = PACE, last = 0, previous;
   function frame(now) {
     if (!root.isConnected) return;
     requestAnimationFrame(frame);
     const fleet = root.fleet;
-    if (now - last < 33 || (reduce.matches && previous === fleet)) return;
+    if (now - last < 33 || (motion.limited && previous === fleet)) return;
     const dt = Math.min(.08, (now-last)/1000);
     last = now;
     const busy = fleet.filter(b=>b.busy).length;
     speed += (PACE * (1 + Math.min(4, busy * .85)) - speed) * dt * 2;
-    if (!reduce.matches) phase += dt * speed;
+    if (!motion.limited) phase += dt * speed;
     if (previous !== fleet) {
       layer.innerHTML = fleet.map(b=>`<g class="point ${glow(b)}" ${tinted(b.id)}><circle class="halo" r="15"/><circle r="6.5"/></g>`).join("");
       // Two halves of a circle: the one nearer to you, and the one behind.
@@ -147,8 +146,8 @@ function paintOrbit(active) {
       const parked = b.active ? 0 : 1;
       if (!places.has(b.id)) places.set(b.id, {turn: phase, near: parked});
       const place = places.get(b.id);
-      place.near = reduce.matches ? parked : place.near + (parked - place.near) * Math.min(1, dt*3);
-      if (!parked && !reduce.matches) place.turn += dt*speed*(1-place.near);
+      place.near = motion.limited ? parked : place.near + (parked - place.near) * Math.min(1, dt*3);
+      if (!parked && !motion.limited) place.turn += dt*speed*(1-place.near);
       const a = i*2*Math.PI/fleet.length - .9 + place.turn*(.21+.017*(i%7));
       const [px,py,depth] = ringU.map((value,axis)=>value*Math.cos(a)+ringV[axis]*Math.sin(a));
       let x = 250+RADIUS*px, y = 150+RADIUS*py;

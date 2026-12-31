@@ -76,7 +76,7 @@ An agent sees its recent conversation in full, plus short notes about what came 
 
 Each agent has its own color, used in the sidebar, chat, Overview and the network map. The glow around its dot is its status: green when running, stronger green while working, amber when it needs you, and no glow when paused. The status is also written beside it.
 
-The dots orbiting the center of **Overview** are your agents, and move faster while agents work. Each one has its own ring in its color. The rings turn in every direction and line up as one every few minutes. A paused agent waits still beside the center until you resume it. If your system is set to reduce motion, the picture stays still.
+The dots orbiting the center of **Overview** are your agents, and move faster while agents work. Each one has its own ring in its color. The rings turn in every direction and line up as one every few minutes. A paused agent waits still beside the center until you resume it. To stop the moving background, the rings and every pulse, choose **Settings → Limit motion**. This is saved in each browser. It is already on if your system is set to reduce motion.
 
 ## Agents talking to each other
 

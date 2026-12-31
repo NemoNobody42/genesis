@@ -37,6 +37,23 @@ document.addEventListener("click", (e) => {
   delete localStorage[name];
   $("#" + name).value = setDial(name);
 });
+// Motion stops when the owner chooses it here, or when the system asks for less.
+const systemStill = matchMedia("(prefers-reduced-motion: reduce)");
+const motion = {
+  get limited() {
+    return systemStill.matches || localStorage.motion === "limited";
+  },
+};
+function showMotion() {
+  document.documentElement.classList.toggle("still", motion.limited);
+  const row = $("#motion-state")?.closest(".setting");
+  if (row) row.outerHTML = motionRow();
+}
+function motionRow() {
+  const text = systemStill.matches ? "Off, because your system asks for less motion." : motion.limited ? "Off. Backgrounds and rings stay still. Saved in this browser." : "Backgrounds drift and rings turn. Limit this if movement makes you feel unwell.";
+  return `<div class="setting"><div><h3>Motion</h3><p id="motion-state" role="status">${text}</p></div>${systemStill.matches ? "" : btn("motion", motion.limited ? "Allow motion" : "Limit motion")}</div>`;
+}
+systemStill.addEventListener("change", showMotion);
 function themeName() {
   return document.body.classList.contains("light") ? "Light" : "Dark";
 }
@@ -75,6 +92,7 @@ function renderSettings() {
  ${row("Appearance", `<span id="theme-state" role="status">${themeName()} theme</span> · saved in this browser`, btn("theme", "Switch theme", "theme"))}
  ${row('<label for="hue">Color</label>', "Slide to recolor everything. Saved in this browser.", dialInput("hue", "color"))}
  ${row('<label for="vivid">Vibrancy</label>', "From gray to vivid. Agent and status colors stay the same.", dialInput("vivid", "vibrancy"))}
+ ${motionRow()}
  ${row("Owner password", "Changing it signs out every session.", btn("password", "Change password", "key"))}
  <form id="session-form"></form>
  </section>
