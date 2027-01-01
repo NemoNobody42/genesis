@@ -21,7 +21,8 @@ function workspaceSettings(){
  $(".settings").insertAdjacentHTML("beforeend",`<form class="box" id="team"><h2>Overseer</h2>
  <p>Choose one Genesis agent to see team status and delegate tasks from chat. Each recipient uses its own permissions. Results return to the overseer.</p>
  <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><div class="row"><button class="primary">Save overseer</button>${btn("control","Manage access","key")}</div><small>Manage access sets which agents’ OpenClaw and Hermes settings it may change.</small></form>
- <section class="box" id="updates"></section>`)
+ <section class="box" id="backups"></section><section class="box" id="updates"></section>`)
+ showBackups().catch(e=>notice(e.message))
  paintUpdates()
  followUpdate()
 }

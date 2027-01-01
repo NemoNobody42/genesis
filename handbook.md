@@ -441,6 +441,20 @@ What stays private and what each choice exposes.
 ## Least access
 Give an agent only what its job needs. Prefer **Ask me each time** for anything that changes something. Keep reading the web and powerful tools in separate agents that message each other.
 
+# Backups
+Copies of everything Genesis keeps, made every day, and how to put one back.
+
+Open **Settings** → **Backups**, type a folder and turn on **Back up every day**. Choose a folder on another drive than the one Genesis is on, so a broken drive does not take both. A network folder needs a drive letter first.
+
+- A backup holds every chat, memory, document, setting, key and password, and what OpenClaw, Hermes and Antigravity remember. Anyone who can open the file can read all of it, so keep it somewhere private.
+- Genesis keeps working meanwhile. Each backup is read back and compared before it counts.
+- If the computer was off at the chosen time, the backup is made when Genesis is back. One that fails is tried again every hour.
+- The newest 7 are kept, or the number you choose. Only files Genesis made are ever removed, and only after a complete new backup.
+- **Back up now** makes one straight away. Agents can neither make, change nor read backups.
+
+## Putting a backup back
+Only the owner can, on the computer Genesis runs on. Open a terminal in the Genesis folder. To see whether a backup is whole, run `python backups.py check "D:\Genesis backups\<file>"`. To put it back, run the same with `restore` in place of `check`, and start Genesis afterwards. What is there now is backed up first, as a file ending in before-restore, so this can be undone. On Linux, use `python3`.
+
 # Updates
 How Genesis finds and installs new versions.
 
@@ -449,7 +463,7 @@ Genesis asks GitHub for a new version a minute after starting and then every 6 h
 When a version is out, a notice shows on Overview and a 1 beside Settings.
 
 ## Installing a new version
-Select **Install** under **Software updates**. The Genesis helper downloads it, checks the publisher's signature, and restarts Genesis. Agents, chats and settings are kept. If it does not work, the earlier version comes back. Wait until no agent is working. Make a backup first if the data matters.
+Select **Install** under **Software updates**. The Genesis helper downloads it, checks the publisher's signature, and restarts Genesis. Agents, chats and settings are kept. If it does not work, the earlier version comes back. Wait until no agent is working. Make a backup first, see Backups.
 
 If there is no Install button, the box says why. Then download the new version from GitHub and start it the same way as the first time.
 

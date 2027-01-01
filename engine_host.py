@@ -22,6 +22,7 @@ import threading
 import time
 from pathlib import Path
 
+import backups
 import host_usage
 import adopt
 import update_host
@@ -54,12 +55,14 @@ u.replace(s/'updater-status.json')
 t.write_text(json.dumps(d))
 t.replace(s/'engines-status.json')
 r=s/'updates.json'
+b=s/'backups.json'
 p=s/'engines.json'
 w=s/'usage-watch'
 print(json.dumps(dict(
  scans=[json.loads(q.read_text()) for q in s.glob('scan-*.json') if q.is_file()],
  job=json.loads(p.read_text()) if p.exists() else {},
  update=json.loads(r.read_text()).get('job') if r.exists() else None,
+ backup=json.loads(b.read_text()) if b.exists() else None,
  watched=w.exists() and w.stat().st_mtime>time.time()-20)))
 """
 
@@ -82,6 +85,12 @@ def exchange(status):
         **HIDDEN,
     )
     return json.loads(result.stdout)
+
+
+def project():
+    if WINDOWS:
+        return os.getenv("GENESIS_PROJECT", "genesis-win")
+    return "orbit" if (ROOT / ".orbit-upgrade").exists() else "genesis"
 
 
 def shared_address():
@@ -356,6 +365,17 @@ def watch(token):
     held = lock()
     report = Reporter()
     report.state["address"] = shared_address()
+
+    def backup(folder, say):
+        return report.during({}, lambda *_: backups.make(folder, DATA, project(), IMAGE, HIDDEN, update_host.VERSION, say))
+
+    keeper = backups.Keeper(DATA / ".backup-last", backup)
+    report.state["backup"] = keeper.status
+
+    def step(text):
+        keeper.status["step"] = text
+        report.quietly()
+
     forget = 0  # found agents' instructions are not kept around
     print("Genesis helper is running", flush=True)
     while current(token):
@@ -408,6 +428,9 @@ def watch(token):
                     settings = snapshot(COMPOSE, DATA, HIDDEN, slot, scan["engine"])
                     saved[slot] = dict(id=scan["id"],settings=settings)
                     report.send()
+            if keeper.turn(answer.get("backup"), step):
+                keeper.status.pop("step", None)
+                continue
             if answer["watched"]:
                 report.state["usage"] = host_usage.sample(COMPOSE, DATA, services(), HIDDEN)
                 report.send()

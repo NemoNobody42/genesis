@@ -369,6 +369,8 @@ else:
     updates_state=updater.install(app,Path("/state/updates.json"),working)
     team_state=team.install(app,Path("/state/team.json"),keys,forward)
     team_state.updates=updates_state
+    import backups
+    backup_state=backups.install(app,Path("/state/backups.json"))
     reports.install(app,problems,Path("/state"),keys,forward)
     import engines
     import usage
