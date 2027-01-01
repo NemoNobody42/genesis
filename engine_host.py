@@ -14,6 +14,7 @@ import json
 import os
 import platform
 import secrets
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -81,6 +82,20 @@ def exchange(status):
         **HIDDEN,
     )
     return json.loads(result.stdout)
+
+
+def shared_address():
+    """The https address this Genesis has on the owner's Tailscale network, if it is shared there."""
+    found = shutil.which("tailscale") or (r"C:\Program Files\Tailscale\tailscale.exe" if WINDOWS else "")
+    try:
+        port = next((r.split("=", 1)[1].strip() for r in (DATA / ".env").read_text().splitlines() if r.startswith("PORT=")), "") or "8787"
+        web = json.loads(subprocess.run([found, "serve", "status", "--json"], capture_output=True, text=True, timeout=10, **HIDDEN).stdout).get("Web") or {}
+        for name, site in web.items():
+            if any(h.get("Proxy", "").rstrip("/") in (f"http://127.0.0.1:{port}", f"http://localhost:{port}") for h in site["Handlers"].values()):
+                return "https://" + name.removesuffix(":443")
+    except (OSError, ValueError, KeyError, AttributeError, subprocess.SubprocessError):
+        pass
+    return ""
 
 
 def services():
@@ -327,6 +342,7 @@ def lock():
 def watch(token):
     held = lock()
     report = Reporter()
+    report.state["address"] = shared_address()
     forget = 0  # found agents' instructions are not kept around
     print("Genesis helper is running", flush=True)
     while current(token):

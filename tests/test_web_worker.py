@@ -108,7 +108,7 @@ class WebWorker(WorkerCase):
     async def test_gateways_use_same_permissions(self):
         app = FastAPI()
         w = self.worker
-        w.engine_tools.install(app, "test", w.engine_ready, w.engine_listing, w.engine_use)
+        w.engine_tools.install(app, lambda: "test", w.engine_ready, w.engine_listing, w.engine_use)
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app), base_url="http://worker",
             headers={"authorization": "Bearer test"},

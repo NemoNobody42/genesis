@@ -132,7 +132,7 @@ class Guided:
             return dict(name=name, instructions=words(get("instructions"), 12000, True))
         if page == "engine":
             engine, endpoint = get("engine"), get("endpoint") or ""
-            if engine not in ("genesis", *CATALOG) or not isinstance(endpoint, str):
+            if not isinstance(engine, str) or engine not in ("genesis", *CATALOG) and not self.machines.offer(engine) or not isinstance(endpoint, str):
                 raise ValueError
             if endpoint:
                 self.router.find(endpoint)
@@ -348,7 +348,9 @@ class Guided:
         """What a new agent could use. No addresses, tokens or keys."""
         engine = body.get("engine") if isinstance(body, dict) else None
         found = await asyncio.gather(*(self.team.status(s) for s in self.keys))
+        away = [f"{o['title']} ({o['where']})" for o in self.machines.offers()]
         out = dict(
+            elsewhere=dict(agents=away, note="These run on other machines. Only the owner can choose one, on the Engine page of the setup.") if away else "No other machines. The owner can add one in Settings, Machines.",
             engines={"genesis": "Built in. Graph memory, protocols and file reviews. Best for most agents.",
                      **{k: v["about"] for k, v in CATALOG.items()}},
             internet={"none": "No internet", "read": "Reads public web pages", "search": "Also searches. The owner must add a Brave Search key."},
@@ -499,6 +501,7 @@ class Guided:
             "connections": not plan["connections"],
             "contacts": not plan["contacts"],
             "engine": plan["engine"] == "genesis",
+            "tools": ":" in plan["engine"],  # an outside agent's own tools are set where it runs
             "notes": not plan.get("adopt") or not (plan["adopt"]["memory"] or plan["adopt"]["skills"]),
         }
         return [s for s in STEPS if not skip.get(s)]
@@ -606,6 +609,14 @@ class Guided:
 
     async def do_engine(self, item, plan):
         slot, engine = item["slot"], plan["engine"]
+        if ":" in engine:
+            async def there():
+                offer = self.machines.offer(engine)
+                return offer and offer["online"]
+
+            await self.until(there, 60, "The machine this agent should run on is offline")
+            await self.machines.use(slot, engine)
+            return
 
         async def running():
             now = await self.call(slot, "status", {}, quiet=True)

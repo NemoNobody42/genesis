@@ -135,7 +135,7 @@ class Tools(WorkerCase):
         import httpx
         app = FastAPI()
         self.worker.engine_tools.install(
-            app, "engine-key", self.worker.engine_ready, self.worker.engine_listing, self.worker.engine_use)
+            app, lambda: "engine-key", self.worker.engine_ready, self.worker.engine_listing, self.worker.engine_use)
         self.mcp = httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://w")
         self.addAsyncCleanup(self.mcp.aclose)
         self.worker.comms.message_tools = mock.AsyncMock(return_value=([], {}))

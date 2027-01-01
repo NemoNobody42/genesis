@@ -204,7 +204,7 @@ QUICK = ("web_fetch", "web_search", "browser", "web")
 
 def switchable(engine):
     """Tools that can work here, as an all-off state for catalog()."""
-    return {row[0]: False for row in _rows(engine) if not row[4]}
+    return {row[0]: False for row in _rows(engine) if not row[4]} if engine in _TOOLS else {}
 
 
 def usual(engine):

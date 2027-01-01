@@ -45,7 +45,7 @@ exec node openclaw.mjs gateway
 """
 
 
-def service(network, token, model_url, model, model_key):
+def service(network, token, model_url, model, model_key, tools=None):
     always = {
         "gateway": {
             "mode": "local",
@@ -90,7 +90,7 @@ def service(network, token, model_url, model, model_key):
         "mcp": {
             "servers": {
                 "genesis": {
-                    "url": f"http://{network}:8000/mcp",
+                    "url": tools or f"http://{network}:8000/mcp",
                     "transport": "streamable-http",
                     "headers": {"Authorization": "Bearer " + token},
                 }

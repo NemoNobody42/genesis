@@ -136,9 +136,13 @@ async function toolsPanel(node) {
   const b = bots.find((x) => x.id === slot),
     engine = state.config.engine,
     own = engine && engine !== "genesis";
+  if (!usesTools(slot)) {
+    node.innerHTML = `<div class="box"><h2>Tools</h2><p>${esc(runsOn(slot))} works by itself, with its own tools. It cannot use Genesis tools, connections or other agents. Set its tools where it runs.</p></div>`;
+    return;
+  }
   node.innerHTML = `<div id="agent-access"></div><div class="settings panels"><div class="box"><div class="row between"><h2>Connections</h2><div class="row">${btn("connections", "Manage all", "", "plain")}<button type="button" data-link-edit="" data-for-agent="${slot}">${icon("add")}Add connection</button></div></div><p>Choose exactly what ${esc(b.name)} may use. Changes apply from the next message.</p><div id="agent-links"></div></div>
  <div class="box"><h2>Other agents</h2><p>${esc(b.name)} can message the agents you choose.</p>${btn("comms", "Choose who it can message")}</div>
- ${own ? `<div class="box"><h2>${engineTitle(engine)}'s own panel</h2><p>Chat apps, search providers and anything not listed above are set up in its own panel. Tools you turn on there act without Genesis approvals.</p><button type="button" class="panel-open" data-panel="${slot}">${icon("tune")}${engineTitle(engine)} settings</button></div>` : ""}</div>`;
+ ${engine === "outside" ? `<div class="box"><h2>Its own tools</h2><p>${esc(runsOn(slot))} also has tools of its own, such as running commands. Set those on that machine. When it asks before using one, the question appears here and under Approvals.</p></div>` : own ? `<div class="box"><h2>${engineTitle(engine)}'s own panel</h2><p>Chat apps, search providers and anything not listed above are set up in its own panel. Tools you turn on there act without Genesis approvals.</p><button type="button" class="panel-open" data-panel="${slot}">${icon("tune")}${engineTitle(engine)} settings</button></div>` : ""}</div>`;
   drawAgentLinks();
   await renderAccess($("#agent-access"), slot, engine);
 }

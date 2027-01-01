@@ -62,6 +62,37 @@ Open the agent and select **Runs on** at the top. The chat history and connectio
 ## The engine's own panel
 An agent on OpenClaw or Hermes has an **OpenClaw settings** or **Hermes settings** button. It opens the engine's own panel, already signed in, for chat apps, skills and anything only that engine has. After the owner returns, Genesis lists what they changed there. It is already in use in the engine. **Accept changes** only notes it, so they are not asked again. It cannot harm the Genesis setup.
 
+# Agents on other machines
+Use another laptop or a server for an agent, or connect one that already works somewhere else.
+
+Only the agent itself runs elsewhere. Its permissions, approvals, connection keys and chat stay on the computer that runs Genesis. An overseer must run on Genesis.
+
+## Add a machine
+1. Open **Settings**, then **Manage machines**, then **Add a machine**.
+2. Check this Genesis' address. The other machine must be able to open it, and it must start with https. Over Tailscale it is the address used from a phone. Genesis fills it in when it finds it.
+3. Select **Get the command** and run it on the other machine. The code works once, for 10 minutes.
+
+The machine needs Python 3.10 or newer, and Docker for OpenClaw and Hermes. Its connector calls out to Genesis and opens no port. It starts again with the machine.
+
+## Pick the machine for an agent
+Pick it on the Engine page when you deploy an agent, or open the agent and select **Runs on**. Each machine offers:
+- OpenClaw and Hermes, in Docker and sealed off from that machine's files. They use the model that Genesis is set up with, and the connections you give the agent.
+- Agent programs found on it that speak ACP: Codex, Claude Code, Gemini CLI, OpenCode, Goose, Qwen Code, GitHub Copilot, Cursor, Kimi Code, Mistral Vibe and Grok Build. Codex needs the extra package @agentclientprotocol/codex-acp, and Claude Code needs @agentclientprotocol/claude-agent-acp. Install and sign in to them on that machine first.
+
+Genesis agents themselves run only on the computer with Genesis. To use an agent program on that same computer, add the computer as a machine with the address shown in the window.
+
+## What agent programs may do
+Agent programs run directly on the machine, not sealed off, and use their own account and model, often in the cloud. Text sent to them goes there. When one asks before a step, the question appears in the chat and under Approvals. **Allow once** allows that one step. Without an answer in 15 minutes it is refused. Some programs take steps without asking, depending on their own settings. Each works in its own empty folder. To give it a project, run this on that machine: python3 ~/.genesis-connector/genesis-connector.pyz folder codex /path/to/project
+
+## Agents at an address
+For an agent that already runs somewhere, select **Add an address** on the Machines page. Genesis speaks OpenAI-style chat and A2A. Such an agent only chats: it cannot use Genesis tools or connections. Its key stays on this computer.
+
+## When a machine is off
+The agent shows Offline. Messages and scheduled work wait, and go out when the machine is back. If it goes away during a task, that task ends with a message, and steps already taken are not undone.
+
+## Disconnect or update
+**Disconnect** on the Machines page cuts the machine off at once: its key and the keys of its agents stop working. To also remove the connector, the engines and their notes, run this there: python3 ~/.genesis-connector/genesis-connector.pyz leave. When the connector is older than Genesis, the Machines page shows the command that updates it.
+
 # Writing instructions
 What makes good standing instructions, with an example.
 
@@ -388,6 +419,9 @@ It needs free memory and disk space. Pause or remove another engine, then try ag
 
 ## Home Assistant does not connect
 Use its IP address instead of a .local name. Check that the token was copied whole and that the address has the right port, usually 8123.
+
+## A machine does not connect
+Open this Genesis' address in a browser on that machine. If it does not open, both must be on the same Tailscale network. If it opens, run the connector by hand to see why: python3 ~/.genesis-connector/genesis-connector.pyz run
 
 ## A scheduled task did not run
 Check that the agent is running, not paused, and that its time zone is right. The computer must be on at that time.

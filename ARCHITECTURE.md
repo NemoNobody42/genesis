@@ -10,6 +10,7 @@ Genesis runs one Docker Compose project per installation. A single owner signs i
 | Standing instructions | The agent can propose a role in chat. The owner reviews changes before adoption. Saved templates supply defaults for new deployments. |
 | Protocol | An approved Genesis agent can define a list of steps with an optional interval or cron schedule. The worker schedules the work. Steps are model instructions and remain subject to the agent’s tool permissions. |
 | Delegation | The owner selects one Genesis overseer. Its `list_agents` and `delegate_task` tools use the console to coordinate other workers. Each recipient executes under its own permissions. Task text and replies cross agent boundaries. |
+| Agents elsewhere | `machines.py` in the console pairs machines and keeps addresses. The worker sends the turn to `/outside/{slot}`. A paired machine's connector (`connector.py`, served as `/connector.pyz`) long-polls `/machine/poll` for it, runs OpenClaw or Hermes in Docker or an ACP program, and reports through `/machine/event`. Chat and A2A addresses are called by the console itself (`speak.py`). |
 | Files | The worker extracts bounded text and visual samples and uses a file-enabled inference endpoint directly. These turns run without connections. An optional read-only image directory is mounted only in the first slot. OpenCV filters candidates for vision review. |
 
 ## Storage and inference
@@ -23,6 +24,8 @@ The owner profile (`/state/profile.json`) stays in the console. Only the name is
 ## Action boundaries
 
 `connections.py` keeps the owner's connections in the console and gives each worker only its own, limited to the tools or devices the owner chose for that agent. Editing a connection never widens such a choice. OpenClaw and Hermes use them through two fixed tools on the worker's `/mcp` address (`engine_tools.py`), which checks permission and holds approvals on every call. `panels.py` serves each engine's own panel on a separate origin, using a one-time link, a cookie tied to the owner's session and an origin check. The engine's key is added on the server and never reaches the browser.
+
+Paired machines hold two kinds of keys, and the console stores only their hashes. The machine's key opens `/machine/*` and nothing else. Each agent there has its own key, which opens `/agent-link/{slot}/mcp` for that one agent, and its model route if it runs in Docker. Pairing codes work once, last 10 minutes and end after 5 wrong tries. The console can name only an agent that the machine offered. It cannot send a command, image or file name, and it cannot update the connector. An ACP program's permission requests wait in Approvals, and only a one-time yes is ever passed on. Disconnecting a machine voids all of its keys at once.
 
 Each worker has a separate network joined by the console. Workers can reach external services. Home Assistant permissions cover selected entities and optional switch or light operations. MCP uses a tool allowlist over Streamable HTTP. API connections use a fixed GET or POST destination. The optional [terminal service](terminal/README.md) exposes fixed read-only diagnostics on a separate internal network.
 

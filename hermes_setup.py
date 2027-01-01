@@ -69,7 +69,7 @@ START = (
 HEALTH = f'import urllib.request as u; u.urlopen("http://127.0.0.1:{PORT}/health", timeout=4)'
 
 
-def service(network, token, model_url, model, model_key):
+def service(network, token, model_url, model, model_key, tools=None):
     """Return the service. Clients use http://<service name>:8642/v1 with `token`."""
     for name, value in (('network', network), ('model_url', model_url), ('model', model)):
         if not isinstance(value, str) or not value.strip():
@@ -95,7 +95,7 @@ def service(network, token, model_url, model, model_key):
             'GENESIS_POLICY': json.dumps(POLICY).replace('$', '$$'),
             'GENESIS_DEFAULTS': json.dumps(DEFAULTS).replace('$', '$$'),
             'GENESIS_SEED': SEED.replace('$', '$$'),
-            'GENESIS_TOOLS': f'http://{network}:8000/mcp',
+            'GENESIS_TOOLS': tools or f'http://{network}:8000/mcp',
             'GENESIS_MODEL_URL': model_url,
             'GENESIS_MODEL': model,
             'GENESIS_MODEL_KEY': model_key or '',

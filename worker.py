@@ -353,7 +353,52 @@ def model_turn(row, files=""):
     return dict(role=row["role"], content=content)
 
 
+class Away(Exception):
+    """An outside agent could not answer. The text is safe to show."""
+
+
+reach = dict(online=True, where="")
+
+
+async def outside(body, seconds=10):
+    """The console knows where this agent runs, and passes the message on."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(seconds, connect=8), trust_env=False, verify=comms.TLS) as client:
+        r = await client.post("http://console:8000/outside/" + slot, json=body, headers={"x-key": key, "x-genesis": "1"})
+    if r.status_code != 200:
+        raise Away(str(r.json().get("detail") or "It did not answer.")[:500])
+    return r.json()
+
+
+async def reachable():
+    """Whether the machine this agent runs on is there. Messages wait for it."""
+    global reach
+    if (get("config") or {}).get("engine") != "outside":
+        reach = dict(online=True, where="")
+        return True
+    was = reach["online"]
+    try:
+        reach = await outside({})
+    except (Away, httpx.HTTPError, ValueError, KeyError):
+        pass  # the console is restarting: keep what was known
+    if was != reach["online"]:
+        log(reach["where"] + (" is back" if reach["online"] else " is offline. Messages wait for it"))
+    return reach["online"]
+
+
+async def outside_reply(cfg, text, source):
+    session = get("thread")
+    if not session:
+        session = secrets.token_hex(16)
+        put("thread", session)
+    answer = await outside(dict(system=cfg["prompt"] + source, tools=await engine_note(cfg) + handbook.MAP, text=text, session=session, history=rolling()[:-1]), 1790)
+    for step in answer.get("steps", []):
+        log(("Did: " if step["ok"] else "Did not finish: ") + step["title"], "tool", "Its own tools", step["ok"])
+    return answer["text"]
+
+
 async def gateway_reply(cfg, text, source=""):
+    if cfg["engine"] == "outside":
+        return await outside_reply(cfg, text, source)
     engine = cfg["engine"]
     if engine != agent or not agent:
         raise RuntimeError("Agent offline")
@@ -571,7 +616,12 @@ cloud.zone=lambda:(get("config") or {}).get("timezone") or "UTC"
 
 
 def engine_ready():
-    return bool(get("active")) and (get("config") or {}).get("engine")==agent
+    return bool(get("active")) and (get("config") or {}).get("engine") in (agent,"outside")
+
+
+def engine_key():
+    """Only the engine in use gets in. An outside agent comes through the console, which checked its own key."""
+    return key if (get("config") or {}).get("engine")=="outside" else os.getenv("AGENT_TOKEN","")
 
 
 async def engine_listing():
@@ -863,7 +913,7 @@ async def run(text, image,origin="chat",earlier=(),sender="",about=""):
         return answer
     except asyncio.CancelledError:
         done("Task interrupted",False)
-        late = " Hermes can take up to 10 seconds to end a running step." if agent == "hermes" else ""
+        late = " Hermes can take up to 10 seconds to end a running step." if (get("config") or {}).get("engine") == "hermes" else ""
         message("assistant", "Stopped before finishing. Steps it had already completed are not undone." + late, visual=camera)
         raise
     except Exception as exc:
@@ -877,6 +927,8 @@ SHORT, LONG = 420, 1800  # seconds for one task. Someone is waiting on the line 
 
 def trouble(exc):
     """What went wrong with a task, and what to do about it. Never an address or a key."""
+    if isinstance(exc, Away):
+        return str(exc)
     if isinstance(exc, TimeoutError):
         return "It took too long, so I stopped. Ask me to continue, or try a smaller step."
     if isinstance(exc, httpx.HTTPStatusError):
@@ -977,7 +1029,7 @@ def ask_later(item):
 
 def drain():
     """Start what the owner approved or asked for while the agent was working."""
-    while not busy() and get("active") and not get("pausing"):
+    while not busy() and get("active") and not get("pausing") and reach["online"]:
         ready=sorted((p for p in agency.pending() if p.get("ok")),key=lambda p:p["ok"])
         draft,runs,asks=get("draft"),get("runs",[]),get("asks",[])
         if ready:
@@ -1061,8 +1113,9 @@ async def tick():
     cfg = get("config")
     if not cfg or not get("active"):
         return
+    there = await reachable()
     drain()
-    if get("onboarding") and not get("approved"):
+    if get("onboarding") and not get("approved") or not there:
         return
     if cfg["sky"] and Path("/sky").is_dir():
         try:
@@ -1123,7 +1176,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-engine_tools.install(app,os.getenv("AGENT_TOKEN",""),engine_ready,engine_listing,engine_use)
+engine_tools.install(app,engine_key,engine_ready,engine_listing,engine_use)
 
 
 async def parse_upload(req):
@@ -1164,7 +1217,7 @@ def unpark(cfg):
         put("config", cfg)
 
 
-def switch(cfg, target):
+def switch(cfg, target, title=""):
     """Move this agent to another engine. Its connections come along."""
     unpark(cfg)
     cfg["engine"] = target
@@ -1173,7 +1226,7 @@ def switch(cfg, target):
     put("want", None)
     put("thread", None)
     put("hermes_id", None)
-    title = CATALOG[target]["title"] if target in CATALOG else "Genesis"
+    title = CATALOG[target]["title"] if target in CATALOG else title or "Genesis"
     log("Now running on " + title)
 
 
@@ -1298,7 +1351,7 @@ async def handle(action: str, req: Request):
             ZoneInfo(new["timezone"])
             if not new["prompt"].strip() or not new["name"].strip() or new["at"] and new["interval"] != 1440:
                 raise ValueError
-            if new["engine"] != "genesis" and new["engine"] != agent:
+            if new["engine"] not in ("genesis", agent) and not (cfg and new["engine"] == cfg.get("engine") == "outside"):
                 raise HTTPException(400, "Install this engine first")
             if cfg and cfg.get("engine", "genesis") != new["engine"]:
                 raise HTTPException(400, "Change the engine from the agent page")
@@ -1396,6 +1449,7 @@ async def handle(action: str, req: Request):
             next=get("next"),
             **drive.view(),
             asks=[dict(id=a["id"],text=a["text"]) for a in get("asks",[])],
+            away="" if reach["online"] else reach["where"],
             busy=busy(),
             active=get("active"),
             pausing=bool(get("pausing")),
@@ -1414,13 +1468,13 @@ async def handle(action: str, req: Request):
         )
     if action == "engine":
         target = body.get("engine")
-        if target != "genesis" and target not in CATALOG:
+        if target not in ("genesis", "outside", *CATALOG):
             raise HTTPException(400, "Unknown engine")
         if busy():
             raise HTTPException(409, "Wait for the current task to finish")
-        if target in ("genesis", agent):
-            if target != cfg.get("engine", "genesis"):
-                switch(cfg, target)
+        if target in ("genesis", "outside", agent):
+            if target != cfg.get("engine", "genesis") or target == "outside":
+                switch(cfg, target, str(body.get("title") or "")[:60])
             put("want", None)
         elif body.get("later") is True:
             put("want", target)
@@ -1499,7 +1553,7 @@ async def handle(action: str, req: Request):
         if origin not in ("chat","draft","manage") or (image and origin!="chat"):
             raise HTTPException(400)
         text,about=str(body["text"])[:16000],str(body.get("about") or "")[:24000]
-        if busy() and not image and get("active") and not get("pausing"):
+        if not image and get("active") and not get("pausing") and (busy() or origin=="chat" and not await reachable()):
             ask_later(dict(text=text,mode=origin,sender=owner_name(req),about=about))
             return dict(queued=True)
         start(text, image,origin,sender=owner_name(req),about=about)

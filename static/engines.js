@@ -15,7 +15,7 @@ function engineOption(b, e) {
   return `<div class="setting"><div><h3>${esc(e.title)}</h3><p>${esc(e.about)}${ready ? "" : ` Downloads about ${esc(e.size)} the first time.`}</p></div><div class="row">${spare}${action}</div></div>`;
 }
 async function pickEngine(slot) {
-  engineState = await api("engines");
+  [engineState, outside] = await Promise.all([api("engines"), api("machines")]);
   const b = bots.find((x) => x.id === slot);
   if (!b?.name) return;
   const own = {
@@ -28,7 +28,8 @@ async function pickEngine(slot) {
  <p>Chat history and connections stay with the agent.</p>
  ${b.engine!=="genesis"&&b.engine===b.gateway?`<div class="setting"><div><h3>Sync from Genesis</h3><p>Restore the default model route and Genesis tool connection. This restarts only this engine. Native tools, channels and skills stay as configured.</p></div><div class="row"><button type="button" data-sync-review="${b.id}">Review engine settings</button><button type="button" data-sync-engine="${b.id}" ${engineState.can_sync&&!engineState.pending&&!b.busy?"":"disabled"}>Sync settings</button></div></div>`:""}
  ${[own, ...engineState.catalog].map((e) => engineOption(b, e)).join("")}
- ${engineState.online ? "" : '<p class="warn">The Genesis helper is not running, so nothing new can be installed. On Windows, run Start Genesis. On Linux, run <b>python3 engine_host.py start</b> in the Genesis folder.</p>'}`;
+ ${engineState.online ? "" : '<p class="warn">The Genesis helper is not running, so nothing new can be installed. On Windows, run Start Genesis. On Linux, run <b>python3 engine_host.py start</b> in the Genesis folder.</p>'}
+ ${outsideChoices(b)}`;
   if (!modal.open) modal.showModal();
 }
 async function useEngine(slot, engine, remove) {

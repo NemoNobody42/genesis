@@ -136,7 +136,10 @@ else:
                 data.extend(chunk)
             req._body = bytes(data)
             return await nxt(req)
-        if req.method != "GET" and req.headers.get("x-genesis") != "1":
+        linked = req.scope["path"].startswith("/agent-link/")
+        if linked and not machine_state.link(req.scope["path"] + "/", req.headers.get("authorization", "")):
+            return JSONResponse({}, 401)
+        if req.method != "GET" and not linked and req.headers.get("x-genesis") != "1":
             return JSONResponse({}, 403)
         # Coming back from signing in to Google is the one visit that starts on another site.
         # It proves itself with a single-use code, and is answered without looking at the session.
@@ -148,7 +151,8 @@ else:
         limit = (
             50500000
             if upload
-            else (12000000 if req.scope["path"].endswith("/chat") else 128000)
+            else 40000000 if linked
+            else (12000000 if req.scope["path"].endswith("/chat") else 2000000 if req.scope["path"].startswith(("/outside/", "/machine/event")) else 128000)
         )
         length = req.headers.get("content-length", "0")
         if not length.isdecimal() or len(length) > 12:
@@ -390,6 +394,10 @@ else:
         connections=library_state,comms=comms_state,team=team_state,router=router)
     team_state.guided=guided_state
 
+    import machines
+    machine_state=machines.install(app,Path("/state/machines.json"),keys,forward,team_state,lambda i,req: inference(i,req))
+    guided_state.machines=machine_state
+
     @app.get("/api/bots")
     async def bots():
         replies = await asyncio.gather(*(forward(i, "status", {}) for i in keys))
@@ -401,6 +409,8 @@ else:
             if i == team_state.overseer and data.get("name"):
                 asks = team_state.waiting()
                 data = {**data, "removals": asks, "pending": (data.get("pending") or 0) + len(asks)}
+            if data.get("name") and (where := machine_state.about(i)):
+                data = {**data, "outside": where, "pending": (data.get("pending") or 0) + len(where["permits"])}
             result.append(dict(id=i, **data))
         return result
 
@@ -484,6 +494,7 @@ else:
         result = await forward(i, action, body)
         if result.status_code==200 and action=="delete":
             engine_state.wipe(i)
+            machine_state.clear(i)
             guided_state.clear(i)
             reviews.clear(i)
             team_state.clear(i)

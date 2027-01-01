@@ -102,6 +102,7 @@ function renderSettings() {
  <section class="box" id="set-safety"></section>
  <section class="box" id="set-voice"></section>
  <section class="box" id="set-links" aria-labelledby="set-connections"></section>
+ <section class="box" id="set-stations" aria-labelledby="set-machines"></section>
  <section class="box" aria-labelledby="set-agents"><h2 id="set-agents">Agents</h2>
  ${
    agents

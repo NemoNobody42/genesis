@@ -52,10 +52,10 @@ TOOLS = [
 ]
 
 
-def install(app, token, ready, listing, use):
+def install(app, key, ready, listing, use):
     @app.post("/mcp")
     async def mcp(req: Request):
-        given = req.headers.get("authorization", "")
+        token, given = key(), req.headers.get("authorization", "")
         if not token or not given.isascii() or not secrets.compare_digest(given, "Bearer " + token):
             raise HTTPException(401)
         try:

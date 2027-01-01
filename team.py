@@ -117,7 +117,7 @@ class Team:
                 "active": data.get("active") is True,
                 "busy": data.get("busy") is not False,
                 "engine": data.get("engine")
-                if data.get("engine") in ("genesis", *CATALOG)
+                if data.get("engine") in ("genesis", "outside", *CATALOG)
                 else None,
             }
             last = data.get("last_activity")

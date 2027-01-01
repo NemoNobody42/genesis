@@ -94,7 +94,7 @@ function login() {
     <button class="primary">Sign in</button></form>`;
 }
 const status = (b) =>
-  `<span class="tag ${b.pausing ? "pausing" : b.active ? "" : "paused"}">${b.pausing ? "Pausing" : b.busy ? "Working" : b.active ? "Running" : "Paused"}</span>`;
+  `<span class="tag ${b.pausing ? "pausing" : b.active ? "" : "paused"}">${b.pausing ? "Pausing" : b.away || isAway(b) ? "Offline" : b.busy ? "Working" : b.active ? "Running" : "Paused"}</span>`;
 // While it is pausing, the same button calls the pause off.
 const powerLabel = (b) => (b.pausing ? "Cancel pause" : b.active ? "Pause" : "Resume");
 const powerAction = (b) => (b.active && !b.pausing ? "pause" : "resume");
@@ -111,7 +111,8 @@ async function follow(id = current) {
     next.pausing !== state.pausing ||
     next.active !== state.active ||
     next.logs[0]?.id !== state.logs[0]?.id ||
-    next.asks.length !== state.asks.length;
+    next.asks.length !== state.asks.length ||
+    next.away !== state.away;
   state = next;
   $("#status").innerHTML = status(state);
   $(".agent-who .lamp").outerHTML = lamp(shown(id));
@@ -152,7 +153,7 @@ async function goTo(at) {
     setupPage = two in setupPages ? two : null;
   }
   if (page === "handbook") bookPage = one ? decodeURIComponent(one) : "";
-  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "endpoints", "insights"];
+  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "endpoints", "insights", "machines"];
   if (page === "updates") return load("settings");
   return load(pages.includes(page) ? page : null);
 }
@@ -167,7 +168,7 @@ async function load(id = null) {
     profile = await api("profile");
     if (!profile.name) return editProfile(true);
   }
-  [bots,endpoints,templates,teamState,engineState,mail,release]=await Promise.all(["bots","endpoints","templates","team","engines","comms?brief=1","updates"].map(path=>api(path)));
+  [bots,endpoints,templates,teamState,engineState,mail,release,outside]=await Promise.all(["bots","endpoints","templates","team","engines","comms?brief=1","updates","machines"].map(path=>api(path)));
   // A bookmarked agent may have been deleted since.
   if (agentId(id) && !bots.find((b) => b.id === id)?.name) id = null;
   current = id;
@@ -183,6 +184,7 @@ async function load(id = null) {
   if(id==="guided") return await renderGuided();
   if(id==="handbook") return await renderHandbook();
   if(id==="insights") return await renderInsights();
+  if(id==="machines") return await renderMachines();
   if (id === "endpoints") {
     drawEndpoints();
     await refreshEndpoints();
@@ -202,12 +204,13 @@ async function load(id = null) {
   if (id === teamState.overseer) setups = await api("guided");
   if (id !== current) return;
   $("section").innerHTML =
-    `<div class="agent-bar"><div class="row between"><div class="agent-who">${lamp(shown(id))}<h1>${esc(state.config.name)}</h1>${twin(id) ? `<small>Slot ${id}</small>` : ""}<span id="status">${status(state)}</span> <button type="button" class="plain" data-pick="${id}">Runs on ${engineTitle(state.config.engine)}<span class="sr-only">, change engine</span></button>${state.config.engine==="genesis"?"":`<button type="button" class="panel-open" data-panel="${id}">${icon("tune")}${engineTitle(state.config.engine)} settings</button>`}</div><div class="row" id="power">${power()}</div></div><nav>${["Chat", "Tools", "Memory", "Protocols", "Activity"].map((t) => btn("tab:" + t, t, "", t === tab ? "selected" : "")).join("")}</nav></div><div id="engine-job" role="status"></div><div id="panel"></div>`;
+    `<div class="agent-bar"><div class="row between"><div class="agent-who">${lamp(shown(id))}<h1>${esc(state.config.name)}</h1>${twin(id) ? `<small>Slot ${id}</small>` : ""}<span id="status">${status(state)}</span> <button type="button" class="plain" data-pick="${id}">Runs on ${esc(runsOn(id))}<span class="sr-only">, change engine</span></button>${["genesis","outside"].includes(state.config.engine)?"":`<button type="button" class="panel-open" data-panel="${id}">${icon("tune")}${engineTitle(state.config.engine)} settings</button>`}</div><div class="row" id="power">${power()}</div></div><nav>${["Chat", "Tools", "Memory", "Protocols", "Activity"].map((t) => btn("tab:" + t, t, "", t === tab ? "selected" : "")).join("")}</nav></div><div id="engine-job" role="status"></div><div id="panel"></div>`;
   await panel();
   watchEngine(id);
   timer = setInterval(async () => {
     if (current !== id || modal.open) return;
     try {
+      if (state.config.engine === "outside") await checkPermits();
       let summary = await request("status");
       if (
         summary.busy === state.busy &&
@@ -299,7 +302,7 @@ function feed() {
     [...(gap ? [] : past), ...state.messages]
       .map((m) => bubble(m, state.config.name, current))
       .join("") + (state.busy ? `<p role="status">${state.pausing ? "Finishing the current step, then pausing. Stop ends it now." : "Working…"}</p>` : "") +
-    (state.asks.length ? `<div class="asks">${state.asks.map((a) => `<div><small>Read next</small><span>${esc(a.text)}</span><button type="button" class="plain" data-act="unask:${a.id}" aria-label="Remove this message">×</button></div>`).join("")}</div>` : "") ||
+    (state.asks.length ? `<div class="asks">${state.asks.map((a) => `<div><small>${state.away ? "Waits for " + esc(state.away) : "Read next"}</small><span>${esc(a.text)}</span><button type="button" class="plain" data-act="unask:${a.id}" aria-label="Remove this message">×</button></div>`).join("")}</div>` : "") ||
     '<div class="empty"><h2>Start a conversation</h2><p>Ask a question, paste an image or drop files here.</p></div>';
   showPictures(node);
   answered();
@@ -352,7 +355,7 @@ async function panel() {
 }
 
 const engineTitle = (n) =>
-  engineState.catalog.find((e) => e.id === n)?.title || "Genesis";
+  engineState.catalog.find((e) => e.id === n)?.title || (n === "outside" ? "an outside agent" : n?.includes(":") ? offerOf(n)?.title || "an outside agent" : "Genesis");
 // The agent whose settings window is open. It opens over any page, so this is
 // not always the agent on screen.
 let configured = null;
@@ -469,7 +472,7 @@ document.addEventListener("click", async (e) => {
   if (!button) return;
   let [act, arg] = button.dataset.act.split(":");
   try {
-    if(["settings","templates","approvals","comms","connections","handbook","insights"].includes(act))return await load(act);
+    if(["settings","templates","approvals","comms","connections","handbook","insights","machines"].includes(act))return await load(act);
     if(act==="assign-tools"){
       const f=$("#config");
       if(f.dataset.dirty

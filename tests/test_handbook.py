@@ -34,6 +34,7 @@ class Book(unittest.TestCase):
             "let two bots talk to each other": "Agents working together",
             "which engine should I pick": "Choosing an engine",
             "import my existing openclaw": "Adopting an existing agent",
+            "run an agent on my other laptop": "Agents on other machines",
             "ollama endpoint": "Models and endpoints",
             "agent does not answer": "Troubleshooting: The agent does not answer",
             "stop it from working": "Pause, Stop and status",

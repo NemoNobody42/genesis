@@ -25,6 +25,8 @@ DEEDS = {
     "comms.link": "Changed who may message whom", "comms.decide": "Decided on a message between agents", "team": "Chose the overseer", "team/removal": "Decided on a request to delete an agent",
     "safety": "Changed safety settings", "cloud.start": "Started signing in to an outside account", "cloud.forget": "Signed out of an outside account", "voice": "Changed voice settings",
     "updates.install": "Installed an update", "templates.save": "Saved a template", "templates.delete": "Deleted a template", "access": "Changed an agent's tools or internet access", "access.apply": "Changed an agent's built-in tools",
+    "machines.invite": "Made a code to add a machine", "machines.disconnect": "Disconnected a machine", "machines.add": "Saved an outside agent's address", "machines.remove": "Removed an outside agent's address",
+    "machines.use": "Chose an outside agent", "machines.permit": "Decided on an outside agent's request", "machines.uninstall": "Removed an outside agent from its machine",
     "engines.install": "Installed an engine", "engines.remove": "Removed an engine",
     "*/save": "Changed agent settings", "*/delete": "Deleted an agent", "*/pause": "Paused an agent", "*/resume": "Resumed an agent", "*/stop": "Stopped an agent's work",
     "*/goal": "Changed a goal", "*/protocol": "Changed or ran a protocol",

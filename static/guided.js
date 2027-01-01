@@ -235,6 +235,7 @@ const setupFields = {
   engine: (p) =>
     `<fieldset class="choices"><legend class="sr-only">Engine</legend>${[{ id: "genesis", title: "Genesis", about: "Built in. The only engine with graph memory and file reviews." }, ...engineState.catalog].map((e) => `<label class="check"><input type="radio" name="engine" value="${e.id}" ${p.engine === e.id ? "checked" : ""}><span>${esc(e.title)}<small>${esc(e.about)}${e.size ? ` Installs at the end, and downloads about ${esc(e.size)} if this computer does not have it yet.` : ""}</small></span></label>`).join("")}</fieldset>
  ${engineState.online ? "" : '<p class="warn">The Genesis helper is not running, so only Genesis agents can be created now.</p>'}
+ ${outside.offers.length ? `<fieldset class="choices"><legend>On another machine or address</legend>${outside.offers.map((o) => `<label class="check"><input type="radio" name="engine" value="${esc(o.ref)}" ${p.engine === o.ref ? "checked" : ""} ${o.online ? "" : "disabled"}><span>${esc(o.title)}, ${esc(o.where)}${o.online ? "" : " (offline)"}<small>${esc(o.about)}</small></span></label>`).join("")}</fieldset>` : ""}
  <label>Model<select name="endpoint"><option value="">Automatic, in priority order</option>${endpoints.endpoints.map((e) => `<option value="${e.id}" ${p.endpoint === e.id ? "selected" : ""}>${esc(e.name)}, ${esc(e.model)}${e.enabled ? "" : " (disabled)"}</option>`).join("")}</select></label>`,
   internet: (p, d) =>
     `<div class="fit"><label class="switch"><input type="checkbox" role="switch" name="fetch" ${p.fetch ? "checked" : ""}><span><strong>Read web pages</strong><small>Public HTTPS pages only. No key needed. Each site sees the address requested and your internet address.</small></span></label>
@@ -242,6 +243,7 @@ const setupFields = {
  <div data-setup-key ${p.search ? "" : "hidden"}><label>Brave Search API key<input name="key" type="password" autocomplete="off" spellcheck="false" maxlength="512" placeholder="${d.has_key ? "Key saved. Enter a new one to replace it" : "Paste your key"}"></label><a href="${BRAVE}" target="_blank" rel="noopener noreferrer">Get a key from Brave<span class="sr-only"> (opens a new tab)</span></a></div>
  <p class="access-note">When on, it uses these without asking. Web pages can contain text written to mislead an agent.</p>`,
   tools: (p) => {
+    if (p.engine.includes(":")) return `<p>${esc(engineTitle(p.engine))} has its own tools. Set those where it runs.</p>`;
     const groups = new Map();
     for (const t of setups.tools[p.engine])
       if (typeof t.enabled === "boolean") groups.set(t.group, [...(groups.get(t.group) || []), t]);
@@ -280,7 +282,7 @@ const setupFields = {
   review: (p) => {
     const row = (page, text) =>
       `<div class="setting"><div><h3>${setupPages[page][0]}</h3><p>${text}</p></div><button type="button" class="plain" data-setup-page="${page}">Change<span class="sr-only"> ${setupPages[page][0].toLowerCase()}</span></button></div>`;
-    const names = setups.tools[p.engine].filter((t) => p.tools.includes(t.id)).map((t) => esc(t.name)),
+    const names = (setups.tools[p.engine] || []).filter((t) => p.tools.includes(t.id)).map((t) => esc(t.name)),
       model = endpoints.endpoints.find((e) => e.id === p.endpoint);
     return `<div class="fit summary">${row("role", `<strong>${esc(p.name)}</strong><span class="setup-text">${esc(p.instructions)}</span>`)}
  ${row("engine", `${engineTitle(p.engine)}, ${model ? esc(model.name) : "automatic model"}`)}
@@ -342,7 +344,7 @@ function drawSetupProgress(d) {
 async function followSetup(id) {
   if (current !== "guided" || setupOpen !== id) return;
   try {
-    [setups, engineState] = await Promise.all([api("guided"), api("engines")]);
+    [setups, engineState, outside] = await Promise.all([api("guided"), api("engines"), api("machines")]);
     if (setupItem()?.state === "done") bots = await api("bots");
   } catch {
     // Genesis may be restarting to make room. Signed out means the login page is showing.

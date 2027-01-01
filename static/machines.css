@@ -1,0 +1,64 @@
+/* Other machines, and the agents they offer. */
+#station-form > .row:not(:first-child),
+#address-form > .row:not(:first-child) {
+  margin: 14px 0;
+}
+.stations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.station {
+  margin: 0;
+  min-width: 0;
+}
+.station h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.station small {
+  overflow-wrap: anywhere;
+}
+.station .meters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 20px;
+  margin: 16px 0;
+}
+.offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.offers li {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.offers small {
+  display: block;
+}
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.shell small {
+  grid-column: 1 / -1;
+}
+.shell code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}

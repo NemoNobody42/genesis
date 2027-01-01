@@ -35,6 +35,20 @@ Installing is done by the Genesis helper, a small program on the host that the i
 
 The setup wizard and `./install.sh --agents` can still prepare both engines in advance on slots 2 and 3.
 
+### Agents on other machines
+
+An agent can run on another laptop or a server, in one of these ways:
+
+- **OpenClaw or Hermes** in Docker on that machine.
+- **An agent program that speaks ACP**, such as Codex, Claude Code, Gemini CLI, OpenCode or Goose. It runs directly on the machine with its own account and model.
+- **An agent at an address**, over OpenAI-style chat or A2A. It only chats.
+
+In **Settings**, **Manage machines**, **Add a machine**, get a command and run it on the other machine. It needs Python 3.10 or newer, and an https address at which it can reach this Genesis, for example over Tailscale. The connector only calls out. It opens no port. Then choose the agent under **Runs on** or while deploying a new one.
+
+Permissions, approvals, connection keys and the chat stay on the computer with Genesis. A paired machine can use only what was given to the agents that run on it. **Disconnect** ends its access at once. When a machine is off, messages for its agents wait.
+
+Not every program asks before it acts. Use one only in a folder you would trust it with. The handbook page "Agents on other machines" has the details.
+
 ### Setting up an agent
 
 **Deploy agent** opens guided setup. It goes through role, engine, internet, tools, connections, other agents and schedule, one page at a time. Confirm each page with **Looks good, next**. Nothing is created until **Create agent** on the last page. You can leave and continue later. There are four ways to start:
