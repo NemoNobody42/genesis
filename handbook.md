@@ -287,7 +287,7 @@ Scheduled work runs only while the computer, Docker and the agent are running. W
 # Memory and long chats
 What an agent remembers.
 
-A message sent while the agent works waits its turn and is read next. It shows above the message box, where it can be taken back. Messages scroll inside the chat, so the message box stays in place. **Show earlier messages** at the top brings back older ones.
+A message sent while the agent works waits its turn and is read next. It shows above the message box, where it can be taken back. Messages scroll inside the chat, so the message box stays in place. A chat opens at the newest message and follows new ones. After scrolling up, a round arrow button (Newest message) goes back to the latest. **Show earlier messages** at the top brings back older ones.
 
 A Genesis agent keeps facts as a graph: a thing, a relationship and another thing. Ask it to remember something, or add facts under **Memory**. It sees the 25 newest facts with each message, and older ones that share words with it.
 

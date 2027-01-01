@@ -17,6 +17,7 @@ const paths = {
   exit: "M10 4H4v16h6M10 12h12M17 7l5 5-5 5",
   add: "M12 4v16M4 12h16",
   stop: "M6 6h12v12H6z",
+  down: "M12 4v16M5 13l7 7 7-7",
   key: "M2 8a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11 11l10 10M16 16l3-3M19 19l3-3",
   go: "M3 12h18M14 5l7 7-7 7",
   sky: "M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z",
@@ -38,6 +39,8 @@ const btn = (act, text, ico = "", cls = "") =>
   `<button type="button" class="${cls}" data-act="${act}">${ico ? icon(ico) : ""}${text}</button>`;
 // Stop is always the same square. Its name is read aloud and shown on hover.
 const stopButton = (attrs, name = "Stop") => `<button type="button" class="halt" title="${name}" aria-label="${name}" ${attrs}>${icon("stop")}</button>`;
+// Shown in a chat while the reader is away from its end.
+const latestButton = `<div class="latest"><button type="button" class="primary" hidden data-latest title="Newest message" aria-label="Newest message">${icon("down")}</button></div>`;
 const glyph = (n) =>
   /web/i.test(n)
       ? "web"
@@ -325,7 +328,7 @@ async function panel() {
   let p = $("#panel"),
     c = state.config;
   if (tab === "Chat") {
-    p.innerHTML = `${roster()}<div class="stream" tabindex="0" role="region" aria-label="Messages"><div id="feed"></div><div id="review"></div></div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select>${voiceButtons()}<button id="send" class="primary">Send</button>${stopButton('id="stop" data-act="stop" hidden')}<div id="files"></div></form>`;
+    p.innerHTML = `${roster()}<div class="stream" tabindex="0" role="region" aria-label="Messages"><div id="feed"></div><div id="review"></div>${latestButton}</div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select>${voiceButtons()}<button id="send" class="primary">Send</button>${stopButton('id="stop" data-act="stop" hidden')}<div id="files"></div></form>`;
     setupFiles();
     feed();
   } else if (tab === "Tools") await toolsPanel(p);

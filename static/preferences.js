@@ -162,45 +162,86 @@ if (!CSS.supports("field-sizing", "content")) {
   });
 }
 
-// Messages scroll inside the chat, so the message box never moves. Follow new
-// ones unless the reader has scrolled up. Other screens open at the top.
+// Messages scroll inside the chat, so the message box never moves. A chat opens
+// at the newest message and stays there, unless the reader scrolls up. Then an
+// arrow leads back. Other screens open at the top.
 {
-  const box = () => document.querySelector(".stream");
-  let atEnd = true,
-    feedNode = null,
-    title = "";
-  const toEnd = () => box() && (box().scrollTop = box().scrollHeight);
+  const chats = ".stream, .talk-feed",
+    seen = new WeakMap(); // each chat: whether it follows, and how it last looked
+  const note = (box, s) => {
+    Object.assign(s, { top: box.scrollTop, tall: box.scrollHeight, view: box.clientHeight });
+    if (s.tall - s.view - s.top < 80) s.end = true;
+    const arrow = box.querySelector("[data-latest]");
+    if (arrow) arrow.hidden = s.end;
+  };
+  const keep = (box) => {
+    const s = seen.get(box);
+    if (!s) return;
+    if (s.end) box.scrollTop = box.scrollHeight;
+    note(box, s);
+  };
+  // Pictures that load late, a taller message box and a turned phone all land here.
+  const sizes = new ResizeObserver((list) => new Set(list.map((x) => x.target.closest(chats))).forEach(keep));
   document.addEventListener(
     "scroll",
     (e) => {
-      if (e.target === box()) atEnd = e.target.scrollHeight - e.target.clientHeight - e.target.scrollTop < 80;
+      const box = e.target,
+        s = seen.get(box);
+      if (!s) return;
+      // Only the reader moves up in a chat that kept its size.
+      if (box.scrollTop < s.top - 1 && box.scrollHeight === s.tall && box.clientHeight === s.view) s.end = false;
+      note(box, s);
     },
     { passive: true, capture: true },
   );
-  window.addEventListener("resize", () => atEnd && toEnd());
+  document.addEventListener(
+    "click",
+    (e) => {
+      const box = e.target.closest?.(chats),
+        s = seen.get(box);
+      if (!s) return;
+      if (e.target.closest("[data-latest]")) {
+        s.end = true;
+        box.focus({ preventScroll: true }); // the arrow is about to go
+        keep(box);
+      } else if (e.target.closest("summary, button")) {
+        s.end = false; // what was opened stays in view
+        requestAnimationFrame(() => note(box, s));
+      }
+    },
+    true,
+  );
+  // Whoever sends a message wants to see it arrive.
+  document.addEventListener(
+    "submit",
+    (e) => {
+      const box = e.target.matches("#chat, [data-setup-talk]") && e.target.parentElement.querySelector(chats);
+      if (!seen.has(box)) return;
+      seen.get(box).end = true;
+      keep(box);
+    },
+    true,
+  );
+  let feedNode = null,
+    title = "";
   new MutationObserver((changes) => {
+    for (const box of document.querySelectorAll(chats)) {
+      const opened = changes.some((c) => [...c.addedNodes].some((n) => n.contains(box)));
+      if (opened || !seen.has(box)) {
+        seen.set(box, { end: true });
+        for (const node of [box, ...box.children]) sizes.observe(node);
+      }
+      if (opened || changes.some((c) => box.contains(c.target))) keep(box);
+    }
     const node = document.querySelector("#feed"),
       heading = document.querySelector("header span")?.textContent ?? "";
-    if (node && node !== feedNode) {
-      window.scrollTo(0, 0);
-      toEnd();
-      atEnd = true;
-    } else if (node && changes.some((c) => box()?.contains(c.target))) {
-      if (atEnd) toEnd();
-    } else if (!node && heading !== title) window.scrollTo(0, 0);
+    if (node ? node !== feedNode : heading !== title) window.scrollTo(0, 0);
     feedNode = node;
     title = heading;
   }).observe(document.querySelector("#app"), {
     childList: true,
     subtree: true,
   });
-  document.addEventListener(
-    "load",
-    (e) => {
-      if (atEnd && e.target.matches?.("#feed img")) toEnd();
-    },
-    true,
-  );
 }
 
 // A window that would have to scroll gets wider first, up to the full screen.
