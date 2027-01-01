@@ -26,6 +26,7 @@ else:
         updates_state.wake()
         push_state.wake()
         vitals_state.wake()
+        wakeups_state.wake()
         yield
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -143,7 +144,8 @@ else:
         linked = req.scope["path"].startswith("/agent-link/")
         if linked and not machine_state.link(req.scope["path"] + "/", req.headers.get("authorization", "")):
             return JSONResponse({}, 401)
-        if req.method != "GET" and not linked and req.headers.get("x-genesis") != "1":
+        signal = req.method == "POST" and req.scope["path"].startswith("/signal/")  # its address is its key
+        if req.method != "GET" and not linked and not signal and req.headers.get("x-genesis") != "1":
             return JSONResponse({}, 403)
         # Coming back from signing in to Google is the one visit that starts on another site.
         # It proves itself with a single-use code, and is answered without looking at the session.
@@ -177,7 +179,7 @@ else:
                     return JSONResponse({}, 413)
                 data.extend(chunk)
             try:
-                if not upload and req.scope["path"] != "/api/logout":
+                if not upload and not signal and req.scope["path"] != "/api/logout":
                     sent = json.loads(data)
                     if not isinstance(sent, dict):
                         return JSONResponse({}, 400)
@@ -421,6 +423,9 @@ else:
     import vitals
     vitals_state = vitals.install(app, Path("/state/vitals.json"), backup_state, push_state.tell)
 
+    import wakeups
+    wakeups_state = wakeups.install(app, Path("/state"), keys, forward)
+
     @app.get("/api/templates")
     async def templates():
         return library.list()
@@ -473,7 +478,7 @@ else:
 
     @app.post("/api/{i}/{action}")
     async def proxy(i: str, action: str, req: Request):
-        if action in ("delegate","engine","inbox","panel","connections","sync-name","web-settings","own-tools"):
+        if action in ("wake","delegate","engine","inbox","panel","connections","sync-name","web-settings","own-tools"):
             raise HTTPException(403)
         if action == "upload":
             if i not in keys:
@@ -511,6 +516,7 @@ else:
             voice_state.clear(i)
             comms_state.clear(i)
             library_state.clear(i)
+            wakeups_state.clear(i)
         if result.status_code == 200 and (
             action == "delete" or (action == "save" and "endpoint" in body)
         ):

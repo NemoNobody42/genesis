@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 import backups
+import folders
 import host_usage
 import adopt
 import update_host
@@ -50,6 +51,12 @@ import json,sys,time
 s=Path('/state')
 t=s/'engines-status.tmp'
 d=json.load(sys.stdin)
+n=d.pop('dropped',None)
+if n:
+ (s/'dropped').mkdir(exist_ok=True)
+ f=s/'dropped'/(str(time.time_ns())+'.tmp')
+ f.write_text(json.dumps(n))
+ f.replace(f.with_suffix('.json'))
 u=s/'updater-status.tmp'
 u.write_text(json.dumps(dict(d.pop('updates'),seen=d['seen'])))
 u.replace(s/'updater-status.json')
@@ -59,11 +66,13 @@ r=s/'updates.json'
 b=s/'backups.json'
 p=s/'engines.json'
 w=s/'usage-watch'
+a=s/'watch.json'
 print(json.dumps(dict(
  scans=[json.loads(q.read_text()) for q in s.glob('scan-*.json') if q.is_file()],
  job=json.loads(p.read_text()) if p.exists() else {},
  update=json.loads(r.read_text()).get('job') if r.exists() else None,
  backup=json.loads(b.read_text()) if b.exists() else None,
+ folders=json.loads(a.read_text()) if a.exists() else [],
  watched=w.exists() and w.stat().st_mtime>time.time()-20)))
 """
 
@@ -377,6 +386,7 @@ def watch(token):
         keeper.status["step"] = text
         report.quietly()
 
+    watcher = folders.Watcher(DATA / ".watched", DATA)
     forget = 0  # found agents' instructions are not kept around
     print("Genesis helper is running", flush=True)
     while current(token):
@@ -434,6 +444,10 @@ def watch(token):
             if keeper.turn(answer.get("backup"), step):
                 keeper.status.pop("step", None)
                 continue
+            report.state["folders"], news = watcher.look(answer.get("folders"))
+            if news:
+                exchange({**report.state, "updates": {**report.updates, "blocked": update_host.blocked(), "system": f"{platform.system()} {platform.release()}"}, "dropped": news})
+            watcher.done()
             if answer["watched"]:
                 report.state["usage"] = host_usage.sample(COMPOSE, DATA, services(), HIDDEN)
                 report.send()

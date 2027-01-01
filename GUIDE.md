@@ -174,7 +174,7 @@ Four workers are provisioned by default on Linux. Set `SLOTS` between 1 and 32 a
 
 ### Goals, follow-ups and notes
 
-A Genesis agent with approved instructions can take on a goal, from chat or with **New goal** under **Protocols**. It works through the steps over several sittings, 12 unless changed, and stops when the outcome is reached, when it needs you, when the sittings run out or when nothing moved in three of them. **Stop** during a sitting pauses the goal. Goals have the same permissions, approvals and token limits as chat. The agent can also follow up once later, such as for a reminder, keep notes (listed under **Memory**) and calculate exactly. Each of these can be switched off under **Tools**. After reading text that looks like a trick, an agent cannot start goals, set follow-ups or write notes for the rest of that task.
+A Genesis agent with approved instructions can take on a goal, from chat or with **New goal** under **Protocols**. It works through the steps over several sittings, 12 unless changed, and stops when the outcome is reached, when it needs you, when the sittings run out or when nothing moved in three of them. **Stop** during a sitting pauses the goal. Goals have the same permissions, approvals and token limits as chat. An agent can also be started by a wake-up: a new file in a folder you choose, or a signal another program sends to a secret address. The agent can also follow up once later, such as for a reminder, keep notes (listed under **Memory**) and calculate exactly. Each of these can be switched off under **Tools**. After reading text that looks like a trick, an agent cannot start goals, set follow-ups or write notes for the rest of that task.
 
 ### Chat, instructions and protocols
 

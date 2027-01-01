@@ -44,6 +44,8 @@ Workers save the origin and sender of each incoming message. Both come from the 
 
 `guided.py` keeps setup drafts in `/state/guided.json`. The overseer's two tools can read what is available and write a draft, always with "ask" permissions. Only the owner's session can confirm pages or create. Creation runs in recorded steps, because installing an engine or adding a slot can restart the console partway, and it continues afterwards. A Brave key entered there is held until creation ends and is never returned.
 
+`wakeups.py` starts agents on a file or a signal, for a task only the owner can write. `folders.py` runs in the host helper, looks at the owner's folders, and hands over only new or changed documents and pictures through the console. It refuses system folders, hidden folders, links and Genesis' own data by itself, because the console is not trusted with the host's files. `/signal/{secret}` is the one address without a session: the console stores the secret's hash and limits how often it may be used.
+
 `handbook.py` serves one public text, `handbook.md`, to the owner's page and to a read-only lookup tool in every worker and on its `/mcp` address. It holds no installation data.
 
 `native_tools.py` lists each engine's built-in tools, and `native_controls.py` changes only those switches and a few limits inside the engine's own container, through the helper. Unknown names are refused, and custom tool rules are left alone. An engine holds a key for its own tools only, so a tool that runs commands there cannot reach the console's or another worker's API.

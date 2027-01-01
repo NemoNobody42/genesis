@@ -7,10 +7,7 @@ six hours, so a reading that hovers at the line does not become a stream.
 import asyncio
 import time
 
-from fastapi import HTTPException
-
-from updater import load, save
-
+# The helper imports this on a computer that has nothing but Python, so the console's parts are imported where they are used.
 GB = 2**30
 LASTS = 300  # seconds that memory must be short. A moment does not matter
 QUIET = 6 * 3600
@@ -57,10 +54,14 @@ def judge(seen, backup):
 
 class Vitals:
     def __init__(self, path, backup, tell):
+        from updater import load
+
         self.path, self.backup, self.tell, self.short, self.task = path, backup, tell, None, None
         self.active = load(path)
 
     async def look(self):
+        from updater import load, save
+
         host, now = load(self.path.with_name("engines-status.json")), time.time()
         seen = host.get("vitals") or {}
         fresh = seen.get("t", 0) > now - 300
@@ -103,6 +104,10 @@ class Vitals:
 
 
 def install(app, path, backup, tell):
+    from fastapi import HTTPException
+
+    from updater import save
+
     vitals = Vitals(path, backup, tell)
 
     @app.get("/api/warnings")

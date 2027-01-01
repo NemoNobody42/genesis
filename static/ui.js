@@ -295,7 +295,7 @@ const styled = (text) =>
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/^( *)[-*] +/gm, "$1• ");
 const bubble = (m, name, slot) =>
-  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? esc(m.text) : styled(m.text)}${docRow(slot, m.documents)}${m.choices?.length ? `<div class="choose" role="group" aria-label="Answers">${m.choices.map((c) => `<button type="button" data-choose="${slot}">${esc(c)}</button>`).join("")}<small>Or type something else.</small></div>` : ""}</div>`;
+  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? cameWith(m.text) : styled(m.text)}${docRow(slot, m.documents)}${m.choices?.length ? `<div class="choose" role="group" aria-label="Answers">${m.choices.map((c) => `<button type="button" data-choose="${slot}">${esc(c)}</button>`).join("")}<small>Or type something else.</small></div>` : ""}</div>`;
 // A clicked answer is sent like any message.
 document.addEventListener("click", async (e) => {
   const button = e.target.closest("[data-choose]");
@@ -351,7 +351,10 @@ async function panel() {
   } else if (tab === "Tools") await toolsPanel(p);
   else if (tab === "Activity")
     p.innerHTML = timelineView(state.logs, current, state.busy);
-  else if(tab==="Protocols") p.innerHTML=protocolPanel();
+  else if(tab==="Protocols") {
+    p.innerHTML=protocolPanel()+`<div id="wakeups"></div>`;
+    loadWakeups(current).catch((err) => notice(err.message));
+  }
   else {
     let facts = await request("graph");
     if (tab !== "Memory") return;

@@ -1008,7 +1008,7 @@ HELD=" Do not ask for it again: its result comes to you by itself. Go on with an
 running = None
 
 
-async def run(text, image,origin="chat",earlier=(),sender="",about="",files_kept=()):
+async def run(text, image,origin="chat",earlier=(),sender="",about="",files_kept=(),outside=()):
     preview = (
         next((p["image_url"]["url"] for p in image if p["type"] == "image_url"), None)
         if isinstance(image, list)
@@ -1019,6 +1019,8 @@ async def run(text, image,origin="chat",earlier=(),sender="",about="",files_kept
     files = "\n".join(p["text"] for p in image if p["type"]=="text")[:20000] if isinstance(image, list) else "Picture" if image and not camera else None
     if origin!="result":
         shield.reset()  # the result of an approved action belongs to the task that asked for it
+    if outside:  # marked as what it is, also for every later reading of this conversation
+        text+="\n\n"+shield.read(*outside,8000)
     drive.begin(origin)
     if waited:=desk.begin(origin):
         drive.answered(waited)  # the goal that asked goes on a minute from now
@@ -1101,10 +1103,10 @@ def begin(work):
     return running
 
 
-def start(text, image=None,origin="chat",earlier=(),sender="",about="",files_kept=()):
+def start(text, image=None,origin="chat",earlier=(),sender="",about="",files_kept=(),outside=()):
     if busy() or not get("active") or get("pausing"):
         raise HTTPException(409, "Worker busy or paused")
-    return begin(run(text, image,origin,earlier,sender,about,files_kept))
+    return begin(run(text, image,origin,earlier,sender,about,files_kept,outside))
 
 
 async def outcome(task):
@@ -1171,7 +1173,7 @@ def drain():
             agency.decide(dict(id=draft["id"],approve=True))
         elif asks:
             put("asks",asks[1:])
-            start(asks[0]["text"],origin=asks[0]["mode"],sender=asks[0]["sender"],about=asks[0]["about"])
+            start(asks[0]["text"],origin=asks[0]["mode"],sender=asks[0]["sender"],about=asks[0]["about"],files_kept=asks[0].get("files",()),outside=asks[0].get("outside",()))
         elif runs:
             put("runs",runs[1:])
             try:
@@ -1180,6 +1182,43 @@ def drain():
                 log("A queued protocol was changed, so it did not run")
         else:
             return
+
+
+async def woken(body):
+    """A file arrived or a signal came, for a task the owner wrote. It waits its turn, and joins one still waiting."""
+    if not get("config") or not get("approved"):
+        raise HTTPException(409,"Review this agent's instructions in its chat first. Then it can work by itself.")
+    lines,ids=[],[]
+    for f in body.get("files") or []:
+        name=str(f["name"])[:200]
+        what=("New" if f["new"] else "Changed")+" file: "+name
+        if "data" not in f:
+            lines.append(what+" (too large to hand over)")
+            continue
+        try:
+            kind,ident=await shelf.take(name,base64.b64decode(f["data"]))
+        except attachments.Unreadable as exc:
+            lines.append(what+f" (cannot be read: {exc})")
+            continue
+        lines.append(what+(f". It is picture {ident}. Look at it with view_picture." if kind=="picture" else f". It is document {ident}. Read it with read_document."))
+        if kind=="document":
+            ids.append(ident)
+    said="\n".join(lines) or firewall.clean(str(body.get("text") or ""))[0] or "The signal came without a text."
+    asks=get("asks",[])
+    same=next((a for a in asks if a.get("wake")==body["id"]),None)
+    if same:
+        same["text"]=body["task"]
+        same["outside"][1]=(same["outside"][1]+"\n\n"+said)[-32000:]
+        same["files"]=same["files"]+ids
+        put("asks",asks)
+    else:
+        if sum("wake" in a for a in asks)>=10:
+            raise HTTPException(409,"Ten wake-ups are already waiting for this agent.")
+        source=("A watched folder" if body["kind"]=="folder" else "A signal")
+        put("asks",asks+[dict(id=secrets.token_hex(6),t=int(time.time()),wake=body["id"],text=body["task"],mode="scheduled",sender="Wake-up: "+body["name"],about="",files=ids,outside=[source,said])])
+    log("Wake-up: "+body["name"])
+    drain()
+    return True
 
 
 previous_stamp = None
@@ -1708,6 +1747,8 @@ async def handle(action: str, req: Request):
             ask_later(dict(text=text,mode=origin,sender=owner_name(req),about=about))
             return dict(queued=True)
         start(text, image,origin,sender=owner_name(req),about=about)
+    elif action == "wake":
+        return await woken(body)
     elif action == "unask":
         put("asks",[a for a in get("asks",[]) if a["id"]!=body.get("id")])
     elif action == "history":

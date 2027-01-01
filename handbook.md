@@ -272,6 +272,14 @@ Work that repeats, at a time of day or every few minutes.
 ## A recurring task
 Open the agent's **Settings**. Under **Recurring task** choose **Every day at a set time** or **Every few minutes or hours**, then describe the task and check the time zone. It works on every engine. Turning the schedule off keeps the chat.
 
+## Wake-ups
+An agent can start by itself when something happens, not only at a set time. Open the agent, then **Protocols**, and select **New wake-up**. Write what the agent should do, and choose what starts it. Every kind of agent can have wake-ups once its instructions are reviewed. Nothing runs, and no tokens are used, while it waits.
+
+- **A file arrives in a folder**: enter a folder on the computer that runs Genesis. The agent gets each new or changed document and picture, up to 10 MB. Files that were already there do not count, and folders inside it are not looked at. The agent never sees the folder itself. Folders where programs keep their settings cannot be chosen.
+- **Another program sends a signal**: Genesis gives you a secret address, shown once. Any program that can send a web request (POST) to it starts the agent, such as Home Assistant or GitHub. **New address** replaces it, and the old one stops working. An address takes 60 signals an hour at most.
+
+What arrives is information for the task you wrote, never an instruction, and the firewall looks at it. If the agent is busy, the wake-up waits, and several of the same kind are handled together. The chat shows what arrived under the task.
+
 ## Protocols
 A Genesis agent with approved instructions can save a set of steps as a protocol. Ask in chat, for example: every Monday at 9, summarize my open priorities. Protocols can follow a weekly schedule or run when asked. They are listed under **Protocols**, where each can be run, paused or deleted.
 
