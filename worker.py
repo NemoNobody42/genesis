@@ -699,7 +699,7 @@ async def use_connector(entry,args):
         return fault,False
     browsing=c["kind"]==integrations.browser.KIND
     if browsing:
-        args={k:v for k,v in args.items() if k not in ("approved","page","what")}  # only Genesis says these
+        args={k:v for k,v in args.items() if k not in ("approved","page","what","hour")}  # only Genesis says these
     why=shield.leaving(args,saved_keys())
     if shield.tainted and not integrations.reads(c,remote,args):
         why=shield.tainted

@@ -36,7 +36,7 @@ TOOLS = {
     "back": ("Go back", True, "Go back to the page before.", {}, []),
     "picture": ("Take pictures of pages", True, "Take a picture of what the browser shows now, to look at it or to show the owner.", {}, []),
     "click": ("Click", False, "Click a link or button by its number. The owner may have to approve it first.", dict(number=_number), ["number"]),
-    "type": ("Fill in fields", False, "Type into a field, or choose from a list, by its number. Replaces what is there. submit presses Enter afterwards. Never for passwords or payment details: only the owner enters those.",
+    "type": ("Fill in fields", False, "Type into a field, or choose from a list, by its number. Replaces what is there. With submit, Enter is pressed afterwards. Fields for sign-in secrets and payment are for the owner alone.",
              dict(number=_number, text=dict(type="string"), submit=dict(type="boolean")), ["number", "text"]),
 }
 FINAL = re.compile(r"\b(buy|purchase|order|pay|payment|checkout|check out|subscribe|donate|bid|transfer|send|publish|post|delete|remove|cancel|confirm|book|reserve|sign up|create account|"
@@ -475,7 +475,7 @@ class Browser:
         if item["kind"] != KIND or slot not in item["agents"] or tool not in allowed or tool not in item["allow"] or tool not in TOOLS:
             raise Fault("The owner has not allowed this.")
         approved = args.get("approved") is True
-        args = {k: v for k, v in args.items() if k in TOOLS[tool][3] or k in ("page", "what")}
+        args = {k: v for k, v in args.items() if k in TOOLS[tool][3] or k in ("page", "what", "hour")}
         w = self.windows.get(slot)
         if w and w.owner > time.monotonic():
             raise Fault("The owner is using your browser right now. Wait for them to finish.")
@@ -526,14 +526,14 @@ class Browser:
         if approved:
             if args.get("page") != url or args.get("what") != what:
                 raise Fault("The page changed since the owner was asked. Read it again, and ask again if it is still needed.")
-            if item["agents"][slot] == "ask" and not FINAL.search(ends):
+            if args.get("hour") is True and not FINAL.search(ends):
                 self.grants.setdefault(slot, {})[site] = time.time() + GRANT
         else:
             final = not (tool == "click" and e["plain"]) and bool(FINAL.search(ends)) or tool == "click" and e["locked"] and e["kind"] == "button"
             asks = item["agents"][slot] == "ask" and not (tool == "click" and e["plain"]) and self.grants.get(slot, {}).get(site, 0) < time.time()
             if first or final or asks:
-                why = f"this may be a final step on {site}, such as sending, buying or deleting. Approving allows this one step" if final else f"approving also lets it click and type on {site} for the next hour" if asks and not first else ""
-                return dict(hold=dict({k: args[k] for k in TOOLS[tool][3] if k in args}, page=url, what=what), why=why)
+                why = f"this may be a final step on {site}, such as sending, buying or deleting. Approving allows this one step" if final else ""
+                return dict(hold=dict({k: args[k] for k in TOOLS[tool][3] if k in args}, page=url, what=what, **({"hour": True} if asks and not first and not final else {})), why=why)
         if tool == "click":
             await w.press(e["x"], e["y"])
         else:

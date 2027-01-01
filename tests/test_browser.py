@@ -74,7 +74,7 @@ class Rules(ServerCase):
         self.assertIn("text", await self.use("click", number=2))  # a plain link is only looking
         got = await self.use("click", number=0)
         self.assertEqual("Click the button “Show more”", got["hold"]["what"])
-        self.assertIn("next hour", got["why"])
+        self.assertEqual((True, ""), (got["hold"]["hour"], got["why"]))
         self.assertEqual(["press"], self.w.done)
         self.assertIn("text", await self.use("click", **got["hold"], approved=True))
         self.assertIn("text", await self.use("click", number=0))  # the site is covered now
@@ -82,7 +82,7 @@ class Rules(ServerCase):
         self.assertIn("hold", await self.use("type", number=3, text="me", submit=True))
         self.assertIn("text", await self.use("type", number=3, text="me"))
         self.assertIn("hold", await self.use("click", number=5))
-        self.assertIn("hold", await self.use("click", number=0, first=True))
+        self.assertNotIn("hour", (await self.use("click", number=0, first=True))["hold"])
         self.url = "https://other.example/"
         self.assertIn("hold", await self.use("click", number=0))
 
@@ -178,6 +178,10 @@ class TheDoor(unittest.IsolatedAsyncioTestCase):
 
 
 class Asking(WorkerCase):
+    def test_its_tools_pass_the_firewall(self):
+        for spec in browser.specs(dict(allow=ALL)):
+            self.assertFalse(self.worker.poisoned(json.dumps(spec["function"])), spec)
+
     async def test_held_steps(self):
         w = self.worker
         c = dict(kind="browser", ref="b1", name="Web", url="browser:", token="", allow=ALL, policy="ask", method="GET", description="", write=False)

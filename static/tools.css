@@ -202,5 +202,9 @@ dialog.wide .choices {
 }
 .live form input:not([type="checkbox"]) {
   flex: 1 1 16rem;
+  min-width: 0;
   margin: 0;
+}
+.live #live-open {
+  flex-wrap: nowrap;
 }

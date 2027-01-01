@@ -100,5 +100,5 @@ document.addEventListener("change", (e) => {
 // A step that waits for approval, in words.
 const browserStep = (r) => {
   const text = r.args.text === undefined ? "" : `<pre>${esc(r.args.text)}</pre>`;
-  return `<p>${esc(r.args.what)} on this page. Expires ${date(r.expires)}</p><p><small>${esc(r.args.page)}</small></p>${text}`;
+  return `<p>${esc(r.args.what)} on this page. Expires ${date(r.expires)}</p><p><small>${esc(r.args.page)}</small></p>${text}${r.args.hour ? `<p>Your yes also lets it click and type on this site for the next hour. It still asks before final steps.</p>` : ""}`;
 };

@@ -19,3 +19,6 @@ genesis-root.crt
 .helper-last
 .helper.log
 .update-last
+.backup-last
+.watched
+.browser
