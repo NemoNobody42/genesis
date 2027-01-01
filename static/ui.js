@@ -171,6 +171,7 @@ async function load(id = null) {
   if (!profile.name) {
     profile = await api("profile");
     if (!profile.name) return editProfile(true);
+    pushAgain().catch(() => {});
   }
   [bots,endpoints,templates,teamState,engineState,mail,release,outside]=await Promise.all(["bots","endpoints","templates","team","engines","comms?brief=1","updates","machines"].map(path=>api(path)));
   // A bookmarked agent may have been deleted since.

@@ -124,6 +124,13 @@ def reply(text, visual=False):
     return ident
 
 
+def newest():
+    """The start of the newest answer and what it answered, for notifications."""
+    last=db.execute("SELECT id,text FROM history WHERE role='assistant' AND visual=0 ORDER BY id DESC LIMIT 1").fetchone()
+    asked=last and db.execute("SELECT origin FROM history WHERE role='user' AND visual=0 AND id<? ORDER BY id DESC LIMIT 1",(last["id"],)).fetchone()
+    return dict(id=last["id"],text=last["text"][:400],origin=asked and asked["origin"]) if last else {}
+
+
 async def fetch(c, name, args, limit=16000):
     """Use a connection. Pictures and files that came back are kept, and the agent is told their ids."""
     files=[]
@@ -1420,6 +1427,7 @@ async def handle(action: str, req: Request):
             revision=db.execute("SELECT max(id) FROM logs").fetchone()[0],
             gateway=agent,
             want=get("want"),
+            answer=newest(),
             pending=sum(not x.get("ok") for x in agency.pending()+[get("draft")] if x),
             queued=sum(bool(x.get("ok")) for x in agency.pending()+[get("draft")] if x),
             activity=(db.execute("SELECT text FROM logs ORDER BY id DESC LIMIT 1").fetchone() or [""])[0],

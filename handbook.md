@@ -299,6 +299,19 @@ OpenClaw and Hermes keep their own notes instead. The **Memory** tab of Genesis 
 
 Long chats never stop an agent. The newest part stays in full and older parts become short notes. A Genesis agent can still search the full history.
 
+# Notifications
+Being told on your phone or computer when an agent answers or needs you.
+
+Open **Settings** → **Notifications on this device** and select **Turn on**. Do this on each device. They arrive while Genesis is closed too, and selecting one opens the right page. **Send a test** checks it.
+
+- You are told when an agent waits for your approval, and when it has answered or finished a task. To hear only about the first, turn off **Also for answers, not only when I am needed**.
+- At first a notification only says that something happened. To see the agent's name and the first words, turn on **Show who it is and what was said**.
+- Notifications travel through the service of your browser's maker, such as Google, Apple or Mozilla. They are encrypted for your browser, so the service cannot read them. It does see when one is sent.
+- Browsers allow this on the computer Genesis runs on and over HTTPS, for example through Tailscale. On an iPhone or iPad, first add Genesis to the home screen with the Share button, and open it from there.
+- Signing out of a device ends its notifications.
+
+An agent can also write to you itself through Telegram, email and others. See Channels.
+
 # Voice
 Talking with agents instead of typing.
 

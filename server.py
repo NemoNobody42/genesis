@@ -24,6 +24,7 @@ else:
         comms_state.wake()  # deliver what was queued before a restart
         guided_state.wake()  # and finish an agent that was being created
         updates_state.wake()
+        push_state.wake()
         yield
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -409,6 +410,13 @@ else:
                 data = {**data, "permits": asked, "pending": (data.get("pending") or 0) + len(asked)}
             result.append(dict(id=i, **data))
         return result
+
+    import push
+
+    def still_signed_in(who):
+        return remembered.get(who, 0) > time.time() or any(digest(t) == who and end > time.time() for t, end in sessions.items())
+
+    push_state = push.install(app, Path("/state"), digest, still_signed_in, bots)
 
     @app.get("/api/templates")
     async def templates():
