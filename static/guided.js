@@ -155,17 +155,25 @@ async function sendTalk(text, form) {
   if (current === "guided") talkBox?.isConnected ? drawTalk() : drawGuided();
 }
 
+const setupEngines = () => [{ id: "genesis", title: "Genesis", about: "Built in. The only engine with graph memory and file reviews." }, ...engineState.catalog];
+// One button for each kind of agent, here or on another machine. It starts the pages with that engine chosen.
+function deployTile(id, title, about, ready = true) {
+  return `<div class="deploy"><h3>${esc(title)}</h3><p>${about}</p><button type="button" data-setup-start="${esc(id)}" ${ready ? "" : "disabled"}>Deploy ${esc(title)}</button></div>`;
+}
+const deployTiles = () =>
+  setupEngines().map((e) => deployTile(e.id, e.title, esc(e.about) + (e.size ? ` <small>First one downloads about ${esc(e.size)}.</small>` : ""), e.id === "genesis" || engineState.online)).join("") +
+  outside.offers.map((o) => deployTile(o.ref, o.title, `${esc(o.where)}${o.online ? "" : " (offline)"}. ${esc(o.about)}`, o.online)).join("");
 function drawSetupStart() {
   const lead = setups.lead,
     open = setups.drafts.filter((d) => d.state !== "done");
   $("section").innerHTML = `<div class="guide"><h1>Set up an agent</h1>
  <p>Go through each setting one page at a time. Nothing is created until the end. The <button type="button" class="plain inline" data-act="handbook">handbook</button> explains every choice.</p>
+ <div class="box"><div class="row between"><h2>Deploy a new agent</h2>${btn("quick", "Use the short form", "", "plain")}</div>${engineState.online ? "" : '<p class="warn">The Genesis helper is not running, so only Genesis agents can be created on this computer now.</p>'}<div class="deploys">${deployTiles()}</div></div>
  <div class="fit cards">${
    lead?.ready
      ? `<form class="box" data-setup-ask><h2>Tell ${esc(lead.name)} what you want</h2><p>${esc(lead.name)} may ask you a few questions right here, then fills in the pages for you to check.</p><textarea name="goal" required maxlength="4000" rows="3" aria-label="What should the new agent do?" placeholder="Watch my home sensors and tell me if something looks wrong"></textarea><button class="primary">Start with ${esc(lead.name)}</button></form>`
      : `<div class="box"><h2>Let an overseer fill it in</h2><p>${lead ? `${esc(lead.name)} is your overseer. Resume it and approve its instructions first, then it can plan new agents with you.` : "Choose a Genesis agent as overseer, and it can ask what you want and fill in the pages for you."}</p>${lead ? btn("bot:" + lead.slot, "Open " + esc(lead.name)) : btn("settings", "Choose an overseer")}</div>`
  }
- <div class="box"><h2>Fill it in yourself</h2><p>The same pages, starting empty.</p><div class="row"><button type="button" data-setup-start>Start guided setup</button>${btn("quick", "Use the short form", "", "plain")}</div></div>
  <div class="box"><h2>Adopt one you already have</h2><p>Finds OpenClaw and Hermes agents on this computer and copies one into Genesis. The original is only read, never changed.</p><div data-setup-found>${foundView()}</div></div>
  ${open.length ? `<div class="box"><h2>Not finished</h2>${open.map((d) => `<div class="setting"><div><h3>${esc(d.plan.name || "Unnamed agent")}</h3><p>${setupState(d)}</p></div><div class="row"><button type="button" class="plain" data-setup-discard="${d.id}" ${d.state === "creating" ? "disabled" : ""}>Discard</button><button type="button" data-setup-open="${d.id}">Continue</button></div></div>`).join("")}</div>` : ""}</div></div>`;
 }
@@ -214,7 +222,7 @@ function drawSetupPage(d) {
     next = setupNext(d),
     page = setupPage && all.indexOf(setupPage) <= all.indexOf(next) ? setupPage : next,
     at = all.indexOf(page);
-  $("section").innerHTML = `<div class="guide"><div class="row between"><h1>${esc(d.plan.name || "New agent")}</h1><button type="button" class="plain" data-setup-close>Finish later</button></div>
+  $("section").innerHTML = `<div class="guide"><div class="row between"><h1>${esc(d.plan.name || `New ${engineTitle(d.plan.engine)} agent`)}</h1><button type="button" class="plain" data-setup-close>Finish later</button></div>
  <ol class="stops">${all.map((p, i) => `<li><button type="button" data-setup-page="${p}" ${p === page ? 'aria-current="step"' : ""} ${i > all.indexOf(next) ? "disabled" : ""} class="${d.confirmed.includes(p) ? "ok" : ""}">${setupPages[p][0]}${d.confirmed.includes(p) ? '<span class="sr-only">, confirmed</span>' : ""}</button></li>`).join("")}</ol>
  <form class="box" data-setup-form="${page}" novalidate><small>Page ${at + 1} of ${all.length}</small><h2 tabindex="-1">${setupPages[page][0]}</h2><p>${setupPages[page][1]}</p>
  ${setupNote(d, page)}<div class="setup-fields">${setupFields[page](d.plan, d)}</div><p class="warn" role="alert" data-setup-problem hidden></p>
@@ -231,7 +239,7 @@ const setupFields = {
     `<label>Name<input name="name" required maxlength="48" value="${esc(p.name)}"></label>
  <label>Instructions<textarea name="instructions" required maxlength="12000" rows="6" placeholder="Its job, how it should work, and what it must never do.">${esc(p.instructions)}</textarea></label><small>It follows these from its first message. You can change them later.</small>`,
   engine: (p) =>
-    `<fieldset class="choices"><legend class="sr-only">Engine</legend>${[{ id: "genesis", title: "Genesis", about: "Built in. The only engine with graph memory and file reviews." }, ...engineState.catalog].map((e) => `<label class="check"><input type="radio" name="engine" value="${e.id}" ${p.engine === e.id ? "checked" : ""}><span>${esc(e.title)}<small>${esc(e.about)}${e.size ? ` Installs at the end, and downloads about ${esc(e.size)} if this computer does not have it yet.` : ""}</small></span></label>`).join("")}</fieldset>
+    `<fieldset class="choices"><legend class="sr-only">Engine</legend>${setupEngines().map((e) => `<label class="check"><input type="radio" name="engine" value="${e.id}" ${p.engine === e.id ? "checked" : ""}><span>${esc(e.title)}<small>${esc(e.about)}${e.size ? ` Installs at the end, and downloads about ${esc(e.size)} if this computer does not have it yet.` : ""}</small></span></label>`).join("")}</fieldset>
  ${engineState.online ? "" : '<p class="warn">The Genesis helper is not running, so only Genesis agents can be created now.</p>'}
  ${outside.offers.length ? `<fieldset class="choices"><legend>On another machine or address</legend>${outside.offers.map((o) => `<label class="check"><input type="radio" name="engine" value="${esc(o.ref)}" ${p.engine === o.ref ? "checked" : ""} ${o.online ? "" : "disabled"}><span>${esc(o.title)}, ${esc(o.where)}${o.online ? "" : " (offline)"}<small>${esc(o.about)}</small></span></label>`).join("")}</fieldset>` : ""}
  <label>Model<select name="endpoint"><option value="">Automatic, in priority order</option>${endpoints.endpoints.map((e) => `<option value="${e.id}" ${p.endpoint === e.id ? "selected" : ""}>${esc(e.name)}, ${esc(e.model)}${e.enabled ? "" : " (disabled)"}</option>`).join("")}</select></label>`,
@@ -382,7 +390,7 @@ document.addEventListener("click", async (e) => {
   const s = b.dataset;
   try {
     if ("setupStart" in s) {
-      setupOpen = (await setupSend({ action: "start" })).id;
+      setupOpen = (await setupSend({ action: "start", engine: s.setupStart })).id;
       setupPage = null;
       setupTop();
     } else if ("setupLook" in s) {

@@ -54,7 +54,7 @@ Not every program asks before it acts. Use one only in a folder you would trust 
 **Deploy agent** opens guided setup. It goes through role, engine, internet, tools, connections, other agents and schedule, one page at a time. Confirm each page with **Looks good, next**. Nothing is created until **Create agent** on the last page. You can leave and continue later. There are four ways to start:
 
 - **Tell your overseer what you want.** It asks a few questions in chat, fills in the pages and says why. It can only draft: you confirm every page, and it cannot create an agent or allow anything without asking. To change a draft, tell it in chat or edit the page. This needs an overseer on Genesis with approved instructions (**Settings → Agents**).
-- **Fill it in yourself**, starting empty.
+- **Deploy a new agent.** There is a button for each kind, such as **Deploy OpenClaw**, and for programs on your connected machines. It opens the same pages, empty, with that engine chosen.
 - **Adopt one you already have.** See below.
 - **Use the short form**, or a template such as Personal assistant, Research analyst or Data analyst.
 

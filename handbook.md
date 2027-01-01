@@ -21,7 +21,7 @@ Genesis runs independent agents on the owner's own computer. Each agent has its 
 # Setting up an agent
 The guided setup, page by page, and what to choose on each.
 
-Select **Deploy agent**. There are several ways to start: describe the goal to the overseer, start empty with **Start guided setup**, adopt an agent that already exists with **Look for agents**, or **Use the short form**. The owner confirms each page with **Looks good, next**. Nothing is created until **Create agent** on the last page. **Finish later** keeps the draft.
+Select **Deploy agent**. There are several ways to start: describe the goal to the overseer, pick a kind under **Deploy a new agent** (Genesis, OpenClaw, Hermes, Antigravity, or a program on a connected machine) and fill in the pages, adopt an agent that already exists with **Look for agents**, or **Use the short form**. The owner confirms each page with **Looks good, next**. Nothing is created until **Create agent** on the last page. **Finish later** keeps the draft.
 
 ## Questions worth asking first
 - What should it do, and how will the owner know that it did well?

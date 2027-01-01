@@ -122,6 +122,9 @@ class Guided:
 
     # The owner's pages
 
+    def offered(self, engine):
+        return isinstance(engine, str) and (engine in ("genesis", *CATALOG) or bool(self.machines.offer(engine)))
+
     def check(self, page, values, plan):
         """The page's own fields, validated. Nothing else in the request is used."""
         get = values.get
@@ -132,7 +135,7 @@ class Guided:
             return dict(name=name, instructions=words(get("instructions"), 12000, True))
         if page == "engine":
             engine, endpoint = get("engine"), get("endpoint") or ""
-            if not isinstance(engine, str) or engine not in ("genesis", *CATALOG) and not self.machines.offer(engine) or not isinstance(endpoint, str):
+            if not self.offered(engine) or not isinstance(endpoint, str):
                 raise ValueError
             if endpoint:
                 self.router.find(endpoint)
@@ -218,7 +221,11 @@ class Guided:
     async def act(self, body):
         action = body.get("action")
         if action == "start":
-            return self.public(self.add({**blank(), **self.prefill(body.get("template"))}))
+            engine = body.get("engine", "genesis")
+            if not self.offered(engine):
+                raise HTTPException(400, "Choose an engine from the list")
+            plan = {**blank(), **self.prefill(body.get("template")), "engine": engine, "tools": native_tools.usual(engine)}
+            return self.public(self.add(plan))
         if action == "look":
             self.engines.ask(find=True)
             return {}

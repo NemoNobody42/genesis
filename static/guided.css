@@ -18,6 +18,21 @@
 .guide h2 + p {
   margin-bottom: 18px;
 }
+.deploys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 22px 28px;
+  margin-top: 14px;
+}
+.deploy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.deploy p {
+  flex: 1;
+  margin: 6px 0 12px;
+}
 .stops {
   display: flex;
   flex-wrap: wrap;

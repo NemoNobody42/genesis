@@ -105,6 +105,14 @@ class Guided(ServerCase):
         self.assertEqual(got["plan"]["tools"], ["session_status"])
         self.assertEqual([c for c in self.calls if c[1] not in ("own-tools", "connections")], [])
 
+    async def test_starts_on_the_chosen_engine(self):
+        for engine in ("genesis", "openclaw", "hermes", "antigravity"):
+            got = await self.post(action="start", engine=engine)
+            self.assertEqual((got["plan"]["engine"], got["confirmed"]), (engine, []))
+            self.assertEqual(got["plan"]["tools"], native_tools.usual(engine))
+        for bad in ("other", "", None, 5, ["openclaw"], "gone:tool"):
+            await self.post(400, action="start", engine=bad)
+
     async def test_creates_a_genesis_agent(self):
         house = (await self.http.post("/api/connections", headers=CSRF, json=dict(
             action="save", kind="ha", name="House", url="http://home.test:8123", token="fake-secret", allow=["light.desk", "light.bed"], write=True))).json()[0]

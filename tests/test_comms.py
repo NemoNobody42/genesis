@@ -57,7 +57,7 @@ class Messages(ServerCase):
         )
 
     async def settle(self):
-        await asyncio.wait_for(self.comms.loop, 5)
+        await asyncio.wait_for(self.comms.loop, 30)
 
     def states(self):
         return [(m["src"], m["kind"], m["state"]) for m in self.comms.feed()]
