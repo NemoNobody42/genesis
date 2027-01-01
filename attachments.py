@@ -2,13 +2,22 @@
 
 import asyncio
 import os
-import base64, io, json, re, sys, zipfile
+import base64, io, json, re, sys
 
-TEXT = "txt md csv tsv json jsonl log yaml yml xml html css js ts py sh ini toml sql srt vtt".split()
+if __name__ == "__main__":  # started apart from everything else, so Python does not look beside this file by itself
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import formats
+from formats import Unreadable
+
+TEXT = ("txt md csv tsv json jsonl log yaml yml xml html htm css js jsx ts tsx py sh ps1 bat ini toml conf sql srt vtt ics vcf rst tex diff "
+    "go rs java kt swift c h cpp hpp cs rb php lua r pl").split()
 IMAGE = "png jpg jpeg gif webp bmp tif tiff".split()
 MOVIE = "mp4 m4v mov avi webm mkv".split()
-OFFICE = "docx pptx xlsx".split()
-FORMATS = TEXT + IMAGE + MOVIE + OFFICE + ["pdf"]
+SOUND = "mp3 wav ogg m4a flac".split()
+OFFICE = formats.READS  # everything `formats` turns into text
+FORMATS = TEXT + IMAGE + MOVIE + OFFICE + ["pdf", "svg"]
+CUT = "\n[There is more. This is where it was cut.]"
+PAGE = 12000  # characters in one answer of `read_document`
 
 
 def picture(im, width):
@@ -25,74 +34,17 @@ def picture(im, width):
     )
 
 
-def office(data, ext):
-    from defusedxml.ElementTree import fromstring
-
-    def tag(n):
-        return n.tag.split("}")[-1]
-
-    def strings(n):
-        return "".join(el.text or "" for el in n.iter() if tag(el) == "t")
-
-    with zipfile.ZipFile(data) as z:
-        if (
-            len(z.infolist()) > 2000
-            or sum(i.file_size for i in z.infolist()) > 60000000
-        ):
-            raise ValueError
-
-        def root(key):
-            if z.getinfo(key).file_size > 8000000:
-                raise ValueError
-            return fromstring(z.read(key))
-
-        if ext == "docx":
-            for p in root("word/document.xml").iter():
-                if tag(p) == "p":
-                    yield strings(p)
-            return
-        prefix = "ppt/slides/slide" if ext == "pptx" else "xl/worksheets/sheet"
-        names = [k for k in z.namelist() if re.fullmatch(prefix + r"\d+\.xml", k)]
-        shared = []
-        if ext == "xlsx" and "xl/sharedStrings.xml" in z.namelist():
-            shared = [strings(i) for i in root("xl/sharedStrings.xml")]
-        for key in sorted(names, key=lambda k: int(k[len(prefix) : -4])):
-            yield key.split("/")[-1]
-            for el in root(key).iter():
-                if ext == "pptx" and tag(el) == "p":
-                    yield strings(el)
-                if ext == "xlsx" and tag(el) == "row":
-                    row = []
-                    for cell in el:
-                        v = next((x.text for x in cell if tag(x) == "v"), None)
-                        if v is not None and cell.get("t") == "s":
-                            v = shared[int(v)]
-                        row.append(cell.get("r", "") + "=" + (v or strings(cell)))
-                    yield "\t".join(row)
-
-
 def extract(raw, ext, budget, frames):
+    raw, ext = formats.settle(raw, ext)
     data = io.BytesIO(raw)
     result = []
 
     def label(s):
         result.append({"type": "text", "text": s})
 
-    if ext in TEXT:
-        text = raw.decode("utf-8-sig")
-        if "\x00" in text:
-            raise ValueError
-        label(text[:budget] + ("\n[Text truncated]" if len(text) > budget else ""))
-    elif ext in OFFICE:
-        text = ""
-        for line in office(data, ext):
-            text += line + "\n"
-            if len(text) > budget:
-                text = text[:budget] + "\n[Document truncated]"
-                break
-        if text.strip():
-            label(text)
-    elif ext in IMAGE:
+    if ext in SOUND:
+        raise Unreadable("sound cannot be listened to here")
+    if ext in IMAGE:
         from PIL import Image, ImageOps
 
         with Image.open(
@@ -105,19 +57,22 @@ def extract(raw, ext, budget, frames):
     elif ext == "pdf":
         import pypdfium2 as pdf
 
-        doc = pdf.PdfDocument(raw)
+        doc = pdf_open(pdf, raw)
         pages = min(len(doc), 40)
         label(
             f"PDF: {len(doc)} pages. Text from up to {pages} pages; previews of first {min(pages, frames)}."
         )
+        read, cut = False, len(doc) > pages
         for i in range(pages):
             page = doc[i]
             text = page.get_textpage().get_text_bounded()
+            read = read or bool(text.strip())
             if budget and text.strip():
                 label(f"Page {i + 1}: " + text[:budget])
+                cut = cut or len(text) > budget
                 budget = max(0, budget - len(text))
-                if not budget:
-                    label("[PDF text limit reached]")
+            elif text.strip():
+                cut = True
             if i < frames:
                 label(f"Page {i + 1} preview")
                 result.append(
@@ -125,6 +80,10 @@ def extract(raw, ext, budget, frames):
                 )
             page.close()
         doc.close()
+        if not read:
+            result.insert(1, {"type": "text", "text": "[This PDF holds no text. It is most likely a scan, so only the page previews show what it says.]"})
+        elif cut:
+            label(CUT.strip())
     elif ext in MOVIE:
         import av
 
@@ -164,9 +123,61 @@ def extract(raw, ext, budget, frames):
                         result.append(picture(frame.to_image(), 768))
                         seen.add(frame.pts)
                     break
+    else:
+        text = formats.text(raw, ext)
+        if text.strip():
+            label(text[:budget] + (CUT if len(text) > budget else ""))
+        else:
+            raise Unreadable("there is no text in it")
     if not result:
         raise ValueError
     return result
+
+
+def pdf_open(pdf, raw):
+    try:
+        return pdf.PdfDocument(raw)
+    except pdf.PdfiumError as exc:
+        raise Unreadable("it has a password" if "assword" in str(exc) else "it is damaged, or not a PDF") from None
+
+
+def read(raw, ext, start, inside):
+    """One stretch of everything a file says, and how long it is in all. `inside` names a file in an archive or a mail."""
+    raw, ext = formats.settle(raw, ext)
+    if inside:
+        if ext not in ("zip", "tar", "eml"):
+            raise Unreadable("there are no files inside it")
+        files = formats.inner(raw, ext)
+        if inside not in files:
+            raise Unreadable("it holds no file with exactly that name. Read it without `inside` for the names")
+        try:
+            raw = files[inside][1]()
+        except Unreadable:
+            raise
+        except Exception:
+            raise Unreadable("that file is damaged or has a password") from None
+        raw, ext = formats.settle(raw, inside.rsplit(".", 1)[-1].lower() if "." in inside else "")
+    if ext in IMAGE + MOVIE + SOUND:
+        raise Unreadable("it is a picture, video or sound, which has no text")
+    if ext == "pdf":
+        import pypdfium2 as pdf
+
+        doc, parts, size = pdf_open(pdf, raw), [], 0
+        for i in range(len(doc)):
+            page = doc[i]
+            said = page.get_textpage().get_text_bounded()
+            page.close()
+            if said.strip():
+                parts.append(f"Page {i + 1}: {said}\n")
+                size += len(said)
+            if size > formats.MOST:
+                break
+        text = "".join(parts)
+        if not text:
+            raise Unreadable("it holds no text and is most likely a scan. Its page previews may be among the pictures")
+    else:
+        text = formats.text(raw, ext)
+    return dict(text=text[start : start + PAGE], end=min(len(text), start + PAGE), total=len(text))
 
 
 def squeeze(raws):
@@ -200,7 +211,33 @@ async def pack(raws):
 
 async def unpack(raw, ext, budget, frames):
     """`extract`, or None if it cannot be read."""
-    return await limited(raw, ext, str(budget), str(frames))
+    try:
+        return await opened(raw, ext, budget, frames)
+    except Unreadable:
+        return None
+
+
+async def opened(raw, ext, budget, frames):
+    """`extract`. Says why with Unreadable when it cannot be read."""
+    return reason(await limited(raw, "extract", ext, str(budget), str(frames)))
+
+
+async def pages(raw, ext, start=0, inside=""):
+    """`read`, in the same kind of process."""
+    return reason(await limited(raw, "read", ext, str(start), inside))
+
+
+async def faulty(raw, ext):
+    """Why a file would not open as what its name says, or ""."""
+    return reason(await limited(raw, "check", ext))
+
+
+def reason(found):
+    if found is None:
+        raise Unreadable("it is damaged, too large or takes too long to read")
+    if isinstance(found, dict) and "why" in found:
+        raise Unreadable(found["why"])
+    return found
 
 
 async def limited(raw, *args):
@@ -230,7 +267,12 @@ if __name__ == "__main__":
         if sys.argv[1] == "squeeze":
             found = squeeze([base64.b64decode(p) for p in json.loads(given)])
         else:
-            found = extract(given, sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+            kind, *args = sys.argv[1:]
+            try:
+                found = (extract(given, args[0], int(args[1]), int(args[2])) if kind == "extract"
+                    else read(given, args[0], int(args[1]), args[2]) if kind == "read" else formats.faulty(given, args[0]))
+            except Unreadable as exc:
+                found = dict(why=str(exc))
         print(json.dumps(found))
     except Exception:
         sys.exit(2)

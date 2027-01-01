@@ -137,9 +137,11 @@ Use the **+** button (**Attach files**), drag files onto chat, or paste an image
 
 - JPEG, PNG, WebP, GIF, TIFF and BMP use the first frame.
 - MP4, M4V, MOV, AVI, MKV and WebM use up to eight sampled frames with timestamps. The audio track is not transcribed. Short events between samples may be missed.
-- PDF uses text from up to 40 pages plus previews of the first few pages. Only previewed pages of scanned PDFs are visible to the model.
-- DOCX, PPTX and XLSX use extracted text and cell values. Formatting, embedded media and calculations may be absent. Plain UTF-8 text, CSV, Markdown, logs, JSON, subtitles and common source files are supported.
-- A message shares a budget of 14,000 extracted characters and eight video frames or PDF previews. Long files may be truncated. Encrypted files and unsupported codecs can fail. Split large files into smaller parts.
+- PDF uses text plus previews of the first few pages. Only previewed pages of scanned PDFs are visible to the model.
+- Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, EML, notebooks and SQLite are turned into text with headings and tables. Excel gives values, dates and formulas. Layout and embedded pictures are left out. Text and code are read in UTF-8, UTF-16 and Windows encodings.
+- ZIP, TAR, GZ, BZ2 and XZ archives are listed. The agent can read the files inside.
+- The contents decide what a file is, not its name. What cannot be read is refused with the reason.
+- A message shares a budget of 14,000 characters and eight video frames or PDF previews. Files up to 20 MB are kept, and the agent reads on in them with `read_document`, 12,000 characters at a time.
 
 ### Optional home network address
 

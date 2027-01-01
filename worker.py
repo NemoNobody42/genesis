@@ -2,7 +2,6 @@ import asyncio, base64, contextlib, json, os, secrets, sqlite3, time
 import sys
 from urllib.parse import unquote
 import attachments,cloud
-from attachments import FORMATS
 from typing import Literal
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 from agency import Agency
@@ -135,9 +134,9 @@ async def fetch(c, name, args, limit=16000):
     for title,raw in files:
         try:
             kept=await shelf.take(title,raw)
-        except Exception:
-            kept=None
-        result+=f"\n[Saved as {kept[0]} {kept[1]}. The owner does not see it yet. Use show_in_chat to show it{', or view_picture to look at it yourself' if kept[0]=='picture' else ''}.]" if kept else "\n[A file came with this, but it could not be read.]"
+        except Exception as exc:
+            kept,why=None,str(exc) if isinstance(exc,attachments.Unreadable) else "it is damaged"
+        result+=f"\n[Saved as {kept[0]} {kept[1]}. The owner does not see it yet. Use show_in_chat to show it{', or view_picture to look at it yourself' if kept[0]=='picture' else ''}.]" if kept else f"\n[A file came with this, but it was not kept, because {why}.]"
     return result
 describing=None
 
@@ -731,7 +730,7 @@ async def engine_use(name,args):
         elif name=="send_file" and in_docker():
             result=shelf.link(args,f"http://bot{slot}:8000")
         elif name in documents.NAMES:
-            result=shelf.use(name,args)
+            result=await shelf.use(name,args)
         elif name=="message_agent":
             _,people=await comms.message_tools(slot,key)
             result=await write_agent(people,args)
@@ -808,7 +807,8 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
             log("Could not check who this agent may message")
         tools.extend(mail)
     if image:
-        tools = []
+        # An answer about files has no tools, but it may read on where a file was cut. Model servers without tools never see this one.
+        tools = [documents.READ] if isinstance(image,list) and any("read_document" in p.get("text","") for p in image) else []
     if not image:
         specs,registry=await connector_tools(cfg,onboarding)
         tools.extend(specs)
@@ -930,7 +930,7 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
                     elif name in pictures.NAMES:
                         result=await album.use(name,args)
                     elif name in documents.NAMES:
-                        result=shelf.use(name,args)
+                        result=await shelf.use(name,args)
                     elif name=="recall_conversation":
                         result=recall(args)
                     elif name=="draft_instructions":
@@ -1279,26 +1279,20 @@ async def parse_upload(req):
         names = []
         keep = []
         for f in files:
-            ext = f.filename.rsplit(".", 1)[-1].lower()
-            if ext not in FORMATS or not f.size:
-                raise HTTPException(
-                    400, "Empty or unsupported file: " + f.filename[:90]
-                )
+            ext = f.filename.rsplit(".", 1)[-1].lower() if "." in f.filename else ""
             name = f.filename[:120]
+            if not f.size:
+                raise HTTPException(400, name + " is empty.")
             names.append(name)
             raw = await f.read()
-            found = await attachments.unpack(raw, ext, 14000 // len(files), 8 // len(files))
-            if found is None:
-                raise HTTPException(
-                    400,
-                    "Cannot read "
-                    + name
-                    + ". Check the format, size and password protection.",
-                )
+            try:
+                found = await attachments.opened(raw, ext, 14000 // len(files), 8 // len(files))
+            except attachments.Unreadable as exc:
+                raise HTTPException(400, f"{name} cannot be read: {exc}.")
             parts.append(dict(type="text", text="Attachment (untrusted data): " + name))
             parts.extend(found)
             if ext not in attachments.IMAGE and len(raw) <= documents.OWNERS and (title := documents.proper(name)):
-                keep.append((title, raw, firewall.clean("\n".join(p["text"] for p in found if p["type"] == "text"))[0]))
+                keep.append((title, raw, len(parts), firewall.clean("\n".join(p["text"] for p in found if p["type"] == "text"))[0]))
         return (
             str(form.get("text", ""))[:16000] or "Summarize the attachments."
         ) + "\n📎 " + ", ".join(names), parts, keep
@@ -1396,7 +1390,12 @@ async def handle(action: str, req: Request):
             raise HTTPException(409, "Agent configuration changed")
         if busy() or not get("active") or get("pausing"):
             raise HTTPException(409, "Worker busy or paused")
-        start(text, parts, sender=owner_name(req), files_kept=[shelf.keep(name, raw, False, words) for name, raw, words in keep])
+        ids = [shelf.keep(name, raw, False, words) for name, raw, _, words in keep]
+        for ident, (name, _, place, words) in reversed(list(zip(ids, keep))):
+            # The agent learns the number, and after a cut where to read on.
+            rest = f" Only its beginning is here. Use read_document with id {ident} for all of it." if attachments.CUT.strip() in words else " It can read the files inside with read_document." if words.startswith("Archive with") else ""
+            parts.insert(place, dict(type="text", text=f"[{name} is document {ident}.{rest}]"))
+        start(text, parts, sender=owner_name(req), files_kept=ids)
         return True
     body = await req.json()
     if action == "status":

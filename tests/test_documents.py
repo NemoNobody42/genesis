@@ -51,7 +51,7 @@ class Shown(WorkerCase):
         got = (await self.run_action("documents", {"command": "get", "id": 1})).json()
         self.assertEqual(base64.b64decode(got["data"]), b"# Plan\n\n- Dig")
         # Shown once. The next reply starts empty, and the old one can be found, read and shown again.
-        rows = await self.chat(self.tool_call("find_documents", {"query": "garden"}), self.tool_call("find_documents", {"id": 1}), self.tool_call("show_in_chat", {"documents": [1]}), DONE)
+        rows = await self.chat(self.tool_call("find_documents", {"query": "garden"}), self.tool_call("read_document", {"id": 1}), self.tool_call("show_in_chat", {"documents": [1]}), DONE)
         self.assertIn("- Dig", self.requests[-2]["messages"][-1]["content"])
         self.assertEqual([d["id"] for d in rows[-1]["documents"]], [1])
         self.assertEqual((await self.chat(DONE))[-1]["documents"], [])
@@ -62,11 +62,11 @@ class Shown(WorkerCase):
             ("show_in_chat", dict(documents=[9]), "no document 9"), ("show_in_chat", dict(pictures=[9]), "no picture 9"),
         ):
             with self.assertRaises(Refused) as caught:
-                self.shelf.use(name, args)
+                await self.shelf.use(name, args)
             self.assertIn(why, str(caught.exception))
         for name, args in (("write_document", dict(name="a.md", content=" ")), ("show_in_chat", {}), ("show_in_chat", dict(documents=list(range(9)))), ("show_in_chat", dict(pictures="1"))):
             with self.assertRaises(ValueError):
-                self.shelf.use(name, args)
+                await self.shelf.use(name, args)
         self.assertEqual((self.shelf.waiting, self.shelf.size()), ([], (0, 0)))
         for body, code in (({"command": "get", "id": 4}, 404), ({"command": "get", "id": "1 OR 1"}, 404), ({"command": "x"}, 404)):
             self.assertEqual((await self.run_action("documents", body)).status_code, code)

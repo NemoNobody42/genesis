@@ -361,7 +361,16 @@ Genesis looks in the home folder, in Linux systems under WSL on Windows, and in 
 # Files in chat
 Attaching pictures, documents and video.
 
-Use the **+** button, **Attach files**, or drop or paste them into the message box. Up to six files and 50 MB together. Pictures, video, PDF, Word, PowerPoint, Excel and text files work. The model answers about the files directly and cannot use tools in that one answer. The text of a file stays in the conversation, so later questions about it work, also with OpenClaw and Hermes. Pictures are kept too, see below. Long files are shortened, and sound in videos is not heard.
+Use the **+** button, **Attach files**, or drop or paste them into the message box. Up to six files and 50 MB together. The model answers about the files directly and cannot use tools in that one answer, except to read on in a long file. The text of a file stays in the conversation, so later questions about it work, also with OpenClaw and Hermes. Pictures are kept too, see below. Sound in videos is not heard.
+
+- Pictures and video: PNG, JPEG, WebP, GIF, BMP, TIFF, MP4, MOV, AVI, MKV and WebM.
+- Documents: PDF, Word, Excel, PowerPoint, OpenDocument, RTF, e-books (EPUB), mail (EML), notebooks, web pages, and all kinds of text and code. Excel dates and formulas, notes under slides, footnotes and comments are included.
+- Data: CSV, JSON and SQLite databases, shown as their tables with the first rows.
+- Archives: ZIP, TAR and GZ. The agent sees the list and can open the files inside.
+
+Genesis looks at what a file is, not only at its name, so a wrong or missing ending is fine. A file it cannot read is refused with the reason. Old Word, Excel and PowerPoint files (.doc, .xls, .ppt) must be saved in the new format first. A scanned PDF has no text, so the agent sees only its first pages as pictures.
+
+A long file is shown to the agent in part. It is told so, and reads on with **Read documents** when it needs the rest. In a long chat you can say "read the whole contract before you answer".
 
 An endpoint must allow files before an agent can send any to it.
 
@@ -372,12 +381,14 @@ Ask for it in chat, for example "Show me the front door", "Make a table of my su
 
 - Pictures: Any picture in its archive, and any picture a connection gives back.
 - Cameras: Add the camera to the Home Assistant connection, then select **Edit access** beside the agent and tick it. The agent sees and shows only cameras it was given.
-- Documents it writes: Formatted text, tables, drawings and diagrams, simple pages and code. It cannot write Word, Excel or PDF files by itself.
+- Documents it writes: Formatted text, tables, drawings and diagrams, simple pages and code. Ask for a change, and it changes only that part and saves a new version. The version before and the file you sent stay as they were. It cannot write Word, Excel or PDF files by itself.
 - Files it makes with its own tools: OpenClaw, Hermes and Antigravity agents on this computer can send pictures, PDF, Word, Excel, PowerPoint, sound and video from their workspace. They need to be allowed to run commands for this. Agents on other machines cannot send files yet.
 
 Files you attach are kept too, up to 20 MB each, so you can open them again and the agent can show them later. All documents are under **Memory**, with a search and **Delete document**. Each agent has room for 300 MB. When it is full the oldest leave first. Deleting the agent deletes them.
 
-To switch this off for a Genesis agent, open **Tools** and turn off **Show pictures and documents** and **Write documents**.
+To switch this off for a Genesis agent, open **Tools** and turn off **Show pictures and documents**, **Write documents** and **Change documents**.
+
+A file that is damaged or is not what its name says is not shown. The agent is told why, so it can make it again.
 
 What agents show appears only in Genesis. It is not sent to Telegram or other channels. Pages and drawings are shown without running anything in them. Open a downloaded page only if you trust what the agent was working with.
 

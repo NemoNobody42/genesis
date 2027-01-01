@@ -1,7 +1,7 @@
 // Documents an agent shows in chat, or was given. Each opens in a window and can be downloaded.
 const docEnding = (name) => name.split(".").pop().toLowerCase();
 const docKind = (name) =>
-  ({ md: "Document", txt: "Text", csv: "Table", tsv: "Table", svg: "Drawing", html: "Page", pdf: "PDF", docx: "Word", xlsx: "Excel", pptx: "PowerPoint" })[docEnding(name)] ||
+  ({ md: "Document", txt: "Text", csv: "Table", tsv: "Table", svg: "Drawing", html: "Page", pdf: "PDF", docx: "Word", xlsx: "Excel", pptx: "PowerPoint", odt: "Document", ods: "Spreadsheet", odp: "Slides", rtf: "Document", epub: "Book", eml: "Mail", ipynb: "Notebook", zip: "Archive", tar: "Archive", gz: "Archive", tgz: "Archive", db: "Database", sqlite: "Database", sqlite3: "Database" })[docEnding(name)] ||
   (/^(mp4|m4v|mov|avi|webm|mkv)$/.test(docEnding(name)) ? "Video" : /^(mp3|wav|ogg|m4a|flac)$/.test(docEnding(name)) ? "Sound" : docEnding(name).toUpperCase());
 const docSize = (n) => (n < 1000 ? `${n} bytes` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`);
 const docCard = (slot, d) =>
@@ -112,7 +112,7 @@ function docBody(d) {
   }
   if (!d.parts) return "<p>There is no preview of this one. Download it to open it.</p>";
   const pages = +(d.parts[0]?.text?.match(/^PDF: (\d+) pages/)?.[1] || 0);
-  return (pages > 12 ? `<p>These are the first 12 of ${pages} pages. Download it for the rest.</p>` : "") + d.parts.filter((p, i) => i || !pages).map((p) => (p.type === "text" ? (/^Page \d+ preview$/.test(p.text) || (pages && pages <= 12) ? "" : `<pre>${esc(p.text)}</pre>`) : `<img alt="" src="${esc(p.image_url.url)}">`)).join("");
+  return (pages > 12 ? `<p>These are the first 12 of ${pages} pages. Download it for the rest.</p>` : "") + d.parts.filter((p, i) => i || !pages).map((p) => (p.type === "text" ? (/^Page \d+ preview$/.test(p.text) || (pages && pages <= 12) ? "" : pages ? `<pre>${esc(p.text)}</pre>` : paper(p.text)) : `<img alt="" src="${esc(p.image_url.url)}">`)).join("");
 }
 const docBlob = async (slot, id) => {
   const d = await api(slot + "/documents", { command: "get", id });

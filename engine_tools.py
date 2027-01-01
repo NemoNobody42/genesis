@@ -76,8 +76,10 @@ def install(app, key, ready, listing, use, docs=None, shelf=None):
             raw += chunk
             if len(raw) > shelf.most:
                 raise HTTPException(413, "This file is larger than 50 MB.")
-        if not await shelf.receive(name, bytes(raw)):
-            raise HTTPException(422, "This file is empty, damaged or not what its name says.")
+        try:
+            await shelf.receive(name, bytes(raw))
+        except ValueError as exc:
+            raise HTTPException(422, f"The owner did not get it, because {exc}. Correct the file and ask for a new address.")
         return Response("The owner can see it now.\n", media_type="text/plain")
 
     @app.post("/mcp")

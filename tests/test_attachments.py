@@ -63,9 +63,21 @@ class FileChat(WorkerCase):
 
     async def test_bad_file(self):
         await self.run_action("save", self.config())
-        for file in [("image.pdf", b"invalid"), ("data.exe", b"abc")]:
+        for file in [("image.pdf", b"invalid"), ("data.exe", b"MZ\x90\x00\x03\x00"), ("old.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1\x00")]:
             r = await self.http.post("/run/upload", files={"files": file})
             self.assertEqual(r.status_code, 400)
+            self.assertIn({"image.pdf": "not a PDF", "data.exe": "a Windows program", "old.doc": "Save it as .docx"}[file[0]], r.text)
+
+    async def test_a_long_file_can_be_read_to_its_end(self):
+        await self.run_action("save", self.config())
+        with self.model(self.tool_call("read_document", {"id": 1, "start": 14000}), {"role": "assistant", "content": "The code is 7714."}):
+            await self.send("What is the code?", data=b"filler words " * 1500 + b"The code is 7714.")
+        first, last = self.requests[-2], self.requests[-1]
+        self.assertEqual([t["function"]["name"] for t in first["tools"]], ["read_document"])  # and no other tool
+        self.assertNotIn("7714", json.dumps(first["messages"]))
+        self.assertIn("plan.txt is document 1. Only its beginning is here", json.dumps(first["messages"]))
+        self.assertIn("The code is 7714", last["messages"][-1]["content"])
+        self.assertIn("This is the end of it", last["messages"][-1]["content"])
 
     async def send(self, text, name="plan.txt", data=b"Garden club plan. Section two: the greenhouse opens in 2031."):
         r = await self.http.post("/run/upload", data={"text": text}, files=[("files", (name, data))])

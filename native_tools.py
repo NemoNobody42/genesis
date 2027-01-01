@@ -145,7 +145,9 @@ _GENESIS = {
     "Showing things": [
         ("show_in_chat", "Show pictures and documents", "Puts pictures, camera views and documents in its replies for you to open."),
         ("write_document", "Write documents", "Makes reports, tables, drawings and other files you can download."),
+        ("edit_document", "Change documents", "Changes parts of a text document. The version before stays."),
         ("find_documents", "Find documents", "Looks through documents it made and files you gave it."),
+        ("read_document", "Read documents", "Reads long files to the end, and files inside an archive or a mail."),
     ],
     "Protocols": [
         ("create_protocol", "Create protocols", "Saves a set of steps, which it may also schedule."),

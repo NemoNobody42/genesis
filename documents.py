@@ -11,6 +11,8 @@ import time
 
 import attachments
 import firewall
+import formats
+from attachments import Unreadable
 from firewall import Refused
 
 ROOM = 300_000_000  # bytes for one agent. The oldest leave first.
@@ -18,8 +20,8 @@ LARGEST = 50_000_000
 OWNERS = 20_000_000  # a larger file from the owner is read, but not kept
 AT_ONCE = 6
 LINK = 600  # seconds an upload address works
-WRITTEN = [e for e in attachments.TEXT] + ["svg"]
-SOUND = "mp3 wav ogg m4a flac".split()
+WRITTEN = attachments.TEXT + ["svg", "ipynb"]
+SOUND = attachments.SOUND
 KINDS = WRITTEN + attachments.OFFICE + ["pdf"] + attachments.MOVIE + SOUND  # everything but pictures, which have their own archive
 
 
@@ -33,14 +35,21 @@ SHOW = _tool("show_in_chat", "Show the owner pictures or documents in this chat,
     dict(pictures=_IDS, documents=_IDS))
 WRITE = _tool("write_document", "Write a document and show it to the owner in this chat, where they can read and download it. Good for reports, lists, tables and anything long. "
     "The ending of the name decides the kind: .md for formatted text, .csv for a table, .svg for a drawing, diagram or chart that is shown as a picture, .html for a page without scripts, and also .txt, .json or code. "
-    "To change one, write it again with the whole new content. Do not repeat the content in your reply.",
+    "To change part of one, use edit_document. Do not repeat the content in your reply.",
     dict(name=dict(type="string", description="File name with its ending, for example report.md"), content=dict(type="string", description="Everything in the document")), ("name", "content"))
-FIND = _tool("find_documents", "Find documents in this chat: ones you wrote or sent, and files the owner gave you. Use a few words, or leave query empty for the newest. Give an id instead to read that one.",
-    dict(query=dict(type="string"), id=dict(type="integer")))
+FIND = _tool("find_documents", "Find documents in this chat: ones you wrote or sent, and files the owner gave you. Use a few words, or leave query empty for the newest. Gives ids for read_document.",
+    dict(query=dict(type="string")))
+READ = _tool("read_document", f"Read a document in this chat, {attachments.PAGE} characters at a time: text, PDF, Word, Excel, PowerPoint, OpenDocument, e-book, mail, notebook, database or archive. "
+    "Each answer says how much is left and where to go on. Read on until you have what the task needs, and say so if you did not read all of it.",
+    dict(id=dict(type="integer"), start=dict(type="integer", description="Where to go on. Leave out to begin at the start."),
+        inside=dict(type="string", description="Only for an archive or a mail: the exact name of a file in it")), ("id",))
+EDIT = _tool("edit_document", "Change parts of a text document in this chat without writing it again. Each old text must be exactly as in the document and occur once, so read it first and take enough around it. "
+    "This saves a changed copy and shows it to the owner. The one before stays as it was.",
+    dict(id=dict(type="integer"), edits=dict(type="array", maxItems=40, items=dict(type="object", properties=dict(old=dict(type="string"), new=dict(type="string")), required=["old", "new"]))), ("id", "edits"))
 SEND = _tool("send_file", "Show the owner a file from your own workspace in this chat: a picture, PDF, Word, Excel or PowerPoint file, text, sound or video, up to 50 MB. "
     "Give its name. You get a one-time address and the command that uploads it, so you need to be able to run commands.",
     dict(name=dict(type="string", description="File name with its ending, for example chart.png")), ("name",))
-TOOLS = [SHOW, WRITE, FIND]
+TOOLS = [SHOW, WRITE, EDIT, FIND, READ]
 NAMES = {t["function"]["name"] for t in [*TOOLS, SEND]}
 
 
@@ -82,24 +91,26 @@ CREATE TABLE IF NOT EXISTS document_uses(message INTEGER, document INTEGER, PRIM
         return ident
 
     async def take(self, name, raw):
-        """A file from a service or from the agent's workspace. Returns (table, id), or None if it cannot be read."""
+        """A file from a service or from the agent's workspace. Returns (table, id). Raises Unreadable if it would not open."""
         name, end = proper(name), ending(name)
-        if not name or not raw or len(raw) > LARGEST:
-            return None
+        if not name or len(raw) > LARGEST:
+            raise Unreadable("its name or size does not fit")
+        if end not in KINDS + attachments.IMAGE:
+            raise Unreadable(f"files with the ending .{end[:9]} are not kept")
+        if why := await attachments.faulty(raw, end):
+            raise Unreadable(why)
         if end in attachments.IMAGE:
             if end in ("png", "jpg", "jpeg", "webp"):
                 url = "data:image/png;base64," + base64.b64encode(raw).decode()
             else:
                 url = next((p["image_url"]["url"] for p in await attachments.unpack(raw, end, 0, 1) or [] if p["type"] == "image_url"), None)
             ids = url and await self.album.keep([dict(type="text", text="Attachment (untrusted data): " + name), dict(type="image_url", image_url=dict(url=url))], None, "")
-            return ("picture", ids[0]) if ids else None
-        if end not in KINDS:
-            return None
+            if not ids:
+                raise Unreadable("the picture is damaged")
+            return "picture", ids[0]
         words = ""
-        if end in WRITTEN:
-            words = firewall.clean(raw[:80000].decode("utf-8", "replace"))[0]
-        elif end in attachments.OFFICE + ["pdf"]:
-            words = "\n".join(p["text"] for p in await attachments.unpack(raw, end, 20000, 0) or [] if p["type"] == "text")
+        if end not in SOUND + attachments.MOVIE:
+            words = firewall.clean("\n".join(p["text"] for p in await attachments.unpack(raw, end, 20000, 0) or [] if p["type"] == "text"))[0]
         return "document", self.keep(name, raw, words=words)
 
     def size(self):
@@ -148,7 +159,7 @@ CREATE TABLE IF NOT EXISTS document_uses(message INTEGER, document INTEGER, PRIM
         """What is waiting, in words, for a message that has nothing else to say."""
         return ", ".join(self.one(i)["name"] if t == "document" else "A picture" for t, i in self.waiting)
 
-    def use(self, name, args):
+    async def use(self, name, args):
         if name == "show_in_chat":
             lists = [args.get(k) or [] for k in ("pictures", "documents")]
             lists = [[x] if type(x) is int else x for x in lists]
@@ -169,17 +180,59 @@ CREATE TABLE IF NOT EXISTS document_uses(message INTEGER, document INTEGER, PRIM
             raw = content.encode("utf-8", "replace")
             if len(raw) > 2_000_000:
                 raise Refused("That is too long for one document. Split it.")
+            if ending(title) in ("json", "ipynb", "svg") and (why := formats.faulty(raw, ending(title))):
+                raise Refused(f"Not written, because {why}. Correct it and write it again.")
             ident = self.keep(title, raw, words=content)
             self.put(("document", ident))
             return f"Written as document {ident}. It is already shown under your reply, so show_in_chat is not needed for it."
         if name == "find_documents":
             return self.find(args)
+        if name == "read_document":
+            return await self.read(args)
+        if name == "edit_document":
+            return self.edit(args)
         raise PermissionError
 
+    async def read(self, args):
+        r, start, inside = self.one(args.get("id")), args.get("start") or 0, args.get("inside") or ""
+        if type(start) is not int or start < 0 or not isinstance(inside, str):
+            raise ValueError
+        try:
+            got = await attachments.pages(r["data"], ending(r["name"]), start, inside[:400].replace("\x00", ""))
+        except Unreadable as exc:
+            raise Refused(f"{r['name']} cannot be read: {exc}.") from None
+        if start and start >= got["total"]:
+            raise Refused(f"It ends at {got['total']}. There is nothing after that.")
+        more = (f"This is {start} to {got['end']} of {got['total']} characters. Read on with start {got['end']}." if got["end"] < got["total"]
+            else "This is all of it." if not start else "This is the end of it.")
+        return self.shield.read(f"The document {r['name']}" + (f", file {firewall.clean(inside)[0][:120]}" if inside else ""), got["text"], attachments.PAGE + 100) + "\n" + more
+
+    def edit(self, args):
+        r, edits = self.one(args.get("id")), args.get("edits")
+        if not isinstance(edits, list) or not 1 <= len(edits) <= 40 or any(not isinstance(e, dict) or not isinstance(e.get("old"), str) or not e["old"] or not isinstance(e.get("new"), str) for e in edits):
+            raise ValueError
+        text = formats.decode(r["data"]) if ending(r["name"]) in WRITTEN else None
+        if text is None:
+            raise Refused("Only text documents can be changed this way. Write a new one instead.")
+        lines = "\r\n" in text
+        before = text = text.replace("\r\n", "\n")
+        for n, e in enumerate(edits, 1):
+            old, new = (e[k].replace("\r\n", "\n") for k in ("old", "new"))
+            if (found := text.count(old)) != 1:
+                raise Refused(f"Nothing was changed. The old text of edit {n} " + (f"occurs {found} times. Take more of what is around it." if found else "is not in the document. Read it again and copy it exactly."))
+            text = text.replace(old, new)
+        if text == before:
+            return f"Document {r['id']} already says that, so nothing was changed."
+        raw = (text.replace("\n", "\r\n") if lines else text).encode("utf-8", "replace")
+        if len(raw) > 2_000_000:
+            raise Refused("That is too long for one document. Split it.")
+        if ending(r["name"]) in ("json", "ipynb", "svg") and (why := formats.faulty(raw, ending(r["name"]))):
+            raise Refused(f"Nothing was changed, because then {why}. Correct the edits.")
+        ident = self.keep(r["name"], raw, words=text)
+        self.put(("document", ident))
+        return f"Saved as document {ident} with {len(edits)} change{'s' * (len(edits) > 1)}. It is already shown under your reply. Document {r['id']} is as it was."
+
     def find(self, args):
-        if args.get("id") is not None:
-            r = self.one(args["id"])
-            return self.shield.read("The document " + r["name"], r["words"] or "There is no text in it.")
         rows = self.search(args.get("query"))
         if not rows:
             return f"Nothing found among {self.size()[0]} documents. Try other words, or leave query empty for the newest."
@@ -200,7 +253,7 @@ CREATE TABLE IF NOT EXISTS document_uses(message INTEGER, document INTEGER, PRIM
         self.links[code] = name, now + LINK
         url = f"{base}/send/{code}"
         return (f"Upload {name} within {LINK // 60} minutes with one of these commands, putting its real path in place of FILE:\n"
-            f"curl -fsS --data-binary @FILE {url}\n"
+            f"curl -sS --data-binary @FILE {url}\n"
             f"python3 -c \"import urllib.request as u; print(u.urlopen(u.Request('{url}', open('FILE','rb').read())).read().decode())\"\n"
             "It is shown as soon as it arrives. The address works once.")
 
@@ -210,8 +263,6 @@ CREATE TABLE IF NOT EXISTS document_uses(message INTEGER, document INTEGER, PRIM
 
     async def receive(self, name, raw):
         item = await self.take(name, raw)
-        if not item:
-            return None
         self.put(item)
         return item
 
@@ -235,7 +286,8 @@ CREATE TABLE IF NOT EXISTS document_uses(message INTEGER, document INTEGER, PRIM
             return dict(name=r["name"], data=base64.b64encode(r["data"]).decode())
         if command == "view":
             end = ending(r["name"])
-            if end in WRITTEN:
-                return dict(name=r["name"], text=r["data"][:600000].decode("utf-8-sig", "replace"), cut=len(r["data"]) > 600000)
+            if end in WRITTEN and end != "ipynb":
+                text = formats.decode(r["data"]) or ""
+                return dict(name=r["name"], text=text[:600000], cut=len(text) > 600000)
             return dict(name=r["name"], parts=None if end in SOUND else await attachments.unpack(r["data"], end, 60000, 12))
         raise ValueError
