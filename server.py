@@ -36,6 +36,8 @@ else:
         decode_responses=True,
         socket_timeout=5,
     )
+    from recollection import Recollection
+    recollections = Recollection(lambda: graph)
     ph = PasswordHasher()
     password = Path("/state/password")
     if not password.exists():
@@ -330,21 +332,7 @@ else:
         if body == {"reset": True}:
             await graph.delete("bot" + i)
             return True
-        most = 2000 if body == {"all": True} else 100  # an agent looks through all it knows, the page shows the newest
-        q = f"MATCH (s:Fact)-[r:LINK]->(o:Fact) RETURN s.name,r.label,o.name ORDER BY r.t DESC LIMIT {most}"
-        if body and "all" not in body:
-            # Only literal parameters are interpolated, never labels or Cypher expressions.
-            params = " ".join(
-                k + "=" + json.dumps(str(body[k])[:150], ensure_ascii=False)
-                for k in ("a", "b", "c")
-            )
-            q = (
-                "CYPHER "
-                + params
-                + " MERGE (s:Fact {name:$a}) MERGE (o:Fact {name:$c}) MERGE (s)-[r:LINK {label:$b}]->(o) SET r.t=timestamp()"
-            )
-        result = await graph.execute_command("GRAPH.QUERY", "bot" + i, q)
-        return True if body and "all" not in body else result[1]
+        return await recollections.use(i, body)
 
     async def forward(i, action, body):
         if i not in keys:

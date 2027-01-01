@@ -291,6 +291,8 @@ A message sent while the agent works waits its turn and is read next. It shows a
 
 A Genesis agent keeps facts as a graph: a thing, a relationship and another thing. Ask it to remember something, or add facts under **Memory**. It sees the 25 newest facts with each message, and older ones that share words with it.
 
+To put a wrong fact right, tell the agent ("No, the boiler is from 2019") or change it yourself: under **Memory**, select **Change** or **Forget** beside the fact. What was there before is listed under **Changed facts**, with who changed it, for 90 days. **Undo** brings it back, and **Delete for good** removes it. Agents cannot delete for good. To stop an agent from changing facts itself, turn off **Correct facts** under **Tools**.
+
 Longer texts, such as drafts, lists and research, go into notes. Ask it to write something down. Notes are listed under **Memory**, where **Download** saves one as a file and **Delete note** removes it.
 
 OpenClaw and Hermes keep their own notes instead. The **Memory** tab of Genesis does not show those.

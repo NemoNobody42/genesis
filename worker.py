@@ -574,9 +574,21 @@ def rolling():
     return messages
 
 
+CORRECT=tool("correct_memory","Put right a fact you remember. Use it at once when the owner says something you remember is wrong, outdated or should be forgotten, instead of saving a second fact beside it. "
+    "Give subject, relationship and object as you remember them. Give new_object, and new_relationship if that changes too, to replace it. Leave both out to forget it. The owner can undo it.",
+    {k:{"type":"string"} for k in ("subject","relationship","object","new_relationship","new_object")},["subject","relationship","object"])
 HANDBOOK=tool("handbook",engine_tools.HANDBOOK,{"topic":{"type":"string","description":"A few words. Leave empty for the list of pages."}},[])
 RECALL=tool("recall_conversation","Search your full conversation history, including parts that are only summarized above and text from attached files. Use a few words that would appear in the text. Leave query empty for the oldest messages. Use before= with an id to page back.",
     {"query":{"type":"string"},"before":{"type":"integer"}},[])
+
+
+async def correct(args):
+    old=dict(a=args["subject"],b=args["relationship"],c=args["object"])
+    new={**old,"b":args.get("new_relationship") or old["b"],"c":args.get("new_object") or old["c"]} if args.get("new_object") or args.get("new_relationship") else None
+    done=await memory({"change":old,"to":new,"who":"agent"})
+    if done["changed"]:
+        return ("Changed. " if new else "Forgotten. ")+"It said: "+json.dumps(done["was"],ensure_ascii=False)
+    return "You do not remember it in those words, so nothing was changed. "+("Close to it, as data: "+json.dumps(done["similar"],ensure_ascii=False)+". Try again with one of these." if done["similar"] else "Nothing similar is remembered either.")
 
 
 def excerpt(text,words):
@@ -785,7 +797,8 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
             "remember",
             "Save a durable fact as a subject, relationship and object in your private graph.",
             {k: {"type": "string"} for k in ("subject", "relationship", "object")},
-        )
+        ),
+        CORRECT,
     ]
     registry = {}
     leadership=[]
@@ -946,6 +959,10 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
                         private(args)
                         await memory(dict(a=args["subject"],b=args["relationship"],c=args["object"]))
                         result = "Saved."
+                    elif name=="correct_memory" and not image:
+                        shield.lasting("change memories")
+                        private(args)
+                        result=await correct(args)
                     else:
                         title=label(registry[name][1])+": "+registry[name][2]
                         result,held=await use_connector(registry[name],args)
@@ -1711,9 +1728,14 @@ async def handle(action: str, req: Request):
         )
         Path("/state/last.png").unlink(missing_ok=True)
     elif action == "graph":
-        if body and set(body) != set("abc"):
+        if body and set(body) not in (set("abc"), {"past"}, {"change", "to"}, {"undo"}, {"purge"}):
             raise HTTPException(400)
-        return await memory(body)
+        if "change" in body:
+            body["who"] = "owner"
+        try:
+            return await memory(body)
+        except httpx.HTTPStatusError as exc:
+            raise HTTPException(exc.response.status_code, exc.response.json().get("detail", "")) from None
     else:
         raise HTTPException(404)
     return True

@@ -136,6 +136,7 @@ _GENESIS = {
     ],
     "Memory": [
         ("remember", "Save facts", "Adds facts about you and your work to its memory."),
+        ("correct_memory", "Correct facts", "Replaces or forgets a fact when you say it is wrong. You can undo it under Memory."),
         ("recall_conversation", "Look back at the chat", "Searches older messages that are only summarised."),
     ],
     "Pictures": [
