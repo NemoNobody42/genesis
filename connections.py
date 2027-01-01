@@ -21,7 +21,7 @@ import integrations
 import sorting
 
 HIDDEN = "********"
-FIELDS = ("name", "kind", "url", "token", "allow", "method", "description", "write")
+FIELDS = ("name", "kind", "url", "token", "allow", "method", "description", "write", "login")
 LIMIT = 12  # connections for one agent
 MOST = 400  # items on one connection
 TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API", **{k: v[0] for k, v in channels.CHANNELS.items()}, **{k: v[0] for k, v in cloud.KINDS.items()}}
@@ -44,10 +44,12 @@ class Library:
         self.path, self.keys, self.forward = path, keys, forward
         self.items = json.loads(path.read_text(encoding="utf8")) if path.exists() else []
         for i in self.items:
+            i.setdefault("login", False)
             if i["kind"] == "ha":
                 i["url"] = reachable(i["url"], "ha")
         self.lock = asyncio.Lock()
         self.cloud = None  # sign-ins, see cloud.py
+        self.logins = None  # and mcp_login.py
 
     def save(self):
         temp = self.path.with_suffix(".tmp")
@@ -56,7 +58,11 @@ class Library:
         temp.replace(self.path)
 
     def public(self):
-        return [{**i, "token": HIDDEN if i["token"] else "", **({"account": self.cloud.about(i)} if self.cloud and i["kind"] in cloud.KINDS else {})} for i in self.items]
+        return [{**i, "token": HIDDEN if i["token"] else "", **({"account": self.desk(i).about(i)} if self.desk(i) else {})} for i in self.items]
+
+    def desk(self, item):
+        """Who keeps the sign-in of this connection, if it has one."""
+        return self.cloud if item["kind"] in cloud.KINDS else self.logins if item["login"] else None
 
     def find(self, key):
         found = next((i for i in self.items if i["id"] == key), None)
@@ -96,6 +102,7 @@ class Library:
                 "method": body.get("method") or "GET",
                 "description": str(body.get("description") or "")[:500],
                 "write": body.get("write") is True,
+                "login": body.get("login") is True and body["kind"] == "mcp",
             }
             if item["kind"] in channels.CHANNELS:
                 channels.tidy(item)  # settles the address before it is compared below
@@ -103,6 +110,8 @@ class Library:
                 item.update(url=cloud.KINDS[item["kind"]][1], token="")
                 if body.get("action") == "save":
                     self.cloud.check(item["kind"], body)
+            if item["login"]:
+                item["token"] = ""
             if item["token"] == HIDDEN:
                 # A stored credential never follows a changed address.
                 if not old or (old["url"], old["kind"]) != (item["url"], item["kind"]):
@@ -121,7 +130,15 @@ class Library:
         """What a service offers, so the owner can tick items instead of typing them."""
         if body.get("kind") in cloud.KINDS:
             return cloud.menu()
-        item, _ = self.build({**body, "allow": []})
+        item, old = self.build({**body, "allow": []})
+        if item["login"]:
+            if not old or not old["login"] or old["url"] != item["url"]:
+                raise HTTPException(400, "Save this connection and sign in first. Its tools show after that.")
+
+            async def lend(refused=""):
+                return (await self.logins.token(old, refused))["access"]
+
+            item["lend"] = lend
         headers = {"Authorization": "Bearer " + item["token"]} if item["token"] else {}
         try:
             if item["kind"] == "ha":
@@ -143,7 +160,12 @@ class Library:
             if item["kind"] == "telegram" and error.response.status_code == 409:
                 raise HTTPException(400, "Another program already reads this bot's messages. Make a separate bot for Genesis.")
             raise HTTPException(400, f"The service answered with error {error.response.status_code}")
-        except Exception:
+        except cloud.Fault as fault:
+            raise HTTPException(400, str(fault))
+        except Exception as error:
+            if item["kind"] == "mcp" and integrations.refused(error):
+                raise HTTPException(400, "The sign-in was refused. Sign in again." if item["login"] else "The server refused this token." if item["token"]
+                    else "This server wants to know who you are. Tick Sign in with my account below, then save.")
             raise HTTPException(400, "Could not reach this service. Check the address and token.")
         raise HTTPException(400, "This kind has nothing to list")
 
@@ -174,10 +196,11 @@ class Library:
             loose = [c for c in found if not c.get("ref")]
             for c in loose:
                 same = next(
-                    (i for i in self.items if all(i[f] == c.get(f) for f in FIELDS if f != "name")), None
+                    (i for i in self.items if all(i[f] == (c.get(f) or False if f == "login" else c.get(f)) for f in FIELDS if f != "name")), None
                 )
                 if not same:
                     same = {f: c.get(f) for f in FIELDS}
+                    same["login"] = bool(same["login"])
                     same.update(id=secrets.token_hex(8), agents={})
                     same["name"] = c.get("name") or f"{TITLES[c['kind']]} {urlsplit(c['url']).hostname}"[:48]
                     self.items.append(same)
@@ -199,7 +222,7 @@ class Library:
             return await self.discover(body)
         if action == "save":
             item, old = self.build(body)
-            if item["kind"] not in channels.SINGLE and not item["allow"]:
+            if item["kind"] not in channels.SINGLE and not item["allow"] and not item["login"]:
                 raise HTTPException(400, "Choose at least one item agents may use")
             if old:
                 before = dict(old)
@@ -229,8 +252,10 @@ class Library:
                         raise
             else:
                 self.items.append(dict(item, id=secrets.token_hex(8), agents={}))
-            if item["kind"] in cloud.KINDS:
-                self.cloud.settle(old or self.items[-1], body)
+            if desk := self.desk(item):
+                desk.settle(old or self.items[-1], body)
+            elif old and old["id"] in self.logins.saved:
+                await self.logins.forget(old["id"])
         elif action == "test":
             item = self.find(body.get("id"))
             if item["kind"] not in channels.CHANNELS:
@@ -255,8 +280,8 @@ class Library:
                     item["agents"] = slots
                     raise HTTPException(409, "An agent did not respond, so nothing was removed")
             self.items.remove(item)
-            if item["kind"] in cloud.KINDS:
-                await self.cloud.forget(item["id"])
+            if desk := self.desk(item):
+                await desk.forget(item["id"])
         elif action == "assign":
             item, slot, policy = self.find(body.get("id")), body.get("slot"), body.get("policy")
             if slot not in self.keys or policy not in (None, "ask", "allow"):

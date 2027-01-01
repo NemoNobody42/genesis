@@ -209,6 +209,8 @@ function linkEditor(id, slot, kind = "ha") {
  <div data-for="email"><label>Mail server and port<input name="server" required placeholder="smtp.gmail.com:465" pattern="[A-Za-z0-9.\\-]+:[0-9]+" title="For example smtp.gmail.com:465" value="${esc(mail ? mail.hostname + ":" + port : "")}"></label><label>Your email address<input name="account" type="email" required autocomplete="off" value="${esc(mail ? decodeURIComponent(mail.username) : "")}"></label></div>
  ${cloudFields(i)}<div data-for="ha mcp api telegram discord slack ntfy email"><label><span id="token-label"></span><input name="token" type="password" autocomplete="off" value="${esc(i.token)}"></label>
  <small id="token-help"></small></div>
+ <div data-for="mcp"><label class="check"><input type="checkbox" name="login" ${i.login ? "checked" : ""}><span>Sign in with my account<small>For servers that open a page where you allow access, instead of giving you a token.</small></span></label>
+ <details class="cloud-steps" ${i.account?.client ? "open" : ""}><summary>The server gave me a client ID</summary><label>Client ID<input name="client" autocomplete="off" spellcheck="false" value="${esc(i.account?.client || "")}"></label><label>Client secret, if there is one<input name="secret" type="password" autocomplete="off" value="${esc(i.account?.secret || "")}"></label></details></div>
  <div data-for="ha"><label class="check"><input type="checkbox" name="write" ${i.write ? "checked" : ""}> Let agents turn chosen lights and switches on and off</label></div>
  <div data-for="api"><label>Method<select name="method"><option>GET</option><option ${i.method === "POST" ? "selected" : ""}>POST</option></select></label><label>What it does, and what to send<textarea name="description" maxlength="500">${esc(i.description)}</textarea></label></div></div>
  <div data-for="email"><label>People agents may write to, one address on each line<textarea name="people" rows="6" required spellcheck="false" placeholder="ann@example.com">${esc(i.kind === "email" ? i.allow.join("\n") : "")}</textarea></label></div>
@@ -260,6 +262,9 @@ function linkBody(f, action) {
     token: v.token.value,
     app: v.app.value,
     extra: v.extra.value,
+    login: v.kind.value === "mcp" && v.login.checked,
+    client: v.client.value,
+    secret: v.secret.value,
     allow: single({ kind: v.kind.value }) ? [] : v.kind.value === "email" ? v.people.value.split("\n") : [...f.chosen],
     write: v.kind.value === "ha" && v.write.checked,
     method: v.method.value,
@@ -368,10 +373,10 @@ document.addEventListener("submit", async (e) => {
     // Added from an agent's page: go straight on to what that agent may use.
     const kept = links.find((x) => x.id === f.dataset.id),
       fresh = kept ? kept.allow.filter((x) => !had.includes(x)) : [];
-    if (made && cloudKinds.includes(made.kind)) {
+    if (made?.account || (kept?.login && !kept.account.signed)) {
       if (["settings", "comms"].includes(current)) await load("connections");
-      await signIn(made.id, slot);
-    } else if (slot && made) grantEditor(made.id, slot);
+      await signIn((made || kept).id, slot);
+    } else if (slot && (made || kept)) grantEditor((made || kept).id, slot);
     else if (fresh.length && lacking(kept, fresh).length) shareForm(kept, fresh);
     else {
       modal.close();

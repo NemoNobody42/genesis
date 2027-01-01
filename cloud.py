@@ -632,22 +632,46 @@ class Microsoft:
 
 
 def install(app, path, keys, library):
+    import mcp_login
+
     cloud = Cloud(path, library)
-    library.cloud = cloud
+    logins = mcp_login.Logins(path.with_name("mcp-logins.json"), library)
+    library.cloud, library.logins = cloud, logins
+
+    async def finish(state, code, error, issuer):
+        """Whoever waits for this answer gets it. Only one can, because the state is random."""
+        if not logins.waits(state):
+            return await cloud.finish(state, code, error)
+        try:
+            await logins.finish(state, code, error, issuer)
+        except Fault as fault:
+            raise HTTPException(400, str(fault)) from None
 
     @app.get("/api/cloud")
     async def read():
-        return dict(menu=menu(), accounts={i["id"]: cloud.about(i) for i in library.items if i["kind"] in KINDS})
+        return dict(menu=menu(), accounts={i["id"]: desk.about(i) for i in library.items if (desk := library.desk(i))})
 
     @app.post("/api/cloud")
     async def change(body: dict, req: Request):
         if body.get("action") == "finish":  # the address the owner was sent to, pasted from another device
             asked = parse_qs(urlsplit(str(body.get("address") or "")[:4000]).query)
-            await cloud.finish(asked.get("state", [""])[0], asked.get("code", [""])[0], asked.get("error", [""])[0])
+            await finish(*(asked.get(k, [""])[0] for k in ("state", "code", "error", "iss")))
             return await read()
         item = library.find(body.get("id"))
-        if item["kind"] not in KINDS:
+        desk = library.desk(item)
+        if not desk:
             raise HTTPException(400, "This connection has no sign-in")
+        if desk is logins:
+            if body.get("action") == "start":
+                try:
+                    await logins.start(item, req.headers.get("host", ""), req.headers.get("x-forwarded-proto") == "https" or req.url.scheme == "https")
+                except Fault as fault:
+                    raise HTTPException(400, str(fault)) from None
+            elif body.get("action") == "forget":
+                await logins.forget(item["id"], keep=True)
+            else:
+                raise HTTPException(400, "Unknown action")
+            return await read()
         if body.get("action") == "start":
             await cloud.start(item, req.headers.get("host", ""))
         elif body.get("action") == "forget":
@@ -661,9 +685,9 @@ def install(app, path, keys, library):
         return await read()
 
     @app.get("/oauth/callback")
-    async def back(state: str = "", code: str = "", error: str = ""):
+    async def back(state: str = "", code: str = "", error: str = "", iss: str = ""):
         try:
-            await cloud.finish(state[:200], code[:2000], error[:100])
+            await finish(state[:200], code[:4000], error[:100], iss[:500])
             title, more = "You are signed in", "Close this tab and go back to Genesis."
         except HTTPException as fault:
             title, more = "Not signed in", str(fault.detail)
@@ -675,6 +699,16 @@ def install(app, path, keys, library):
         if slot not in keys or not given.isascii() or not secrets.compare_digest(given, keys[slot]):
             raise HTTPException(403)
         body = await req.json()
+        if body.get("login") is True:
+            item = library.find(ref)
+            if not item["login"] or slot not in item["agents"]:
+                raise HTTPException(403, "The owner has not allowed this")
+            try:
+                return await logins.token(item, str(body.get("refused") or ""))
+            except Fault as fault:
+                raise HTTPException(400, str(fault)) from None
+            except httpx.HTTPError:
+                raise HTTPException(400, "The sign-in service could not be reached. Try again later.") from None
         if body.get("tool") not in TOOLS:
             raise HTTPException(404, "There is no such tool")
         return await cloud.use(slot, ref, body["tool"], body.get("args"), body.get("zone") or "UTC")

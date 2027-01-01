@@ -181,7 +181,7 @@ def picture_note(message):
 def saved_keys():
     """Everything that must never leave in a tool call or a message."""
     return [key, os.getenv("AGENT_TOKEN"), os.getenv("MODEL_KEY"), get("web",{}).get("key"),
-        *(c["token"] for c in (get("config") or {}).get("connectors",[]))]
+        *(c["token"] for c in (get("config") or {}).get("connectors",[])), *(b["access"] for b in integrations.mcp_login.borrowed.values())]
 
 
 def private(args):
@@ -193,6 +193,7 @@ def private(args):
 class Connector(BaseModel):
     policy: Literal["allow","ask","deny"]="ask"
     ref: str = ""  # its entry in the owner's connection library
+    login: bool = False  # opened with a sign-in the console keeps
     name: str = Field(default="", max_length=48)
     kind: str
     url: str

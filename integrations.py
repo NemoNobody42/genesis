@@ -8,6 +8,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 import channels
 import cloud
+import mcp_login
 import sorting
 
 TLS = httpx.create_ssl_context()  # loading certificates for every call would cost more than the call
@@ -139,13 +140,25 @@ def tool(name, desc, props, required=None):
     )
 
 
+async def opener(c, refused=""):
+    """What proves that Genesis may use this service. A sign-in is fetched fresh, a saved token goes along as it is."""
+    token = await (c["lend"](refused) if c.get("lend") else mcp_login.borrow(c, refused)) if c.get("login") else c.get("token")
+    return {"Authorization": "Bearer " + token} if token else {}
+
+
+def refused(error):
+    while isinstance(error, BaseExceptionGroup):
+        error = error.exceptions[0]
+    return isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 401
+
+
 def hints(a):
     return dict(reads=getattr(a, "readOnlyHint", None), destroys=getattr(a, "destructiveHint", None))
 
 
 async def offered(c):
     """Every tool an MCP server has, as (name, description, what it says about itself)."""
-    headers = {"Authorization": "Bearer " + c["token"]} if c.get("token") else {}
+    headers = await opener(c)
     async with (
         asyncio.timeout(25),
         httpx.AsyncClient(headers=headers, follow_redirects=False, trust_env=False, timeout=18, verify=TLS) as client,
@@ -168,14 +181,21 @@ async def call(c, name=None, args=None):
     if c["kind"] == "mcp" and name is not None and name not in c["allow"]:
         raise PermissionError
     try:
-        return await _call(c, name, args)
+        try:
+            return await _call(c, name, args)
+        except Exception as error:
+            # A sign-in can end before its time. A refused request did nothing, so it is safe to send again.
+            if not c.get("login") or not refused(error):
+                raise
+            old = await opener(c)
+            return await _call(c, name, args, await opener(c, old["Authorization"][7:]))
     except PermissionError:
         raise
     except Exception as error:
         raise problem(error) from None
 
 
-async def _call(c, name, args):
+async def _call(c, name, args, headers=None):
     kind, allow = c["kind"], c["allow"]
     if kind in cloud.KINDS:
         return cloud.specs(c) if name is None else await cloud.ask(c, name, args)
@@ -211,7 +231,7 @@ async def _call(c, name, args):
             return await channels.send(client, c, args)
     if name is None and kind == "mcp" and _listed.get(fingerprint(c), (0,))[0] > time.monotonic():
         return copy.deepcopy(_listed[fingerprint(c)][1])
-    headers = {"Authorization": "Bearer " + c["token"]} if c.get("token") else {}
+    headers = headers or await opener(c)
     async with (
         asyncio.timeout(25),
         httpx.AsyncClient(

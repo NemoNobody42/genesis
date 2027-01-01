@@ -46,14 +46,15 @@ const cloudButton = (i) =>
 let cloudWatch;
 async function signIn(id, slot) {
   const item = links.find((x) => x.id === id),
-    name = kinds[item.kind][0];
+    name = esc(item.login ? item.name : kinds[item.kind][0]);
   clearInterval(cloudWatch);
   let { accounts } = await api("cloud", { action: "start", id });
   const wait = accounts[id].waiting;
   if (!wait) return notice(accounts[id].problem || "The sign-in did not start. Try again.");
   modal.classList.remove("wide", "full");
+  const ask = item.login ? "Its own page asks whether Genesis may use your account there. Check that the address is the one you expect." : `${name} asks you to allow what you ticked. If it warns that the app is not verified, that is your own app: select Advanced, then continue.`;
   modal.innerHTML = `<div class="row between"><h2>Sign in to ${name}</h2>${btn("close", "Not now", "", "plain")}</div>
- ${wait.code ? `<p>Open the page, sign in and enter this code:</p><p class="cloud-code"><strong>${esc(wait.code)}</strong><button type="button" data-cloud-copy="${esc(wait.code)}">Copy</button></p>` : `<p>${name} asks you to allow what you ticked. If it warns that the app is not verified, that is your own app: select Advanced, then continue.</p>`}
+ ${wait.code ? `<p>Open the page, sign in and enter this code:</p><p class="cloud-code"><strong>${esc(wait.code)}</strong><button type="button" data-cloud-copy="${esc(wait.code)}">Copy</button></p>` : `<p>${ask}</p>`}
  <p><a class="button primary" href="${esc(wait.link)}" target="_blank" rel="noopener noreferrer">Open ${name}</a></p>
  <p role="status" id="cloud-state">Waiting for you to finish there.</p>
  ${wait.code ? "" : `<details class="cloud-steps"><summary>On another device?</summary><p>After you allow access, the browser shows a page that does not load. Copy its whole address and paste it here.</p><form id="cloud-paste" class="row"><input name="address" aria-label="Address of that page" required autocomplete="off"><button>Finish</button></form></details>`}`;
@@ -72,7 +73,8 @@ async function signIn(id, slot) {
       return;
     }
     notice(`Signed in${a.account ? " as " + a.account : ""}`);
-    if (slot) grantEditor(id, slot);
+    if (item.login && !item.allow.length) linkEditor(id, slot); // now its tools can be read
+    else if (slot) grantEditor(id, slot);
     else modal.close();
   }, 2000);
 }

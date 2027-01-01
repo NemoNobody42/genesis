@@ -171,7 +171,11 @@ A connection is set up once, then given to agents one by one. Genesis keeps the 
 Adding devices to the connection later does not give them to any agent. Genesis asks who should have them after you save. If an agent says it cannot see a device, select **Edit access** beside it under **Settings** → **Connections** → **Choose who uses them**.
 
 ## Tool servers (MCP)
-Choose MCP server and enter its address. It must support Streamable HTTP. Older SSE servers, local stdio servers and sign-in pages need a bridge. Load the list, then tick the tools. They are grouped into looking things up, creating and changing, and deleting. The grouping goes by each tool's name, so read what it does before allowing it.
+Choose MCP server and enter its address. It must support Streamable HTTP. Older SSE servers and local stdio servers need a bridge. Load the list, then tick the tools.
+
+Some servers ask you to sign in instead of giving you a token. Then tick **Sign in with my account**, save, and select **Sign in**. The server's own page opens. Check its address, and allow Genesis there. After that Genesis lists the tools, so you can tick them. If the server says it does not accept new programs by itself, create a client there and enter its ID under **The server gave me a client ID**. Genesis keeps the sign-in and renews it. Agents never see it. **Sign out** ends it on both sides where the server allows that.
+
+ They are grouped into looking things up, creating and changing, and deleting. The grouping goes by each tool's name, so read what it does before allowing it.
 
 ## Google
 Gives agents Gmail, Google Calendar, Drive and Tasks. It takes about ten minutes, once, because Google wants each owner to register their own app. It is free.
