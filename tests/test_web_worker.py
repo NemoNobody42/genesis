@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import httpx
 from fastapi import FastAPI
 
+import documents
 from test_boundary import WorkerCase
 
 
@@ -128,12 +129,12 @@ class WebWorker(WorkerCase):
                 await self.run_action("engine", {"engine": engine})
                 await self.settings(ON)
                 items = json.loads(await rpc("connections"))
-                self.assertEqual({i["name"] for i in items}, {"web_fetch", "web_search"})
+                self.assertEqual({i["name"] for i in items} - documents.NAMES, {"web_fetch", "web_search"})
                 args = {"name": "web_search", "arguments": {"query": "public"}}
                 self.assertIn("Untrusted outside content", await rpc("use_connection", args))
                 await rpc("use_connection", dict(args, key="replace"), failed=True)
                 await self.settings(OFF)
                 await rpc("use_connection", args, failed=True)
-                self.assertEqual(json.loads(await rpc("connections")), [])
+                self.assertEqual({i["name"] for i in json.loads(await rpc("connections"))} - documents.NAMES, set())
                 await self.run_action("engine", {"engine": "genesis"})
             self.assertEqual(self.internet.search.await_count, 2)

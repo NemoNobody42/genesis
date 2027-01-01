@@ -1,6 +1,6 @@
 """Only the signed-in owner configures destinations and capabilities."""
 
-import asyncio, copy, json, re, time
+import asyncio, base64, contextvars, copy, json, re, time
 from urllib.parse import urlsplit
 import httpx
 from mcp import ClientSession
@@ -14,6 +14,7 @@ TLS = httpx.create_ssl_context()  # loading certificates for every call would co
 LISTED = 300  # seconds an MCP server's tool list is remembered. Asking takes three requests, before every reply.
 MOST = 12000  # characters of one answer
 _listed = {}
+brought = contextvars.ContextVar("brought", default=None)  # a list that takes the files an answer came with, as (name, bytes)
 
 
 class Problem(RuntimeError):
@@ -45,7 +46,7 @@ def fingerprint(c):
 def reads(c, name, args):
     """True only for something that cannot change anything. Unsure counts as a change."""
     if c["kind"] == "ha":
-        return isinstance(args, dict) and args.get("action") == "state"
+        return isinstance(args, dict) and args.get("action") in ("state", "picture")
     if c["kind"] in cloud.KINDS:
         return cloud.reads(name)
     if c["kind"] == "api":
@@ -56,9 +57,30 @@ def reads(c, name, args):
     return False
 
 
+ENDINGS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/ogg": "ogg", "application/pdf": "pdf"}
+
+
+def carried(part):
+    """Set a file aside that came with an answer. False when nobody takes it."""
+    files, inner = brought.get(), getattr(part, "resource", None) or part
+    data, kind = getattr(inner, "data", None) or getattr(inner, "blob", None), getattr(inner, "mimeType", None) or ""
+    name = str(getattr(inner, "uri", "") or "").split("?")[0].rsplit("/", 1)[-1]
+    if files is None or not isinstance(data, str) or len(files) >= 6 or len(data) > 70_000_000:
+        return False
+    if "." not in name:
+        if kind not in ENDINGS:
+            return False
+        name = f"{name or kind.split('/')[0]}.{ENDINGS[kind]}"
+    try:
+        files.append((name, base64.b64decode(data, validate=True)))
+    except ValueError:
+        return False
+    return True
+
+
 def readable(result):
     """What an MCP tool said, without the wrapping that only programs need."""
-    parts = [p.text if getattr(p, "text", None) is not None else f"[{p.type}, not shown]" for p in result.content]
+    parts = [p.text if getattr(p, "text", None) is not None else f"[{p.type}, {'saved' if carried(p) else 'not shown'}]" for p in result.content]
     text = "\n".join(parts).strip()
     if not text and result.structuredContent:
         text = json.dumps(result.structuredContent, ensure_ascii=False)
@@ -168,17 +190,16 @@ async def _call(c, name, args):
             )
         ]
     if name is None and kind == "ha":
+        seen = any(x.startswith(("camera.", "image.")) for x in allow)
         return [
             tool(
                 "home",
-                "Read a state or control an approved light or switch",
+                "Read a state or control an approved light or switch" + (". Use picture to see what a camera shows now" if seen else ""),
                 {
                     "entity": dict(type="string", enum=allow),
                     "action": dict(
                         type="string",
-                        enum=["state", "turn_on", "turn_off"]
-                        if c.get("write")
-                        else ["state"],
+                        enum=["state", *(["turn_on", "turn_off"] if c.get("write") else []), *(["picture"] if seen else [])],
                     ),
                 },
             )
@@ -237,6 +258,13 @@ async def _call(c, name, args):
             url = url.rstrip("/") + "/api/"
             if action == "state":
                 resp = await client.get(url + "states/" + e)
+            elif action == "picture" and domain in ("camera", "image"):
+                resp = await client.get(f"{url}{domain}_proxy/{e}")
+                resp.raise_for_status()
+                if resp.headers.get("content-type", "").split(";")[0] not in ENDINGS or not resp.headers["content-type"].startswith("image/") or brought.get() is None:
+                    return "This camera gave no picture."
+                brought.get().append((e + "." + ENDINGS[resp.headers["content-type"].split(";")[0]], resp.content))
+                return "This is what it shows now."
             elif (
                 c.get("write")
                 and domain in ("light", "switch")

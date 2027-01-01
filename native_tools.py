@@ -142,6 +142,11 @@ _GENESIS = {
         ("find_pictures", "Search old pictures", "Finds pictures you sent before by what they show, their name or what was said."),
         ("view_picture", "Look at old pictures again", "Needs a model that can see, on an endpoint that allows files."),
     ],
+    "Showing things": [
+        ("show_in_chat", "Show pictures and documents", "Puts pictures, camera views and documents in its replies for you to open."),
+        ("write_document", "Write documents", "Makes reports, tables, drawings and other files you can download."),
+        ("find_documents", "Find documents", "Looks through documents it made and files you gave it."),
+    ],
     "Protocols": [
         ("create_protocol", "Create protocols", "Saves a set of steps, which it may also schedule."),
         ("run_protocol", "Run protocols", "Follows the steps of a saved protocol when you ask."),

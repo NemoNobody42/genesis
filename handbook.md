@@ -365,6 +365,22 @@ Use the **+** button, **Attach files**, or drop or paste them into the message b
 
 An endpoint must allow files before an agent can send any to it.
 
+# Pictures and documents from agents
+How agents show pictures, documents and files in the chat.
+
+Ask for it in chat, for example "Show me the front door", "Make a table of my subscriptions" or "Show me the boiler picture again". What the agent shows is under its reply. Select it to open it, and select **Download** to save it.
+
+- Pictures: Any picture in its archive, and any picture a connection gives back.
+- Cameras: Add the camera to the Home Assistant connection, then select **Edit access** beside the agent and tick it. The agent sees and shows only cameras it was given.
+- Documents it writes: Formatted text, tables, drawings and diagrams, simple pages and code. It cannot write Word, Excel or PDF files by itself.
+- Files it makes with its own tools: OpenClaw, Hermes and Antigravity agents on this computer can send pictures, PDF, Word, Excel, PowerPoint, sound and video from their workspace. They need to be allowed to run commands for this. Agents on other machines cannot send files yet.
+
+Files you attach are kept too, up to 20 MB each, so you can open them again and the agent can show them later. All documents are under **Memory**, with a search and **Delete document**. Each agent has room for 300 MB. When it is full the oldest leave first. Deleting the agent deletes them.
+
+To switch this off for a Genesis agent, open **Tools** and turn off **Show pictures and documents** and **Write documents**.
+
+What agents show appears only in Genesis. It is not sent to Telegram or other channels. Pages and drawings are shown without running anything in them. Open a downloaded page only if you trust what the agent was working with.
+
 # Old pictures
 Finding and looking again at pictures sent before.
 

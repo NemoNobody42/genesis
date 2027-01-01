@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from test_boundary import CSRF, HA, ServerCase, WorkerCase
 
 import connections
+import documents
 
 HOME = {"action": "save", "kind": "ha", "name": "House", "url": "http://localhost:8123", "token": "fake-secret", "allow": ["light.desk"], "write": True}
 
@@ -153,7 +154,8 @@ class Tools(WorkerCase):
         self.assertEqual((await self.rpc("tools/list", key="wrong")).status_code, 401)
         tools = (await self.rpc("tools/list")).json()["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["handbook", "connections", "use_connection"])
-        self.assertEqual(await self.use("connections"), ("[]", False))
+        listed, failed = await self.use("connections")
+        self.assertEqual(({i["name"] for i in json.loads(listed)} - documents.NAMES, failed), (set(), False))
         light = {"name": "c0_home", "arguments": {"entity": "light.desk", "action": "turn_on"}}
         self.assertTrue((await self.use("use_connection", light))[1])
         item = dict(HA, ref="a", name="House", policy="ask", allow=["light.desk"], write=True)

@@ -36,7 +36,7 @@ TOOLS = [
     spec("handbook", HANDBOOK, {"topic": {"type": "string", "description": "A few words. Leave empty for the list of pages."}}, []),
     spec(
         "connections",
-        "List what the owner lets you use right now: devices, services, APIs, web_fetch, web_search and other agents you may message, with the exact arguments each takes. Call this first, and again if something seems missing.",
+        "List what the owner lets you use right now: devices, services, APIs, web_fetch, web_search, ways to show the owner pictures, documents and files in the chat, and other agents you may message, with the exact arguments each takes. Call this first, and again if something seems missing.",
         {},
         [],
     ),
@@ -64,7 +64,22 @@ DOCS_FIELDS = {
 }
 
 
-def install(app, key, ready, listing, use, docs=None):
+def install(app, key, ready, listing, use, docs=None, shelf=None):
+    @app.post("/send/{code}")
+    async def send(code: str, req: Request):
+        """A file from the engine's workspace. The address was given for this one file, and works once."""
+        name = shelf.claim(code) if shelf and ready() else None
+        if not name:
+            raise HTTPException(404, "This address was used or is too old. Ask for a new one.")
+        raw = bytearray()
+        async for chunk in req.stream():
+            raw += chunk
+            if len(raw) > shelf.most:
+                raise HTTPException(413, "This file is larger than 50 MB.")
+        if not await shelf.receive(name, bytes(raw)):
+            raise HTTPException(422, "This file is empty, damaged or not what its name says.")
+        return Response("The owner can see it now.\n", media_type="text/plain")
+
     @app.post("/mcp")
     async def mcp(req: Request):
         token, given = key(), req.headers.get("authorization", "")

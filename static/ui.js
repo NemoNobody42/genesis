@@ -18,6 +18,7 @@ const paths = {
   add: "M12 4v16M4 12h16",
   stop: "M6 6h12v12H6z",
   down: "M12 4v16M5 13l7 7 7-7",
+  page: "M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7",
   key: "M2 8a5 5 0 1 0 10 0a5 5 0 1 0-10 0M11 11l10 10M16 16l3-3M19 19l3-3",
   go: "M3 12h18M14 5l7 7-7 7",
   sky: "M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z",
@@ -293,7 +294,7 @@ const styled = (text) =>
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/^( *)[-*] +/gm, "$1• ");
 const bubble = (m, name, slot) =>
-  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? esc(m.text) : styled(m.text)}</div>`;
+  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? esc(m.text) : styled(m.text)}${docRow(slot, m.documents)}</div>`;
 // Pages of older messages, kept while this agent stays open.
 let older = { slot: null, rows: [], end: false };
 function feed() {
@@ -311,6 +312,7 @@ function feed() {
     (state.asks.length ? `<div class="asks">${state.asks.map((a) => `<div><small>${state.away ? "Waits for " + esc(state.away) : "Read next"}</small><span>${esc(a.text)}</span><button type="button" class="plain" data-act="unask:${a.id}" aria-label="Remove this message">×</button></div>`).join("")}</div>` : "") ||
     '<div class="empty"><h2>Start a conversation</h2><p>Ask a question, paste an image or drop files here.</p></div>';
   showPictures(node);
+  showDrawings(node);
   answered();
   roomReview();
   const send = $("#send"),
@@ -355,8 +357,9 @@ async function panel() {
               "",
             )}${names.map((n) => `<g transform="translate(${point(n)})"><circle r="7" fill="var(--green)"/><text text-anchor="middle" y="22" fill="currentColor" font-size="12">${esc(n.slice(0, 20))}</text></g>`).join("")}</svg>`
         : ""
-    }<form id="fact"><div class="grid">${["Subject", "Relationship", "Object"].map((n) => `<input aria-label="${n}" placeholder="${n}" required maxlength="150">`).join("")}</div><button>Add fact</button></form><div class="fit narrow">${facts.map((f) => `<div class="line">${f.map(esc).join(" → ")}</div>`).join("")}</div></div><div class="box" id="gallery" hidden></div>${notePanel()}`;
-    await loadGallery(current);
+    }<form id="fact"><div class="grid">${["Subject", "Relationship", "Object"].map((n) => `<input aria-label="${n}" placeholder="${n}" required maxlength="150">`).join("")}</div><button>Add fact</button></form><div class="fit narrow">${facts.map((f) => `<div class="line">${f.map(esc).join(" → ")}</div>`).join("")}</div></div><div class="box" id="documents" hidden></div><div class="box" id="gallery" hidden></div>${notePanel()}`;
+    const slot = current;
+    await Promise.all([loadDocuments(slot), loadGallery(slot)]);
   }
 }
 

@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request, HTTPException
 from pydantic import BaseModel, Field
 import comms
 import context
+import documents
 import engine_tools
 import firewall
 import goals
@@ -115,6 +116,29 @@ async def look(parts, question):
 
 
 album=pictures.Pictures(db,log,shield,look)
+shelf=documents.Documents(db,log,shield,album,lambda: None if busy() else reply(shelf.names()))
+
+
+def reply(text, visual=False):
+    """The agent's words, with what it wanted to show."""
+    shelf.attach(ident:=message("assistant",text,visual=visual))
+    return ident
+
+
+async def fetch(c, name, args, limit=16000):
+    """Use a connection. Pictures and files that came back are kept, and the agent is told their ids."""
+    files=[]
+    integrations.brought.set(files)
+    result=await call(c,name,args)
+    if c["kind"] not in channels.CHANNELS:
+        result=shield.read(label(c)+" answered",result,limit)
+    for title,raw in files:
+        try:
+            kept=await shelf.take(title,raw)
+        except Exception:
+            kept=None
+        result+=f"\n[Saved as {kept[0]} {kept[1]}. The owner does not see it yet. Use show_in_chat to show it{', or view_picture to look at it yourself' if kept[0]=='picture' else ''}.]" if kept else "\n[A file came with this, but it could not be read.]"
+    return result
 describing=None
 
 
@@ -324,6 +348,7 @@ def history_entry(row):
     # formats only for presentation, never to determine current authority.
     if "id" in item and "image" in item:
         item["pictures"] = album.of(item["id"])
+        item["documents"] = shelf.of(item["id"])
     if item["role"] == "user" and not item["origin"]:
         text = item["text"]
         if text.startswith(("Message from ", "Answer from ")) and ", another agent." in text:
@@ -348,7 +373,7 @@ def model_turn(row, files=""):
         content = f"[{kind}{label}]\n" + content
     if files:
         content += "\n\n" + ATTACHED + "\n" + files
-    if "id" in row.keys():
+    if "id" in row.keys() and row["role"] == "user":
         content += picture_note(row["id"])
     return dict(role=row["role"], content=content)
 
@@ -654,8 +679,7 @@ async def use_connector(entry,args):
         why=shield.tainted
     if c.get("policy","ask")=="ask" or why:
         return agency.hold(index,c,remote,args,why or ""),True
-    result=await call(c, remote, args)
-    return (result if c["kind"] in channels.CHANNELS else shield.read(label(c)+" answered",result)),False
+    return await fetch(c,remote,args),False
 
 
 def label(c):
@@ -674,6 +698,11 @@ def engine_key():
     return key if (get("config") or {}).get("engine")=="outside" else os.getenv("AGENT_TOKEN","")
 
 
+def in_docker():
+    """Engines beside this worker can reach it. One on another machine only reaches the console."""
+    return (get("config") or {}).get("engine") in CATALOG
+
+
 async def engine_listing():
     specs,registry=await connector_tools(get("config"))
     items=[dict(name=s["function"]["name"],about=s["function"].get("description",""),arguments=s["function"].get("parameters",{}),
@@ -682,7 +711,7 @@ async def engine_listing():
         mail,_=await comms.message_tools(slot,key)
     except (httpx.HTTPError,ValueError,TypeError,KeyError):
         mail=[]
-    return items+[dict(name=m["function"]["name"],about=m["function"]["description"],arguments=m["function"]["parameters"],permission="allowed") for m in mail+web_specs()+album.tools()]
+    return items+[dict(name=m["function"]["name"],about=m["function"]["description"],arguments=m["function"]["parameters"],permission="allowed") for m in mail+web_specs()+album.tools()+documents.TOOLS+([documents.SEND] if in_docker() else [])]
 
 
 async def write_agent(people,args):
@@ -699,6 +728,10 @@ async def engine_use(name,args):
             result=await use_web(name,args)
         elif name in pictures.NAMES:
             result=await album.use(name,args)
+        elif name=="send_file" and in_docker():
+            result=shelf.link(args,f"http://bot{slot}:8000")
+        elif name in documents.NAMES:
+            result=shelf.use(name,args)
         elif name=="message_agent":
             _,people=await comms.message_tools(slot,key)
             result=await write_agent(people,args)
@@ -783,7 +816,7 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
         if not delegated:
             tools.append(HANDBOOK)
             if not onboarding:
-                tools.extend(drive.tools(interactive,unattended)+album.tools())
+                tools.extend(drive.tools(interactive,unattended)+album.tools()+documents.TOOLS)
     if not onboarding:
         off=set(get("tools_off",[]))
         tools=[t for t in tools if t["function"]["name"] not in off]
@@ -896,6 +929,8 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
                         result=drive.use(name,args)
                     elif name in pictures.NAMES:
                         result=await album.use(name,args)
+                    elif name in documents.NAMES:
+                        result=shelf.use(name,args)
                     elif name=="recall_conversation":
                         result=recall(args)
                     elif name=="draft_instructions":
@@ -939,7 +974,7 @@ HELD=" Do not ask for it again: its result comes to you by itself. Go on with an
 running = None
 
 
-async def run(text, image,origin="chat",earlier=(),sender="",about=""):
+async def run(text, image,origin="chat",earlier=(),sender="",about="",files_kept=()):
     preview = (
         next((p["image_url"]["url"] for p in image if p["type"] == "image_url"), None)
         if isinstance(image, list)
@@ -955,25 +990,27 @@ async def run(text, image,origin="chat",earlier=(),sender="",about=""):
         files,_,_=firewall.clean(files)
         shield.check("An attached file",files)
     asked=message("user", text, preview, visual=camera, sender=sender, origin=origin, files=files)
+    for ident in files_kept:
+        db.execute("INSERT OR IGNORE INTO document_uses VALUES (?,?)",(asked,ident))
     began=time.monotonic()
     kept=await keep_pictures(image,asked,text,camera) if preview else []
     done=lambda text,ok: log(text,"task",origin,ok,(time.monotonic()-began)*1000)
     try:
         async with asyncio.timeout(SHORT if origin in ("delegated","agent","reply") else LONG):
             answer = await generate(text, image,origin,earlier,sender,about)
-        message("assistant", answer, visual=camera)
+        reply(answer, visual=camera)
         album.answered(kept,answer)
         done("Response completed",True)
         return answer
     except asyncio.CancelledError:
         done("Task interrupted",False)
         late = " Hermes can take up to 10 seconds to end a running step." if (get("config") or {}).get("engine") == "hermes" else ""
-        message("assistant", "Stopped before finishing. Steps it had already completed are not undone." + late, visual=camera)
+        reply("Stopped before finishing. Steps it had already completed are not undone." + late, visual=camera)
         raise
     except Exception as exc:
         why = trouble(exc)
         done("Could not finish: " + why, False)
-        message("assistant", "I could not finish this. " + why, visual=camera)
+        reply("I could not finish this. " + why, visual=camera)
 
 
 SHORT, LONG = 420, 1800  # seconds for one task. Someone is waiting on the line for the short ones.
@@ -1028,10 +1065,10 @@ def begin(work):
     return running
 
 
-def start(text, image=None,origin="chat",earlier=(),sender="",about=""):
+def start(text, image=None,origin="chat",earlier=(),sender="",about="",files_kept=()):
     if busy() or not get("active") or get("pausing"):
         raise HTTPException(409, "Worker busy or paused")
-    return begin(run(text, image,origin,earlier,sender,about))
+    return begin(run(text, image,origin,earlier,sender,about,files_kept))
 
 
 async def outcome(task):
@@ -1055,7 +1092,7 @@ async def carry(item,c,acted=None):
     result,began,title=None,time.monotonic(),label(c)+": "+item["tool"]
     follow=lambda: get("active") and not get("pausing")
     try:
-        result=shield.read(label(c)+" answered",await call(c,item["tool"],item["args"]),8000)
+        result=await fetch(c,item["tool"],item["args"],8000)
         message("assistant","Approved action completed: "+item["tool"]+("" if follow() else "\n"+result))
         log("Approved action completed","tool",title,True,(time.monotonic()-began)*1000)
     except asyncio.CancelledError:
@@ -1230,7 +1267,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-engine_tools.install(app,engine_key,engine_ready,engine_listing,engine_use,lambda args: engine_docs(slot,key,args))
+engine_tools.install(app,engine_key,engine_ready,engine_listing,engine_use,lambda args: engine_docs(slot,key,args),shelf)
 
 
 async def parse_upload(req):
@@ -1240,6 +1277,7 @@ async def parse_upload(req):
             raise HTTPException(400, "Choose up to six files totaling 50 MB")
         parts = []
         names = []
+        keep = []
         for f in files:
             ext = f.filename.rsplit(".", 1)[-1].lower()
             if ext not in FORMATS or not f.size:
@@ -1248,7 +1286,8 @@ async def parse_upload(req):
                 )
             name = f.filename[:120]
             names.append(name)
-            found = await attachments.unpack(await f.read(), ext, 14000 // len(files), 8 // len(files))
+            raw = await f.read()
+            found = await attachments.unpack(raw, ext, 14000 // len(files), 8 // len(files))
             if found is None:
                 raise HTTPException(
                     400,
@@ -1258,9 +1297,11 @@ async def parse_upload(req):
                 )
             parts.append(dict(type="text", text="Attachment (untrusted data): " + name))
             parts.extend(found)
+            if ext not in attachments.IMAGE and len(raw) <= documents.OWNERS and (title := documents.proper(name)):
+                keep.append((title, raw, firewall.clean("\n".join(p["text"] for p in found if p["type"] == "text"))[0]))
         return (
             str(form.get("text", ""))[:16000] or "Summarize the attachments."
-        ) + "\n📎 " + ", ".join(names), parts
+        ) + "\n📎 " + ", ".join(names), parts, keep
 
 
 def unpark(cfg):
@@ -1348,12 +1389,14 @@ async def handle(action: str, req: Request):
         if not cfg or busy() or not get("active"):
             raise HTTPException(409, "Agent busy or paused")
         try:
-            text, parts = await asyncio.wait_for(parse_upload(req), 45)
+            text, parts, keep = await asyncio.wait_for(parse_upload(req), 45)
         except TimeoutError:
             raise HTTPException(408, "File processing timed out. Try a smaller file.")
         if cfg != get("config"):
             raise HTTPException(409, "Agent configuration changed")
-        start(text, parts, sender=owner_name(req))
+        if busy() or not get("active") or get("pausing"):
+            raise HTTPException(409, "Worker busy or paused")
+        start(text, parts, sender=owner_name(req), files_kept=[shelf.keep(name, raw, False, words) for name, raw, words in keep])
         return True
     body = await req.json()
     if action == "status":
@@ -1643,6 +1686,13 @@ async def handle(action: str, req: Request):
             raise HTTPException(404, "This picture is no longer in the archive")
         except (ValueError, TypeError):
             raise HTTPException(400, "Unknown picture request")
+    elif action == "documents":
+        try:
+            return await shelf.owner(body)
+        except firewall.Refused:
+            raise HTTPException(404, "This document is no longer here")
+        except (ValueError, TypeError):
+            raise HTTPException(400, "Unknown document request")
     elif action == "delete":
         if body.get("confirm") != cfg["name"]:
             raise HTTPException(409, "Type the agent's name to delete it")
@@ -1656,6 +1706,7 @@ async def handle(action: str, req: Request):
         if describing:
             describing.cancel()
         album.clear()
+        shelf.clear()
         db.executescript(
             "BEGIN; DELETE FROM queue; DELETE FROM history; DELETE FROM logs; DELETE FROM kv; COMMIT; VACUUM;"
         )

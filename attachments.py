@@ -179,7 +179,10 @@ def squeeze(raws):
             with Image.open(io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as im:
                 if im.width * im.height > 40000000:
                     raise ValueError
-                im = ImageOps.exif_transpose(im).convert("RGB")
+                im = ImageOps.exif_transpose(im)
+                if im.mode in ("RGBA", "LA") or "transparency" in im.info:  # a chart without a background is meant for paper
+                    im = Image.alpha_composite(Image.new("RGBA", im.size, "white"), im.convert("RGBA"))
+                im = im.convert("RGB")
                 im.thumbnail((1280, 1280))
                 dst = io.BytesIO()
                 im.save(dst, "WEBP", quality=78, method=4)

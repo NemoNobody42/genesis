@@ -38,6 +38,7 @@ class Book(unittest.TestCase):
             "sign in to google antigravity ai pro plan": "Choosing an engine",
             "let the overseer change hermes settings": "Overseer access",
             "ollama endpoint": "Models and endpoints",
+            "show me a picture from the camera in chat": "Pictures and documents from agents",
             "agent does not answer": "Troubleshooting: The agent does not answer",
             "stop it from working": "Pause, Stop and status",
             "how to write good instructions": "Writing instructions",

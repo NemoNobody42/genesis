@@ -58,7 +58,7 @@ function drawGallery() {
   node.hidden = !g.count;
   if (!g.count) return;
   if (!node.firstChild)
-    node.innerHTML = `<div class="row between head"><h2>Pictures</h2><small data-used></small></div><p>Every picture you sent, kept small. The agent can search them and look again.</p><form id="gallery-search" class="row" role="search"><input name="q" type="search" maxlength="200" aria-label="Search pictures" placeholder="What does it show?"><button>Search</button></form><div class="gallery"></div><div class="row"><button type="button" data-shot-more>Show older</button></div>`;
+    node.innerHTML = `<div class="row between head"><h2>Pictures</h2><small data-used></small></div><p>Every picture you sent or the agent was given, kept small. The agent can search them and look again.</p><form id="gallery-search" class="row" role="search"><input name="q" type="search" maxlength="200" aria-label="Search pictures" placeholder="What does it show?"><button>Search</button></form><div class="gallery"></div><div class="row"><button type="button" data-shot-more>Show older</button></div>`;
   node.querySelector("[data-used]").textContent = `${g.count} ${g.count === 1 ? "picture" : "pictures"}, ${Math.max(0.1, g.used / 1e6).toFixed(1)} MB of ${Math.round(g.room / 1e6)} MB`;
   node.querySelector(".gallery").innerHTML = g.rows.map((r) => pictureTag(g.slot, r, 130, (r.about || r.name || "picture").slice(0, 120))).join("") || "<p>No picture matches. Try other words.</p>";
   node.querySelector("[data-shot-more]").hidden = !g.more;

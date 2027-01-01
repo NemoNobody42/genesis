@@ -215,6 +215,10 @@ An agent's **Tools** tab has a switch for everything it can do.
 
 An OpenClaw or Hermes tool acts without Genesis approvals. **Run shell commands** in particular lets the agent change its own engine's settings and tools. It stays inside that engine's container and cannot approve Genesis requests. Web pages can contain text written to mislead an agent, so think twice before combining internet access with powerful tools.
 
+### Pictures and documents from agents
+
+Agents can show pictures, camera views, tables, drawings, documents and files under their replies. Select one to open or download it. All of them are listed under **Memory**. Cameras come from the Home Assistant connection, one by one. The handbook page "Pictures and documents from agents" has the details.
+
 ### Connections
 
 Open **Settings → Connections** to set up a service once, then select **Give access** beside an agent. Tick the tools or devices that agent may use, and choose **Ask me each time** or **Allowed**. Nothing is ticked until you choose it, and two agents can have different tools from the same connection. A web API is a single address, so there is only the permission to choose.
