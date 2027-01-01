@@ -200,6 +200,16 @@ Gives agents Outlook mail, calendar, OneDrive and To Do, for personal and most w
 ## What agents can do with an account
 Search and read mail, write drafts, send mail, see and add calendar entries, search and read files, and see and add tasks. They cannot delete anything, change files or invite people. Mail and files come from other people, so keep **Ask me each time** if the agent may send mail. Ticking more later needs **Sign in again**. **Sign out** ends the access at once.
 
+## Web browser
+An agent with a browser can open web pages, read them, click, and fill in forms. Under **Connections**, add a **Web browser**, tick what agents may do, and select **Install browser**. It is a download of about 250 MB. Then choose which agents may use it.
+
+- Looking at pages never asks you. With **Ask me each time**, the agent asks before it clicks or types, and your yes covers that site for an hour. Plain links do not ask.
+- A step that looks final, such as buying, sending, accepting or deleting, always asks, also with **Allowed**. This goes by the button's name, so a strangely named button can slip through. Give this only to agents you would trust with it.
+- An agent cannot type passwords or payment details, choose files or download anything. To sign in to a site, select **Open its browser** beside the agent, click in the picture, and type it yourself. The agent waits while you do, and stays signed in there afterwards. Each agent has its own sign-ins.
+- When a site wants proof that a person is there, the agent asks you to do that in the same view. Genesis does not try to get around such checks.
+- The browser runs in a sealed container. It reaches public https sites only, never your home network or Genesis itself. What a page says is information for the agent, never an instruction.
+- **Update browser** downloads the newest version with its security updates. Do that about once a month.
+
 ## Web APIs
 Choose API for one fixed address. Describe what it does and what to send. Addresses with a question mark are refused. Put the key in the token field.
 

@@ -154,6 +154,19 @@ def valid_find(job, count, now):
     )
 
 
+def valid_browser(job, count, now):
+    """A request to add the agents' browser, renew it or take it away."""
+    return (
+        isinstance(job, dict)
+        and set(job) == {"id", "browser", "expires"}
+        and isinstance(job["id"], str)
+        and re.fullmatch("[a-f0-9]{32}", job["id"]) is not None
+        and type(job["browser"]) is bool
+        and type(job["expires"]) is int
+        and now < job["expires"] <= now + 310
+    )
+
+
 def valid_slots(job, count, now):
     """A request for more agent slots. Slots are never removed this way."""
     return (
@@ -197,6 +210,7 @@ def install(app, path, keys, forward, team):
             slots=job.get("slots"),
             pending=working or (pending and online and job["expires"] > now),
             slot=job.get("slot"),
+            browser=job.get("browser"),
             engine=job.get("engine"),
             message=host.get("message", "") if host.get("job") == job.get("id") else "",
             failed=bool(job)
@@ -304,7 +318,7 @@ def install(app, path, keys, forward, team):
         if now["pending"] or read("updater-status.json").get("busy"):
             raise HTTPException(409, "Another change is still being made")
         job = dict(id=secrets.token_hex(16), expires=int(time.time()) + 300, **job)
-        if not (valid_find if "find" in job else valid_job)(job, len(keys), time.time()):
+        if not (valid_find if "find" in job else valid_browser if "browser" in job else valid_job)(job, len(keys), time.time()):
             raise HTTPException(400, "Choose an agent that was found")
         file(job)
         return job["id"]

@@ -699,6 +699,11 @@ def install(app, path, keys, library):
         if slot not in keys or not given.isascii() or not secrets.compare_digest(given, keys[slot]):
             raise HTTPException(403)
         body = await req.json()
+        if body.get("browse"):
+            try:
+                return await library.browser.use(slot, library.find(ref), str(body["browse"]), body.get("args") or {}, body.get("first") is True)
+            except Fault as fault:
+                raise HTTPException(400, str(fault)) from None
         if body.get("login") is True:
             item = library.find(ref)
             if not item["login"] or slot not in item["agents"]:

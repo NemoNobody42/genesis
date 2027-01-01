@@ -15,6 +15,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from fastapi import HTTPException
 
+import browser
 import channels
 import cloud
 import integrations
@@ -24,7 +25,7 @@ HIDDEN = "********"
 FIELDS = ("name", "kind", "url", "token", "allow", "method", "description", "write", "login")
 LIMIT = 12  # connections for one agent
 MOST = 400  # items on one connection
-TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API", **{k: v[0] for k, v in channels.CHANNELS.items()}, **{k: v[0] for k, v in cloud.KINDS.items()}}
+TITLES = {"ha": "Home Assistant", "mcp": "MCP server", "api": "Web API", **{k: v[0] for k, v in channels.CHANNELS.items()}, **{k: v[0] for k, v in cloud.KINDS.items()}, browser.KIND: "Web browser"}
 
 
 def reachable(url, kind=""):
@@ -50,6 +51,7 @@ class Library:
         self.lock = asyncio.Lock()
         self.cloud = None  # sign-ins, see cloud.py
         self.logins = None  # and mcp_login.py
+        self.browser = None  # see browser.py
 
     def save(self):
         temp = self.path.with_suffix(".tmp")
@@ -58,7 +60,7 @@ class Library:
         temp.replace(self.path)
 
     def public(self):
-        return [{**i, "token": HIDDEN if i["token"] else "", **({"account": self.desk(i).about(i)} if self.desk(i) else {})} for i in self.items]
+        return [{**i, "token": HIDDEN if i["token"] else "", **({"account": self.desk(i).about(i)} if self.desk(i) else {}), **({"browser": self.browser.about()} if i["kind"] == browser.KIND and self.browser else {})} for i in self.items]
 
     def desk(self, item):
         """Who keeps the sign-in of this connection, if it has one."""
@@ -112,6 +114,8 @@ class Library:
                     self.cloud.check(item["kind"], body)
             if item["login"]:
                 item["token"] = ""
+            if item["kind"] == browser.KIND:
+                item.update(url=browser.ADDRESS, token="")
             if item["token"] == HIDDEN:
                 # A stored credential never follows a changed address.
                 if not old or (old["url"], old["kind"]) != (item["url"], item["kind"]):
@@ -130,6 +134,8 @@ class Library:
         """What a service offers, so the owner can tick items instead of typing them."""
         if body.get("kind") in cloud.KINDS:
             return cloud.menu()
+        if body.get("kind") == browser.KIND:
+            return browser.menu()
         item, old = self.build({**body, "allow": []})
         if item["login"]:
             if not old or not old["login"] or old["url"] != item["url"]:

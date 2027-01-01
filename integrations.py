@@ -7,6 +7,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 import channels
+import browser
 import cloud
 import mcp_login
 import sorting
@@ -50,6 +51,8 @@ def reads(c, name, args):
         return isinstance(args, dict) and args.get("action") in ("state", "picture")
     if c["kind"] in cloud.KINDS:
         return cloud.reads(name)
+    if c["kind"] == browser.KIND:
+        return browser.reads(name)
     if c["kind"] == "api":
         return c.get("method", "GET") == "GET"
     if c["kind"] == "mcp":
@@ -104,6 +107,8 @@ def validate(c):
         return channels.validate(c)
     if c.get("kind") in cloud.KINDS:
         return cloud.validate(c)
+    if c.get("kind") == browser.KIND:
+        return browser.validate(c)
     if c.get("token") and not re.fullmatch("[!-~]+", c["token"]):
         raise ValueError("Invalid credential")
     u = urlsplit(c["url"])
@@ -189,7 +194,7 @@ async def call(c, name=None, args=None):
                 raise
             old = await opener(c)
             return await _call(c, name, args, await opener(c, old["Authorization"][7:]))
-    except PermissionError:
+    except (PermissionError, browser.Hold):
         raise
     except Exception as error:
         raise problem(error) from None
@@ -197,6 +202,8 @@ async def call(c, name=None, args=None):
 
 async def _call(c, name, args, headers=None):
     kind, allow = c["kind"], c["allow"]
+    if kind == browser.KIND:
+        return browser.specs(c) if name is None else await browser.ask(c, name, args)
     if kind in cloud.KINDS:
         return cloud.specs(c) if name is None else await cloud.ask(c, name, args)
     if name is None and kind in channels.CHANNELS:

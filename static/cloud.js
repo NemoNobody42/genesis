@@ -19,6 +19,11 @@ const cloudHelp = (kind) =>
 const cloudFields = (i) =>
   `<div data-for="google microsoft"><details class="cloud-steps" ${i.account ? "" : "open"}><summary>How to get these</summary><div id="cloud-help"></div></details><label><span id="app-label"></span><input name="app" required autocomplete="off" spellcheck="false" value="${esc(i.account?.app || "")}"></label><label><span id="extra-label"></span><input name="extra" autocomplete="off" spellcheck="false" value="${esc(i.account?.extra || "")}"></label></div>`;
 function cloudForm(f, kind) {
+  if (kind === "browser") {
+    f.querySelector("[data-discover]").hidden = true;
+    f.menu = f.loaded = true;
+    return api("connections", { action: "discover", kind }).then((list) => f.isConnected && f.menu && f.box.show(list), (err) => notice(err.message));
+  }
   if (!cloudKinds.includes(kind)) {
     if (f.menu) f.box.show([]);
     f.menu = false;

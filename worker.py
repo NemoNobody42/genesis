@@ -697,9 +697,18 @@ async def use_connector(entry,args):
     index,c,remote=entry
     if c["kind"] in channels.CHANNELS and (fault:=channels.problem(c,args)):
         return fault,False
+    browsing=c["kind"]==integrations.browser.KIND
+    if browsing:
+        args={k:v for k,v in args.items() if k not in ("approved","page","what")}  # only Genesis says these
     why=shield.leaving(args,saved_keys())
     if shield.tainted and not integrations.reads(c,remote,args):
         why=shield.tainted
+    if browsing and not (why and integrations.reads(c,remote,args)):
+        # Looking is free. For the rest the console knows the page, and says what needs the owner.
+        try:
+            return await fetch(c,remote,{**args,"first":True} if why else args),False
+        except integrations.browser.Hold as held:
+            return agency.hold(index,c,remote,held.args_,"; ".join(filter(None,[why,held.why]))),True
     if c.get("policy","ask")=="ask" or why:
         return agency.hold(index,c,remote,args,why or ""),True
     return await fetch(c,remote,args),False
@@ -729,7 +738,7 @@ def in_docker():
 async def engine_listing():
     specs,registry=await connector_tools(get("config"))
     items=[dict(name=s["function"]["name"],about=s["function"].get("description",""),arguments=s["function"].get("parameters",{}),
-        permission="needs the owner's approval each time" if registry[s["function"]["name"]][1].get("policy","ask")=="ask" else "allowed") for s in specs]
+        permission="allowed" if registry[s["function"]["name"]][1]["kind"]==integrations.browser.KIND and integrations.reads(*registry[s["function"]["name"]][1:],{}) else "needs the owner's approval each time" if registry[s["function"]["name"]][1].get("policy","ask")=="ask" else "allowed") for s in specs]
     try:
         mail,_=await comms.message_tools(slot,key)
     except (httpx.HTTPError,ValueError,TypeError,KeyError):
@@ -1140,7 +1149,7 @@ async def carry(item,c,acted=None):
     result,began,title=None,time.monotonic(),label(c)+": "+item["tool"]
     follow=lambda: get("active") and not get("pausing")
     try:
-        result=await fetch(c,item["tool"],item["args"],8000)
+        result=await fetch(c,item["tool"],{**item["args"],"approved":True} if c["kind"]==integrations.browser.KIND else item["args"],8000)
         message("assistant","Approved action completed: "+item["tool"]+("" if follow() else "\n"+result))
         log("Approved action completed","tool",title,True,(time.monotonic()-began)*1000)
     except asyncio.CancelledError:

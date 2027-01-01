@@ -28,7 +28,7 @@ import host_usage
 import adopt
 import update_host
 import vitals
-from engines import CATALOG, names, valid_find, valid_job, valid_slots
+from engines import CATALOG, names, valid_browser, valid_find, valid_job, valid_slots
 
 ROOT = Path(__file__).resolve().parent
 WINDOWS = os.name == "nt"
@@ -40,6 +40,7 @@ COMPOSE = (
 )
 TOKEN = DATA / ".helper"
 CHOICES = DATA / ".engines"
+BROWSER = DATA / ".browser"
 RECEIPT = DATA / ".helper-last"
 UPDATED = DATA / ".update-last"
 IMAGE = os.getenv("GENESIS_IMAGE", "genesis-windows:local") if WINDOWS else "genesis:local"
@@ -188,7 +189,31 @@ def wipe(slot, say):
             run("docker", "volume", "rm", volume, timeout=60)
 
 
+def browser(wanted, say):
+    """Add the agents' browser, or build it anew with the latest security updates. Or take it away."""
+    had = BROWSER.exists()
+    try:
+        if wanted:
+            BROWSER.write_text("1")
+            say("Downloading the browser, about 200 MB")
+            run("docker", "build", "--pull", "--no-cache", "-t", "genesis-browser:local", str(ROOT / "chromium"), timeout=3600)
+            say("Starting the browser")
+        else:
+            BROWSER.unlink(missing_ok=True)
+            say("Removing the browser")
+        apply()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        if had:
+            BROWSER.write_text("1")
+        else:
+            BROWSER.unlink(missing_ok=True)
+        apply()
+        raise
+
+
 def perform(job, say):
+    if "browser" in job:
+        return browser(job["browser"], say)
     if "slots" in job:
         say("Making room for more agents")
         return set_slots(job["slots"])
@@ -393,6 +418,7 @@ def watch(token):
         try:
             if report.state.get("vitals", {}).get("t", 0) < time.time() - 60:
                 report.state["vitals"] = vitals.measure(DATA)
+            report.state["browser"] = BROWSER.exists()
             answer = report.send()
             job = answer["job"]
             kind = job if isinstance(job, dict) else {}
@@ -401,7 +427,7 @@ def watch(token):
                 print("Update to", new["tag"], flush=True)
                 report.update(new)
                 continue
-            valid = valid_slots if "slots" in kind else valid_find if "find" in kind else valid_job
+            valid = valid_slots if "slots" in kind else valid_find if "find" in kind else valid_browser if "browser" in kind else valid_job
             if time.time() > forget:
                 report.state.pop("found", None)
             if valid(job, slots(), time.time()) and job["id"] != report.state.get("done"):

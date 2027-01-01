@@ -163,6 +163,22 @@ for i in range(count):
         MODEL="genesis",
         MODEL_KEY=keys["inference" + str(i)],
     )
+if P(".browser").exists():
+    # Agents' web browser. Its only neighbour is the console, and the network has no way out. See browser.py.
+    networks["browser"] = {"internal": True}
+    services["console"]["networks"].append("browser")
+    services["browser"] = dict(
+        image="genesis-browser:local",
+        build=str(P(__file__).resolve().parent / "chromium"),
+        restart="unless-stopped",
+        networks=["browser"],
+        read_only=True,
+        tmpfs=["/tmp:size=512m,mode=1777"],
+        cap_drop=["ALL"],
+        security_opt=["no-new-privileges:true"],
+        pids_limit=512,
+        mem_limit="1536m",
+    )
 for slot, engine in chosen.items():
     entry = CATALOG[engine]
     name = names(slot, engine)

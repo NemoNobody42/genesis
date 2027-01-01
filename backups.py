@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 NAME = re.compile(r"genesis-backup-\d{8}-\d{6}\.zip")
-SETTINGS = (".env", ".keys", ".password", ".engines", "compose.yaml")
+SETTINGS = (".env", ".keys", ".password", ".engines", ".browser", "compose.yaml")
 DEFAULT = dict(on=False, folder="", at="03:30", keep=7, asked="")
 RETRY = 3600
 SPARE = 2_000_000_000  # bytes that stay free on the drive
