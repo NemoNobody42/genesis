@@ -26,6 +26,7 @@ import backups
 import host_usage
 import adopt
 import update_host
+import vitals
 from engines import CATALOG, names, valid_find, valid_job, valid_slots
 
 ROOT = Path(__file__).resolve().parent
@@ -380,6 +381,8 @@ def watch(token):
     print("Genesis helper is running", flush=True)
     while current(token):
         try:
+            if report.state.get("vitals", {}).get("t", 0) < time.time() - 60:
+                report.state["vitals"] = vitals.measure(DATA)
             answer = report.send()
             job = answer["job"]
             kind = job if isinstance(job, dict) else {}

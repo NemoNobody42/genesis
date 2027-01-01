@@ -25,6 +25,7 @@ else:
         guided_state.wake()  # and finish an agent that was being created
         updates_state.wake()
         push_state.wake()
+        vitals_state.wake()
         yield
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -417,6 +418,8 @@ else:
         return remembered.get(who, 0) > time.time() or any(digest(t) == who and end > time.time() for t, end in sessions.items())
 
     push_state = push.install(app, Path("/state"), digest, still_signed_in, bots)
+    import vitals
+    vitals_state = vitals.install(app, Path("/state/vitals.json"), backup_state, push_state.tell)
 
     @app.get("/api/templates")
     async def templates():

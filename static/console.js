@@ -288,7 +288,7 @@ function paintHome() {
     active
       .filter((b) => b.pending && waiting[b.id])
       .map((b) => `<h3>${esc(b.name)}</h3>` + cards(b.id, waiting[b.id]))
-      .join("") + mailCards() + updateCard() || "<p>Nothing is waiting on you.</p>",
+      .join("") + mailCards() + updateCard() + warningCards() || "<p>Nothing is waiting on you.</p>",
   );
   put("#models", modelList());
   put("#usage", usageView(active));
@@ -304,8 +304,18 @@ function paintHome() {
 // The host helper measures only while this screen is open.
 let usage = null;
 async function readUsage() {
-  [usage, mail, release] = await Promise.all([api("usage"), api("comms?brief=1"), api("updates")]);
+  [usage, mail, release, warnings] = await Promise.all([api("usage"), api("comms?brief=1"), api("updates"), api("warnings")]);
 }
+// A full disk, too little memory or a failed backup. Hiding one lasts until it happens again.
+let warnings = [];
+const warningCards = () =>
+  warnings.map((w) => `<article class="box review"><h3>${esc(w.title)}</h3><p>${esc(w.text)}</p><div class="row">${w.id === "backup" ? btn("settings", "Open settings") : ""}<button type="button" data-warning="${esc(w.id)}">Hide</button></div></article>`).join("");
+document.addEventListener("click", async (e) => {
+  const button = e.target.closest("[data-warning]");
+  if (!button) return;
+  warnings = await api("warnings", { hide: button.dataset.warning }).catch(() => warnings);
+  if (current === null) paintHome();
+});
 const amount = (n) =>
   n < 1000
     ? String(n)

@@ -312,6 +312,17 @@ Open **Settings** → **Notifications on this device** and select **Turn on**. D
 
 An agent can also write to you itself through Telegram, email and others. See Channels.
 
+# Warnings
+What Genesis tells you before something breaks.
+
+A card shows on Overview, and a notification is sent if those are on, when:
+
+- The disk Genesis is on is nearly full: less than 20 GB or a tenth is free, and again below 5 GB.
+- The computer has had less than 1 GB of memory free for five minutes. Close programs, or pause an agent.
+- The last backup did not work. The card says why.
+
+**Hide** puts a card away until the same thing happens again. The same warning is not repeated within six hours.
+
 # Questions from agents
 When an agent needs you to choose.
 
