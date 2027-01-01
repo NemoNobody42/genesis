@@ -26,7 +26,7 @@ async function pickEngine(slot) {
   };
   modal.innerHTML = `<div class="row between"><h2>What should ${esc(b.name)} run on?</h2>${btn("close", "Close", "", "plain")}</div>
  <p>Chat history and connections stay with the agent.</p>
- ${b.engine!=="genesis"&&b.engine===b.gateway?`<div class="setting"><div><h3>Sync from Genesis</h3><p>Restore the default model route and Genesis tool connection. This restarts only this engine. Native tools, channels and skills stay as configured.</p></div><div class="row"><button type="button" data-sync-review="${b.id}">Review engine settings</button><button type="button" data-sync-engine="${b.id}" ${engineState.can_sync&&!engineState.pending&&!b.busy?"":"disabled"}>Sync settings</button></div></div>`:""}
+ ${b.engine!=="genesis"&&b.engine===b.gateway&&!hasAccount(b.engine)?`<div class="setting"><div><h3>Sync from Genesis</h3><p>Restore the default model route and Genesis tool connection. This restarts only this engine. Native tools, channels and skills stay as configured.</p></div><div class="row"><button type="button" data-sync-review="${b.id}">Review engine settings</button><button type="button" data-sync-engine="${b.id}" ${engineState.can_sync&&!engineState.pending&&!b.busy?"":"disabled"}>Sync settings</button></div></div>`:""}
  ${[own, ...engineState.catalog].map((e) => engineOption(b, e)).join("")}
  ${engineState.online ? "" : '<p class="warn">The Genesis helper is not running, so nothing new can be installed. On Windows, run Start Genesis. On Linux, run <b>python3 engine_host.py start</b> in the Genesis folder.</p>'}
  ${outsideChoices(b)}`;

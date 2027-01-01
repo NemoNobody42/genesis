@@ -126,16 +126,20 @@ async function useOutside(button) {
   if (current === slot) await load(slot);
 }
 // Questions from a program while it works.
+const asked = (list, slot) => {
+  const b = list.find((x) => x.id === slot);
+  return b?.outside?.permits || b?.permits || [];
+};
 const permitCards = (slot) =>
-  (bots.find((b) => b.id === slot)?.outside?.permits || [])
+  asked(bots, slot)
     .map(
-      (p) => `<article class="box review"><h3>${esc(p.title)}</h3><p>${esc(runsOn(slot))} wants to do this there. It waits for your answer until ${date(p.expires)}.</p>${p.details ? `<pre>${esc(p.details)}</pre>` : ""}${p.why ? `<p class="why">Look closely: ${esc(p.why)}.</p>` : ""}
+      (p) => `<article class="box review"><h3>${esc(p.title)}</h3><p>${esc(runsOn(slot))} wants to do this ${bots.find((b) => b.id === slot)?.outside ? "there" : "in its sealed container"}. It waits for your answer until ${date(p.expires)}.</p>${p.details ? `<pre>${esc(p.details)}</pre>` : ""}${p.why ? `<p class="why">Look closely: ${esc(p.why)}.</p>` : ""}
  <div class="row"><button type="button" class="primary" data-station="permit" data-id="${p.id}" data-slot="${slot}" data-allow="1">Allow once</button><button type="button" data-station="permit" data-id="${p.id}" data-slot="${slot}">Deny</button></div></article>`,
     )
     .join("");
 async function checkPermits() {
   const slot = current,
-    ids = (list) => (list.find((b) => b.id === slot)?.outside?.permits || []).map((p) => p.id).join(),
+    ids = (list) => asked(list, slot).map((p) => p.id).join(),
     before = ids(bots),
     next = await api("bots");
   if (current !== slot) return;

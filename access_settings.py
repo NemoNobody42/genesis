@@ -5,7 +5,7 @@ import time
 from types import SimpleNamespace
 from fastapi import HTTPException
 import native_tools
-from engines import CATALOG, valid_controls
+from engines import adjustable, valid_controls
 
 
 def install(app, root, keys, forward):
@@ -72,7 +72,7 @@ def install(app, root, keys, forward):
                     raise HTTPException(400,"Check the tools")
                 await call(slot,"own-tools",changes)
             return await show_access(slot)
-        if not bot.get("name") or engine not in CATALOG or bot.get("gateway") != engine:
+        if not bot.get("name") or not adjustable(engine) or bot.get("gateway") != engine:
             raise HTTPException(409,"Open the active engine first")
         state, busy = status(slot)
         if not state["online"]:

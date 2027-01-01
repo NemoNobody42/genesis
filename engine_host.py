@@ -227,7 +227,7 @@ def perform(job, say):
         return
     before = choices()
     title = CATALOG[engine]["title"] if engine else ""
-    if engine:
+    if engine and not CATALOG[engine].get("ours"):
         image = importlib.import_module(CATALOG[engine]["module"]).IMAGE
         present = subprocess.run(
             ["docker", "image", "inspect", image],

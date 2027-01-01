@@ -415,6 +415,8 @@ else:
                         "pending": (data.get("pending") or 0) + len(asks) + sum(c["state"] == "asked" for c in changes)}
             if data.get("name") and (where := machine_state.about(i)):
                 data = {**data, "outside": where, "pending": (data.get("pending") or 0) + len(where["permits"])}
+            elif data.get("name") and (asked := machine_state.waiting(i)):
+                data = {**data, "permits": asked, "pending": (data.get("pending") or 0) + len(asked)}
             result.append(dict(id=i, **data))
         return result
 

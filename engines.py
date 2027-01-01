@@ -14,6 +14,8 @@ from types import SimpleNamespace
 
 import native_tools
 
+# "panel" is an engine's own settings page. One without it has no settings to read or change here.
+# "ours" means it runs in Genesis' own image, so there is none to download.
 CATALOG = {
     "openclaw": dict(
         title="OpenClaw",
@@ -35,6 +37,15 @@ CATALOG = {
         model="hermes-agent",
         size="5.9 GB",
         about="Nous Research agent that keeps its own notes between chats.",
+    ),
+    "antigravity": dict(
+        title="Antigravity",
+        module="antigravity_setup",
+        port=8000,
+        ours=True,
+        model="antigravity",
+        size="130 MB",
+        about="Google's agent, on your own Google account or AI plan. You sign in on Google's page after it is installed. Messages to it go to Google.",
     ),
 }
 # Slots used by AGENTS=1 before engines could be installed per agent.
@@ -60,6 +71,11 @@ def names(slot, engine):
     return engine if LEGACY.get(slot) == engine else f"{engine}-{slot}"
 
 
+def adjustable(engine):
+    """Whether this engine has settings that Genesis can read and change."""
+    return "panel" in CATALOG.get(engine, {})
+
+
 def assignments(saved, count, legacy):
     """Which engine each slot has. An empty value means it was removed."""
     chosen = {**(LEGACY if legacy else {}), **saved}
@@ -71,6 +87,8 @@ def assignments(saved, count, legacy):
 
 
 def valid_controls(action, changes, engine):
+    if engine in CATALOG and not adjustable(engine):
+        return False
     if action == "read":
         return changes == {}
     if action != "apply" or not isinstance(changes,dict) or not changes:
@@ -107,6 +125,7 @@ def valid_job(job, count, now):
         and isinstance(job.get("slot"), str)
         and re.fullmatch(r"0|[1-9]\d?", job["slot"]) is not None
         and int(job["slot"]) < count
+        and (not {"controls", "sync", "settings", "adopt"} & set(job) or adjustable(job.get("engine")))
         and ("controls" not in job or ("sync" not in job and job.get("engine") in CATALOG
              and valid_controls(job["controls"],job.get("changes"),job["engine"])))
         and ("sync" not in job or (job["sync"] is True and job.get("engine") in CATALOG))
@@ -165,7 +184,7 @@ def install(app, path, keys, forward, team):
         working = pending and online and host.get("job") == job["id"]
         return dict(
             catalog=[
-                dict(id=k, **{f: v[f] for f in ("title", "size", "about")})
+                dict(id=k, panel="panel" in v, **{f: v[f] for f in ("title", "size", "about")})
                 for k, v in CATALOG.items()
             ],
             online=online,
@@ -229,7 +248,7 @@ def install(app, path, keys, forward, team):
         if now["pending"]:
             raise HTTPException(409, "Another engine is being installed")
         if body.get("sync") is True:
-            if remove or engine not in CATALOG or engine != bot.get("gateway") or engine != bot.get("engine"):
+            if remove or not adjustable(engine) or engine != bot.get("gateway") or engine != bot.get("engine"):
                 raise HTTPException(409, "Choose the active engine for this agent")
             if not now["can_sync"]:
                 raise HTTPException(409, "Start the updated Genesis helper first")

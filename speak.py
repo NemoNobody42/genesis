@@ -28,6 +28,14 @@ class Trouble(Exception):
     """Something the owner can act on. The text is safe to show."""
 
 
+class Locked(Trouble):
+    """The program needs the owner to sign in."""
+
+
+class Ending(Trouble):
+    """This program was stopped. The next message needs a new one."""
+
+
 class Stopped(Exception):
     pass
 
@@ -261,6 +269,7 @@ class Program:
         self.session = self.owner = None
         self.ending = False
         self.hear = self.permit = None
+        self.opened = lambda got: None  # called with what the program said about a conversation it opened
         threading.Thread(target=self.read, daemon=True).start()
         try:
             got = self.call("initialize", dict(protocolVersion=1, clientCapabilities=dict(fs=dict(readTextFile=False, writeTextFile=False), terminal=False),
@@ -322,6 +331,10 @@ class Program:
         with contextlib.suppress(Trouble):
             self.send(dict(id=item["id"], result=dict(outcome=dict(outcome="selected", optionId=pick) if pick is not None else dict(outcome="cancelled"))))
 
+    def ask_first(self, got=None):
+        """Antigravity may start in a mode that runs some commands without asking. If this is refused, the conversation does not go on."""
+        self.call("session/set_mode", dict(sessionId=self.session, modeId="default"), 60)
+
     def call(self, method, params, seconds, stop=None):
         with self.lock:
             self.number += 1
@@ -347,7 +360,7 @@ class Program:
         if "error" in answer:
             wrong = answer["error"] if isinstance(answer["error"], dict) else {}
             if wrong.get("code") == -32000:
-                raise Trouble("It is not signed in. Open it once by hand on that machine and sign in.")
+                raise Locked("It is not signed in. Open it once by hand on that machine and sign in.")
             raise Trouble("The agent reported a problem: " + str(wrong.get("message") or "unknown")[:200])
         return answer.get("result") or {}
 
@@ -360,15 +373,19 @@ class Program:
         saved = memory.get(ask["session"])
         if saved and self.loads:
             try:
-                self.call("session/load", dict(place, sessionId=saved), 120)
-                self.session, self.owner = saved, ask["session"]
+                got = self.call("session/load", dict(place, sessionId=saved), 120)
+                self.session = saved
+                self.opened(got)
+                self.owner = ask["session"]
                 return False
             except Trouble:
                 if not self.alive():
                     raise
-        self.session = self.call("session/new", place, 120).get("sessionId")
+        got = self.call("session/new", place, 120)
+        self.session = got.get("sessionId")
         if not isinstance(self.session, str):
             raise Trouble("The agent could not start a conversation.")
+        self.opened(got)
         self.owner = ask["session"]
         memory[ask["session"]] = self.session
         return True
@@ -395,10 +412,12 @@ class Program:
                         step(row["title"], row["ok"])
 
         with self.turn:
+            if self.ending:
+                raise Ending("The agent's program stopped.")
             self.hear = None  # a loaded conversation repeats itself, and that is not an answer
             fresh = self.open(ask, memory)
             self.hear, self.permit = hear, permit
-            text = ask["text"]
+            text = ask.get("note", "") + ask["text"]
             if fresh:
                 past = "\n".join(f"{m['role']}: {m['content']}" for m in ask.get("history", []) if isinstance(m.get("content"), str))[-12000:]
                 text = ask["system"] + ("\n\nThe conversation so far, for reference:\n" + past if past else "") + "\n\nThe message now:\n" + text

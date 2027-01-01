@@ -162,7 +162,7 @@ _GENESIS = {
         ("request_agent_deletion", "Ask to delete an agent", "Only asks. You always confirm twice before anything is deleted."),
     ],
 }
-_TOOLS = {"openclaw": _OPENCLAW, "hermes": _HERMES, "genesis": _GENESIS}
+_TOOLS = {"openclaw": _OPENCLAW, "hermes": _HERMES, "genesis": _GENESIS, "antigravity": {}}
 
 
 def _rows(engine):

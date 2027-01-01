@@ -14,7 +14,7 @@ import time
 from fastapi import HTTPException
 
 import engine_config as rules
-from engines import CATALOG
+from engines import CATALOG, adjustable
 
 MODES = ("ask", "list", "all")
 LEVELS = ("none", "partial", "full")
@@ -71,6 +71,8 @@ class Control:
         """Why this agent has no settings to change here."""
         if bot["engine"] == "genesis":
             return "It runs on Genesis, which has no settings file of its own. The owner changes it in the agent's Settings."
+        if bot["engine"] in CATALOG and not adjustable(bot["engine"]):
+            return "It has no settings that can be changed from here. The owner chooses its model in the agent's own window. Read its documentation for the rest."
         if bot["engine"] not in CATALOG or bot.get("gateway") != bot["engine"]:
             return "It runs on another machine, so its settings stay there. Read its documentation and tell the owner what to change."
         return ""

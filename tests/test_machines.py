@@ -166,7 +166,7 @@ class Rules(unittest.TestCase):
     def test_engine_settings_point_home_and_stay_on_the_machine(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(connector, "HOME", pathlib.Path(d)), mock.patch.object(connector.Engine, "run") as run, \
                 mock.patch.object(connector.subprocess, "run", return_value=mock.Mock(returncode=0)), mock.patch.object(connector.socket, "gethostbyname", return_value="100.1.2.3"):
-            for engine in connector.CATALOG:
+            for engine in ("openclaw", "hermes"):  # Antigravity runs there as a program of its own
                 made = connector.Engine(mock.Mock(base="https://pc.ts.net:8443"), "ab" * 6, dict(agent=engine, slot="3", token="a" * 64))
                 made.install(lambda _: None)
                 service = json.loads((made.folder / "compose.yaml").read_text())["services"][engine]

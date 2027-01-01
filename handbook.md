@@ -48,13 +48,26 @@ The page says which step failed. **Try again** continues from that step. Finishe
 The overseer can look up what is available and draft a setup. It cannot create an agent, confirm a page, or allow anything without asking. To change a draft, tell the overseer what to change, or edit the page.
 
 # Choosing an engine
-Genesis, OpenClaw or Hermes, and when each fits.
+Genesis, OpenClaw, Hermes or Antigravity, and when each fits.
 
 - Genesis is built in and starts at once. It is the only one with graph memory, protocols, file reviews and the overseer role. It is the best start for most agents.
 - OpenClaw is a personal assistant with its own sessions, notes and skills. It has many built-in tools. It downloads about 2.7 GB the first time.
 - Hermes keeps its own notes between chats and includes a web browser. It downloads about 5.9 GB the first time.
+- Antigravity is Google's agent. It runs on the owner's own Google account, such as a Google AI Pro or Ultra plan, so no API key is needed. It downloads about 130 MB. Messages to it go to Google.
 
-OpenClaw and Hermes each need roughly 0.5 to 1 GB of memory for every agent that uses them.
+OpenClaw and Hermes each need roughly 0.5 to 1 GB of memory for every agent that uses them. Antigravity needs about 0.3 GB.
+
+## Use a Google AI plan with Antigravity
+1. Deploy an agent and choose Antigravity as its engine, or open an agent and select **Runs on**.
+2. Open the agent's chat when it is installed and select **Sign in**.
+3. Select **Open Google's sign-in page**, sign in there, and copy the code that Google shows.
+4. Paste it in Genesis and select **Finish sign-in**.
+
+Genesis never sees the Google password. Google's own program keeps the sign-in, in this agent's sealed container. Each Antigravity agent signs in by itself. Sign in with an account that may use Antigravity. What it can do and how much it may be used depends on the plan.
+
+**Google account** at the top of the agent chooses its model and signs out. Removing the engine removes the sign-in as well.
+
+It works in its own folder, which cannot reach the owner's files. Before it runs a command or opens a web page it asks in the chat and under Approvals, and **Allow once** allows that one step. It can use the Genesis connections the owner gives it. It has no graph memory, and Genesis cannot count its tokens.
 
 ## Changing the engine later
 Open the agent and select **Runs on** at the top. The chat history and connections stay. The engine's own notes stay with that engine. An overseer must run on Genesis.

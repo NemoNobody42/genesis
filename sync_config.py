@@ -5,7 +5,7 @@ import json
 import secrets
 import time
 from fastapi import HTTPException, Request
-from engines import CATALOG
+from engines import CATALOG, adjustable
 
 # What Genesis itself writes into a new engine. These are not the owner's changes.
 STARTING = {
@@ -52,7 +52,7 @@ class Reviews:
         reply = await self.forward(slot, "status", {})
         bot = json.loads(reply.body)
         engine = bot.get("engine")
-        if not bot.get("name") or engine not in CATALOG or bot.get("gateway") != engine:
+        if not bot.get("name") or not adjustable(engine) or bot.get("gateway") != engine:
             raise HTTPException(409, "This engine is not active")
         path = self.root / f"accepted-{slot}-{engine}.json"
         request = self.root / f"scan-{slot}.json"

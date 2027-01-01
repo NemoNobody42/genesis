@@ -255,13 +255,33 @@ class Machines:
         elif isinstance(body.get("permit"), dict) and job["kind"] == "ask":
             p = body["permit"]
             if len(self.permits) < 50 and re.fullmatch("[a-f0-9]{16}", str(p.get("id"))):
-                details = firewall.clean(str(p.get("details", "")))[0]
-                self.permits[p["id"]] = dict(id=p["id"], job=ident, slot=job["slot"], title=firewall.clean(str(p.get("title")))[0][:300], kind=str(p.get("kind", ""))[:40],
-                    details=details[:12000] + (f"\n… {len(details) - 12000:,} more characters are not shown" if len(details) > 12000 else ""),
-                    why="it " + signs[0] if (signs := firewall.scan(details)) else "", expires=int(time.time()) + WAIT)
+                self.hold(p["id"], ident, job["slot"], p)
         elif isinstance(body.get("note"), str):
             job["note"] = body["note"][:160]
         return True
+
+    def hold(self, ident, job, slot, p):
+        """A step that waits for the owner."""
+        details = firewall.clean(str(p.get("details", "")))[0]
+        self.permits[ident] = row = dict(id=ident, job=job, slot=slot, title=firewall.clean(str(p.get("title")))[0][:300], kind=str(p.get("kind", ""))[:40],
+            details=details[:12000] + (f"\n… {len(details) - 12000:,} more characters are not shown" if len(details) > 12000 else ""),
+            why="it " + signs[0] if (signs := firewall.scan(details)) else "", expires=int(time.time()) + WAIT)
+        return row
+
+    async def permit(self, slot, p, gone):
+        """The same for an engine on this computer that asks through its worker. Waits for the answer."""
+        if len(self.permits) >= 50:
+            return False
+        ident = secrets.token_hex(8)
+        row = self.hold(ident, None, slot, p)
+        answer = row["answer"] = asyncio.get_running_loop().create_future()
+        try:
+            while not (await asyncio.wait([answer], timeout=1))[0]:
+                if row["expires"] < time.time() or await gone():
+                    return False
+            return answer.result()
+        finally:
+            self.permits.pop(ident, None)
 
     def end(self, job, text=None, wrong=None):
         if not job["future"].done():
@@ -271,6 +291,8 @@ class Machines:
         p = self.permits.pop(ident, None)
         if not p:
             raise HTTPException(404, "This request is no longer waiting")
+        if "answer" in p:
+            p["answer"].set_result(allow)
         job = self.jobs.get(p["job"])
         if job:
             self.give(job["machine"], dict(id=secrets.token_hex(8), kind="permit", permit=ident, allow=allow))
@@ -545,6 +567,14 @@ def install(app, path, keys, forward, team, relay):
             raise HTTPException(403)
         body = await req.json()
         return state.reach(slot) if body == {} else await state.ask(slot, body, leaving(req))
+
+    @app.post("/outside/{slot}/permit")
+    async def permit(slot: str, req: Request):
+        given = req.headers.get("x-key", "")
+        if slot not in keys or not given.isascii() or not secrets.compare_digest(given, keys[slot]):
+            raise HTTPException(403)
+        body = await req.json()
+        return dict(allow=await state.permit(slot, body if isinstance(body, dict) else {}, leaving(req)))
 
     @app.get("/agent-link/{slot}/v1/models")
     @app.get("/agent-link/{slot}/v1/props")

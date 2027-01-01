@@ -41,6 +41,8 @@ HOME = Path(os.getenv("GENESIS_CONNECTOR_HOME") or Path.home() / ".genesis-conne
 # The commands below write settings.json. The running connector writes only the other two.
 SETTINGS, AGENTS, MEMORY, FILE = (HOME / n for n in ("settings.json", "agents.json", "sessions.json", "genesis-connector.pyz"))
 HIDDEN = dict(creationflags=subprocess.CREATE_NO_WINDOW) if WINDOWS else {}
+# Engines this connector installs in Docker. Antigravity runs on Genesis' own image, so here it is the program below.
+BOXED = {k: v for k, v in CATALOG.items() if not v.get("ours")}
 # Agents with an ACP mode, and how each is started. Genesis picks by the first word only.
 PROGRAMS = {
     "grok": ("Grok Build", ["grok", "agent", "stdio"]),
@@ -227,7 +229,7 @@ class Connector:
             except (OSError, subprocess.SubprocessError):
                 self.docker = False
         added = load(SETTINGS, {}).get("added", {})
-        rows = [dict(id=k, title=v["title"], kind="engine", boxed=True, size=v["size"]) for k, v in CATALOG.items()] if self.docker else []
+        rows = [dict(id=k, title=v["title"], kind="engine", boxed=True, size=v["size"]) for k, v in BOXED.items()] if self.docker else []
         rows += [dict(id=k, title=title, kind="acp", boxed=False) for k, (title, command) in PROGRAMS.items() if shutil.which(command[0])]
         return rows + [dict(id="own-" + k, title=k, kind=v["kind"], boxed=False) for k, v in added.items()]
 
@@ -341,7 +343,7 @@ class Connector:
         with self.lock:
             self.bound[key] = kept
         self.keep()
-        if agent in CATALOG:
+        if agent in BOXED:
             try:
                 Engine(self, key, kept).install(lambda text: self.tell(job["id"], note=text))
             except Exception:
@@ -364,7 +366,7 @@ class Connector:
             program = self.programs.pop(key, None)
             if program:
                 program.close()
-            if kept["agent"] in CATALOG:
+            if kept["agent"] in BOXED:
                 Engine(self, key, kept).remove(job.get("wipe") is True)
             if job.get("wipe") is True:
                 with self.lock:
@@ -390,6 +392,8 @@ class Connector:
             folder = load(SETTINGS, {}).get("folders", {}).get(agent) or str(Path.home() / "genesis-agents" / f"{agent}-{key[:4]}")
             link = f"{self.base}/agent-link/{kept['slot']}/mcp"
             self.programs[key] = speak.Program([found, *command[1:]], folder, dict(url=link, token=kept["token"]))
+            if agent == "antigravity":
+                self.programs[key].opened = self.programs[key].ask_first
             return self.programs[key]
 
     def do_ask(self, job, stop):
@@ -416,11 +420,14 @@ class Connector:
             steps.append(threading.Thread(target=self.tell, args=(ident,), kwargs=dict(step=dict(title=title, ok=ok)), daemon=True))
             steps[-1].start()
 
-        if agent in CATALOG:
+        if agent in BOXED:
             return Engine(self, job["key"], kept).say(job, stop, self.memory)
         if agent in PROGRAMS or self.added(agent)["kind"] == "acp":
             try:
-                return self.program(job["key"], kept).say(job, stop, self.memory, permit, step)
+                try:
+                    return self.program(job["key"], kept).say(job, stop, self.memory, permit, step)
+                except speak.Ending:  # this message came while a stopped one was still ending
+                    return self.program(job["key"], kept).say(job, stop, self.memory, permit, step)
             finally:
                 for thread in steps:
                     thread.join(5)  # before the end, or nobody listens any more
@@ -432,7 +439,7 @@ class Connector:
         for program in self.programs.values():
             program.close()
         for key, kept in self.bound.items():
-            if kept["agent"] in CATALOG:
+            if kept["agent"] in BOXED:
                 with contextlib.suppress(Exception):
                     Engine(self, key, kept).remove(wipe)
         if wipe:

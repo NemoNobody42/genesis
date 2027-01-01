@@ -24,7 +24,7 @@ async function renderAccess(node, slot, engine) {
   node.innerHTML = `<section class="box" data-part="web" aria-labelledby="access-title-${slot}"><h2 id="access-title-${slot}">Internet access</h2><div data-body><p role="status">Checking internet access.</p></div></section><section class="box" data-part="engine" aria-labelledby="engine-title-${slot}"><h2 id="engine-title-${slot}">${own ? `${title} tools and settings` : "Built-in tools"}</h2><div data-body></div></section>`;
   const web = node.querySelector('[data-part="web"] [data-body]'),
     knobs = node.querySelector('[data-part="engine"] [data-body]');
-  if (engine === "outside") node.querySelector('[data-part="engine"]').remove(); // its own tools are set where it runs
+  if (engine === "outside" || hasAccount(engine)) node.querySelector('[data-part="engine"]').remove(); // its own tools are set where it runs
 
   // One row: a switch, what it does, and what it sends where.
   const toggle = (key, label, about, extra) =>

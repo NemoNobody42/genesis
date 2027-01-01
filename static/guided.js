@@ -242,6 +242,7 @@ const setupFields = {
  <p class="access-note">When on, it uses these without asking. Web pages can contain text written to mislead an agent.</p>`,
   tools: (p) => {
     if (p.engine.includes(":")) return `<p>${esc(engineTitle(p.engine))} has its own tools. Set those where it runs.</p>`;
+    if (hasAccount(p.engine)) return `<p>${esc(engineTitle(p.engine))} has its own tools, in a sealed container. It asks you before it runs a command or opens a web page.</p>`;
     const groups = new Map();
     for (const t of setups.tools[p.engine])
       if (typeof t.enabled === "boolean") groups.set(t.group, [...(groups.get(t.group) || []), t]);

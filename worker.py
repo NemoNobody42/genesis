@@ -1,4 +1,4 @@
-import asyncio, base64, json, os, secrets, sqlite3, time
+import asyncio, base64, contextlib, json, os, secrets, sqlite3, time
 import sys
 from urllib.parse import unquote
 import attachments,cloud
@@ -25,7 +25,7 @@ import integrations
 import internet
 import native_tools
 import pictures
-from engines import CATALOG, access
+from engines import CATALOG, access, adjustable
 import channels
 from integrations import call, tool, validate
 
@@ -402,6 +402,8 @@ async def gateway_reply(cfg, text, source=""):
     engine = cfg["engine"]
     if engine != agent or not agent:
         raise RuntimeError("Agent offline")
+    if engine == "antigravity":
+        return await box_reply(cfg, text, source)
     session = get("thread")
     if not session:
         session = secrets.token_hex(16)
@@ -427,6 +429,54 @@ async def gateway_reply(cfg, text, source=""):
         r = await client.post(url, json=payload, headers=auth)
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"] or NO_TEXT
+
+
+def box(path):
+    """An address in this agent's Antigravity container, and the key to it."""
+    return os.environ["AGENT_URL"].removesuffix("/v1") + path, access(agent, os.environ["AGENT_TOKEN"])
+
+
+async def box_permit(client, p):
+    """Ask the owner about one step. Anything but a clear yes is a no."""
+    allow = False
+    with contextlib.suppress(httpx.HTTPError, ValueError, KeyError):
+        async with httpx.AsyncClient(timeout=httpx.Timeout(1000, connect=8), trust_env=False, verify=comms.TLS) as console:
+            r = await console.post(f"http://console:8000/outside/{slot}/permit", json={k: p.get(k) for k in ("title", "kind", "details")}, headers={"x-key": key, "x-genesis": "1"})
+            allow = r.status_code == 200 and r.json()["allow"] is True
+    log(("The owner allowed: " if allow else "Not allowed: ") + str(p.get("title"))[:160], "tool", "Its own tools", allow)
+    url, auth = box("/permit")
+    with contextlib.suppress(httpx.HTTPError):
+        await client.post(url, json=dict(id=p["id"], allow=allow), headers=auth)
+
+
+async def box_reply(cfg, text, source):
+    """One message to Antigravity. It streams its steps and questions. Hanging up stops it."""
+    session = get("thread")
+    if not session:
+        session = secrets.token_hex(16)
+        put("thread", session)
+    note = (await engine_note(cfg) + source).strip()
+    body = dict(system=cfg["prompt"] + "\n\n" + note + handbook.MAP, note=note + "\n\n" if note else "", text=text, session=session, history=rolling()[:-1])
+    url, auth = box("/turn")
+    asks = set()
+    try:
+        async with asyncio.timeout(1790), httpx.AsyncClient(timeout=httpx.Timeout(60, connect=8), trust_env=False) as client:
+            async with client.stream("POST", url, json=body, headers=auth) as r:
+                r.raise_for_status()
+                async for line in r.aiter_lines():
+                    event = json.loads(line) if line.strip() else {}
+                    if step := event.get("step"):
+                        log(("Did: " if step["ok"] else "Did not finish: ") + step["title"], "tool", "Its own tools", step["ok"])
+                    elif event.get("permit"):
+                        asks.add(asyncio.create_task(box_permit(client, event["permit"])))
+                    elif "done" in event:
+                        return event["done"] or NO_TEXT
+                    elif "failed" in event:
+                        raise Away(event["failed"])
+        raise Away("Antigravity stopped before it finished. Try again.")
+    finally:
+        for task in asks:
+            task.cancel()
 
 
 NO_TEXT = "Gateway returned no text."
@@ -1335,10 +1385,28 @@ async def handle(action: str, req: Request):
         return True
     if action == "panel":
         engine = (cfg or {}).get("engine", "genesis")
-        if engine != agent or not agent:
+        if engine != agent or not adjustable(engine):
             raise HTTPException(409, "No panel")
         host = os.environ["AGENT_URL"].split("//")[1].split(":")[0]
         return dict(engine=engine, url=f"http://{host}:{CATALOG[engine]['panel']}", token=os.environ["AGENT_TOKEN"])
+    if action == "account":
+        if agent != "antigravity" or not cfg or cfg.get("engine") != agent:
+            raise HTTPException(409, "This agent has no account of its own")
+        change = {k: body[k] for k in ("action", "code", "model") if k in body}
+        if change and change.get("action") in ("out", "model") and busy():
+            raise HTTPException(409, "Wait for the current task to finish")
+        url, auth = box("/account")
+        try:
+            async with httpx.AsyncClient(timeout=150, trust_env=False) as client:
+                r = await (client.post(url, json=change, headers=auth) if change else client.get(url, headers=auth))
+                answer = r.json()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(503, "Antigravity is still starting. Try again in a moment.")
+        if r.status_code != 200:
+            raise HTTPException(409, str(answer.get("detail"))[:200])
+        if change.get("action") in ("start", "out", "model"):
+            log({"start": "Google sign-in started", "out": "Signed out of Google", "model": "Antigravity model changed"}[change["action"]])
+        return answer
     if action == "probe":
         try:
             async with httpx.AsyncClient(timeout=5, trust_env=False) as client:

@@ -501,7 +501,7 @@ class Guided:
             "connections": not plan["connections"],
             "contacts": not plan["contacts"],
             "engine": plan["engine"] == "genesis",
-            "tools": ":" in plan["engine"],  # an outside agent's own tools are set where it runs
+            "tools": ":" in plan["engine"] or not native_tools.ids(plan["engine"]),  # an outside agent's own tools are set where it runs
             "notes": not plan.get("adopt") or not (plan["adopt"]["memory"] or plan["adopt"]["skills"]),
         }
         return [s for s in STEPS if not skip.get(s)]

@@ -205,13 +205,14 @@ async function load(id = null) {
   if (id === teamState.overseer) setups = await api("guided");
   if (id !== current) return;
   $("section").innerHTML =
-    `<div class="agent-bar"><div class="row between"><div class="agent-who">${lamp(shown(id))}<h1>${esc(state.config.name)}</h1>${twin(id) ? `<small>Slot ${id}</small>` : ""}<span id="status">${status(state)}</span> <button type="button" class="plain" data-pick="${id}">Runs on ${esc(runsOn(id))}<span class="sr-only">, change engine</span></button>${["genesis","outside"].includes(state.config.engine)?"":`<button type="button" class="panel-open" data-panel="${id}">${icon("tune")}${engineTitle(state.config.engine)} settings</button>`}</div><div class="row" id="power">${power()}</div></div><nav>${["Chat", "Tools", "Memory", "Protocols", "Activity"].map((t) => btn("tab:" + t, t, "", t === tab ? "selected" : "")).join("")}</nav></div><div id="engine-job" role="status"></div><div id="panel"></div>`;
+    `<div class="agent-bar"><div class="row between"><div class="agent-who">${lamp(shown(id))}<h1>${esc(state.config.name)}</h1>${twin(id) ? `<small>Slot ${id}</small>` : ""}<span id="status">${status(state)}</span> <button type="button" class="plain" data-pick="${id}">Runs on ${esc(runsOn(id))}<span class="sr-only">, change engine</span></button>${["genesis","outside"].includes(state.config.engine)?"":hasAccount(state.config.engine)?`<button type="button" data-account="open" data-slot="${id}">${icon("tune")}Google account</button>`:`<button type="button" class="panel-open" data-panel="${id}">${icon("tune")}${engineTitle(state.config.engine)} settings</button>`}</div><div class="row" id="power">${power()}</div></div><nav>${["Chat", "Tools", "Memory", "Protocols", "Activity"].map((t) => btn("tab:" + t, t, "", t === tab ? "selected" : "")).join("")}</nav></div><div id="engine-job" role="status"></div><div id="account" aria-live="polite"></div><div id="panel"></div>`;
   await panel();
   watchEngine(id);
+  watchAccount(id);
   timer = setInterval(async () => {
     if (current !== id || modal.open) return;
     try {
-      if (state.config.engine === "outside") await checkPermits();
+      if (state.config.engine === "outside" || hasAccount(state.config.engine)) await checkPermits();
       let summary = await request("status");
       if (
         summary.busy === state.busy &&
@@ -402,6 +403,7 @@ function configure(edit,selected=null,who={...state,id:current}) {
     $("#enginehelp").textContent = external
       ? engineTitle(engine.value) +
         " handles chat and scheduled tasks, and can use your connections. It keeps its own memory." +
+        (hasAccount(engine.value) ? " You sign in to Google after it is installed, and messages to it go to Google." : "") +
         (install
           ? engineState.online
             ? " It installs after you deploy, and the agent runs on Genesis until then."
