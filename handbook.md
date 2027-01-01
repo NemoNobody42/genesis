@@ -166,9 +166,9 @@ A connection is set up once, then given to agents one by one. Genesis keeps the 
 3. Enter the address, such as http://homeassistant.local:8123, and the token. Nothing goes after the port number. If that name does not work from Genesis, use the IP address.
 4. Select **Load list**. Devices are sorted into groups, with technical details folded away. Tick the ones agents may use, or start with the button that chooses the most useful.
 5. Allow switching only if needed. It covers turning listed lights and switches on and off.
-6. Select **Give access** beside the agent, tick what it may use, and choose **Ask me each time** or **Allowed**.
+6. Select **Give access** beside the agent, tick what it may use, and choose **Ask me each time** or **Allowed**. **Edit access** beside an agent changes this later.
 
-Adding devices to the connection later does not give them to any agent. Genesis asks who should have them after you save. If an agent says it cannot see a device, choose its devices again under **Settings** → **Connections** → **Choose who uses them**.
+Adding devices to the connection later does not give them to any agent. Genesis asks who should have them after you save. If an agent says it cannot see a device, select **Edit access** beside it under **Settings** → **Connections** → **Choose who uses them**.
 
 ## Tool servers (MCP)
 Choose MCP server and enter its address. It must support Streamable HTTP. Older SSE servers, local stdio servers and sign-in pages need a bridge. Load the list, then tick the tools. They are grouped into looking things up, creating and changing, and deleting. The grouping goes by each tool's name, so read what it does before allowing it.
@@ -200,7 +200,7 @@ Search and read mail, write drafts, send mail, see and add calendar entries, sea
 Choose API for one fixed address. Describe what it does and what to send. Addresses with a question mark are refused. Put the key in the token field.
 
 ## Give, change or take away access
-Use the agent's **Tools** tab or **Settings** → **Connections** → **Choose who uses them**. **Remove access** applies from the next message. Start with **Ask me each time** and change to **Allowed** once it behaves well.
+Use the agent's **Tools** tab or **Settings** → **Connections** → **Choose who uses them**, and select **Edit access** beside the agent. **Remove access** there applies from the next message. Start with **Ask me each time** and change to **Allowed** once it behaves well.
 
 # Approvals
 Actions that wait for the owner.

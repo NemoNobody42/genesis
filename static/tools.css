@@ -14,10 +14,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.grant select {
-  width: 190px;
-  margin: 0;
-}
 #agent-links .none {
   margin: 18px 0 0;
 }
@@ -76,12 +72,8 @@ dialog.wide .choices {
   accent-color: var(--accent);
 }
 @media (max-width: 600px) {
-  .setting > .grant {
-    flex: 1 1 100%;
-  }
-  .grant select {
-    flex: 1 1 170px;
-    width: auto;
+  .give .who {
+    min-width: 0;
   }
 }
 

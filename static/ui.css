@@ -1557,14 +1557,6 @@ summary {
 .give {
   margin-top: 14px;
 }
-.setting > [data-give] {
-  width: 190px;
-  margin: 0;
-}
-[data-give].given {
-  border-color: var(--accent);
-  background: var(--glow);
-}
 .setting > span {
   display: inline-flex;
   align-items: center;

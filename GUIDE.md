@@ -219,9 +219,9 @@ An OpenClaw or Hermes tool acts without Genesis approvals. **Run shell commands*
 
 Open **Settings → Connections** to set up a service once, then select **Give access** beside an agent. Tick the tools or devices that agent may use, and choose **Ask me each time** or **Allowed**. Nothing is ticked until you choose it, and two agents can have different tools from the same connection. A web API is a single address, so there is only the permission to choose.
 
-The agent's **Tools** tab has the same controls, and **Add connection** there sets up a new service for that agent. Use **Choose tools** or **Choose devices** to change the selection, and **Remove access** to take it away. If you remove a tool from the connection itself, agents lose it too, and an agent left with nothing loses access. Access given in an earlier version covers the whole connection until you choose specific items.
+The agent's **Tools** tab has the same controls, and **Add connection** there sets up a new service for that agent. Select **Edit access** to change what the agent may use and whether it asks first, or to remove its access. If you remove a tool from the connection itself, agents lose it too, and an agent left with nothing loses access. Access given in an earlier version covers the whole connection until you choose specific items.
 
-This works on Genesis, OpenClaw and Hermes, and applies from the next message. Credentials stay in Genesis, and engines never receive them. Changing or removing a connection withdraws requests that are waiting for approval.
+This works on every engine, and applies from the next message. Credentials stay in Genesis, and engines never receive them. Changing or removing a connection withdraws requests that are waiting for approval.
 
 Grant only the capabilities an agent needs. Actions allowed without review can run autonomously, including during scheduled work. Review service responses as potentially untrusted data. Tool outputs or external pages may attempt to steer a model. Keep privileged actions outside this deployment.
 

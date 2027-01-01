@@ -38,21 +38,18 @@ function scopeText(item, slot) {
   if (single(item)) return isChannel(item) ? "Can send messages here" : "This one address";
   const n = scopeOf(item, slot).length,
     all = item.allow.length;
-  if (!n) return `No ${things(item, 0)} left. Choose again.`;
+  if (!n) return `No ${things(item, 0)} left`;
   return n === all
     ? all === 1
       ? `Its only ${things(item, 1)}`
       : `All ${all} ${things(item, all)}`
     : `${n} of ${all} ${things(item, all)}`;
 }
-// One agent's use of one connection: what it may use, and whether it asks first.
+// What an agent may use, and whether it asks first. One button opens the window that changes both.
+const grantText = (item, slot) => `${scopeText(item, slot)}. ${access(item, slot) === "allow" ? "Allowed" : "Asks you each time"}`;
 function grantControls(item, b) {
-  const now = access(item, b.id),
-    key = `${item.id},${b.id}`,
-    who = `${esc(b.name)}, ${esc(item.name)}`;
-  if (!now)
-    return `<div class="grant"><button type="button" data-scope="${key}" aria-label="Give access: ${who}">Give access</button></div>`;
-  return `<div class="grant">${single(item) ? "" : `<button type="button" class="plain" data-scope="${key}" aria-label="Choose ${things(item, 0)}: ${who}">Choose ${things(item, 0)}</button>`}<select data-give="${key}" class="given" aria-label="Permission: ${who}"><option value="ask" ${now === "ask" ? "selected" : ""}>Ask me each time</option><option value="allow" ${now === "allow" ? "selected" : ""}>Allowed</option><option value="">Remove access</option></select></div>`;
+  const label = access(item, b.id) ? "Edit access" : "Give access";
+  return `<div class="grant"><button type="button" data-scope="${item.id},${b.id}" aria-label="${label}: ${esc(b.name)}, ${esc(item.name)}">${label}</button></div>`;
 }
 const covers = (i) =>
   isChannel(i)
@@ -65,7 +62,7 @@ const covers = (i) =>
 function linkCard(i) {
   const active = bots.filter((b) => b.name);
   return `<article class="box"><div class="row between"><div><h2>${esc(i.name)}</h2><small>${esc(covers(i))}</small>${cloudNote(i)}</div><div class="row">${cloudButton(i)}${isChannel(i) ? `<button type="button" data-link-test="${i.id}">Send ${single(i) ? "a test" : "test to " + esc(i.allow[0].split(" <")[0])}</button>` : ""}<button type="button" data-link-edit="${i.id}">Edit</button><button type="button" class="plain" data-link-drop="${i.id}">Remove</button></div></div>
- <div class="give fit">${active.map((b) => `<div class="setting"><div class="who">${lamp(b)}<div><h3>${esc(b.name)}</h3><p>${access(i, b.id) ? scopeText(i, b.id) : "No access"}</p></div></div>${grantControls(i, b)}</div>`).join("") || "<p>Deploy an agent to give it this connection.</p>"}</div></article>`;
+ <div class="give fit">${active.map((b) => `<div class="setting"><div class="who">${lamp(b)}<div><h3>${esc(b.name)}</h3><p>${access(i, b.id) ? grantText(i, b.id) : "No access"}</p></div></div>${grantControls(i, b)}</div>`).join("") || "<p>Deploy an agent to give it this connection.</p>"}</div></article>`;
 }
 function drawConnections() {
   const list = $("#link-list");
@@ -81,10 +78,7 @@ function redrawGrants(focus) {
   else if (current === "settings") drawLinkRows();
   else if ($("#agent-links")) drawAgentLinks();
   if (focus)
-    (
-      document.querySelector(`[data-give="${focus}"]`) ||
-      document.querySelector(`[data-scope="${focus}"]`)
-    )?.focus();
+    document.querySelector(`[data-scope="${focus}"]`)?.focus();
 }
 const usersOf = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name)).join(", ");
 // On Communications: how agents reach people outside Genesis.
@@ -115,7 +109,7 @@ async function renderConnections() {
   links = await api("connections");
   if (current !== "connections") return;
   $("section").innerHTML =
-    `<div class="row between"><h1>Connections</h1><button type="button" class="primary" data-link-edit="">${icon("add")}Add connection</button></div><p>Set up a service once, then choose who may use it. This works the same for Genesis, OpenClaw and Hermes agents.</p><div id="link-list"></div>`;
+    `<div class="row between"><h1>Connections</h1><button type="button" class="primary" data-link-edit="">${icon("add")}Add connection</button></div><p>Set up a service once, then choose who may use it. This works the same on every engine.</p><div id="link-list"></div>`;
   drawConnections();
 }
 // The Tools tab on an agent's page.
@@ -124,7 +118,7 @@ function drawAgentLinks() {
     given = links.filter((i) => access(i, b.id)),
     rest = links.filter((i) => !access(i, b.id));
   const row = (i) =>
-    `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${access(i, b.id) ? scopeText(i, b.id) : esc(covers(i))}</p></div>${grantControls(i, b)}</div>`;
+    `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${access(i, b.id) ? grantText(i, b.id) : esc(covers(i))}</p></div>${grantControls(i, b)}</div>`;
   $("#agent-links").innerHTML = links.length
     ? `<div class="fit">${given.map(row).join("") || `<p class="none">${esc(b.name)} cannot use any connection yet.</p>`}</div>${rest.length ? `<h3 class="more">Available to give</h3><div class="fit">${rest.map(row).join("")}</div>` : ""}`
     : `<p class="none">No connections yet. Add your home, a tool server or a web API, then choose what ${esc(b.name)} may use.</p>`;
@@ -316,20 +310,6 @@ document.addEventListener("click", async (e) => {
       b.textContent = "Load list";
     }
   }
-});
-document.addEventListener("change", async (e) => {
-  const s = e.target;
-  if (!s.matches("[data-give]")) return;
-  const key = s.dataset.give;
-  s.disabled = true;
-  try {
-    // Without a scope, the agent keeps the tools or devices it already had.
-    await assign(key, { policy: s.value || null });
-    notice(s.value ? "Saved" : "Access removed");
-  } catch (err) {
-    notice(err.message);
-  }
-  redrawGrants(key);
 });
 document.addEventListener("submit", async (e) => {
   const f = e.target;
