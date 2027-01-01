@@ -247,6 +247,23 @@ class Goals:
             self.log("Goal paused: " + g["outcome"][:80])
         self.now = None
 
+    def wait(self):
+        """It asked the owner something. The goal rests until that is answered."""
+        goals = self.all()
+        g = next((g for g in goals if g["id"] == self.now and g["state"] == "working"), None)
+        if not g:
+            return None
+        g.update(state="blocked", why="Waits for your answer in the chat.", next=None, idle=0)
+        self.put("goals", goals)
+        return g["id"]
+
+    def answered(self, ident):
+        goals = self.all()
+        g = next((g for g in goals if g["id"] == ident and g["state"] == "blocked"), None)
+        if g:
+            g.update(state="working", why="", next=int(time.time()) + 60)
+            self.put("goals", goals)
+
     # Follow-ups
 
     def follow_up(self, args):

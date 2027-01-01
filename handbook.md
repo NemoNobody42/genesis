@@ -312,6 +312,13 @@ Open **Settings** → **Notifications on this device** and select **Turn on**. D
 
 An agent can also write to you itself through Telegram, email and others. See Channels.
 
+# Questions from agents
+When an agent needs you to choose.
+
+An agent that cannot go on without a decision asks one question and stops. Its suggested answers are buttons under the message, the one it recommends first. Select one, or type something else. A goal that asks rests until you answer, and then goes on by itself.
+
+An answer is only information. Anything that needs your approval still asks for it separately. To stop a Genesis agent from asking this way, turn off **Ask you to choose** under **Tools**.
+
 # Voice
 Talking with agents instead of typing.
 

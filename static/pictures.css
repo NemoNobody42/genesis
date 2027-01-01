@@ -172,3 +172,17 @@
   text-align: left;
   vertical-align: top;
 }
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+.choose button {
+  text-align: start;
+  white-space: normal;
+}
+.choose small {
+  flex-basis: 100%;
+}

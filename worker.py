@@ -25,6 +25,7 @@ import integrations
 import internet
 import native_tools
 import pictures
+import questions
 from engines import CATALOG, access, adjustable
 import channels
 from integrations import call, tool, validate
@@ -94,6 +95,7 @@ agency=Agency(get,put,log,message)
 shield=firewall.Shield(lambda: get("shield","standard"), lambda text: log("Firewall: "+text,"firewall"))
 
 drive=goals.Goals(get,put,log,message,shield)
+desk=questions.Desk(get,put,log,lambda ident,more: db.execute("UPDATE history SET text=text||? WHERE id=?",(more,ident)))
 
 
 async def look(parts, question):
@@ -121,6 +123,7 @@ shelf=documents.Documents(db,log,shield,album,lambda: None if busy() else reply(
 def reply(text, visual=False):
     """The agent's words, with what it wanted to show."""
     shelf.attach(ident:=message("assistant",text,visual=visual))
+    desk.attach(ident)
     return ident
 
 
@@ -128,7 +131,7 @@ def newest():
     """The start of the newest answer and what it answered, for notifications."""
     last=db.execute("SELECT id,text FROM history WHERE role='assistant' AND visual=0 ORDER BY id DESC LIMIT 1").fetchone()
     asked=last and db.execute("SELECT origin FROM history WHERE role='user' AND visual=0 AND id<? ORDER BY id DESC LIMIT 1",(last["id"],)).fetchone()
-    return dict(id=last["id"],text=last["text"][:400],origin=asked and asked["origin"]) if last else {}
+    return dict(id=last["id"],text=last["text"][:400],origin=asked and asked["origin"],asks=bool(desk.choices(last["id"]))) if last else {}
 
 
 async def fetch(c, name, args, limit=16000):
@@ -355,6 +358,7 @@ def history_entry(row):
     if "id" in item and "image" in item:
         item["pictures"] = album.of(item["id"])
         item["documents"] = shelf.of(item["id"])
+        item["choices"] = desk.choices(item["id"])
     if item["role"] == "user" and not item["origin"]:
         text = item["text"]
         if text.startswith(("Message from ", "Answer from ")) and ", another agent." in text:
@@ -729,7 +733,7 @@ async def engine_listing():
         mail,_=await comms.message_tools(slot,key)
     except (httpx.HTTPError,ValueError,TypeError,KeyError):
         mail=[]
-    return items+[dict(name=m["function"]["name"],about=m["function"]["description"],arguments=m["function"]["parameters"],permission="allowed") for m in mail+web_specs()+album.tools()+documents.TOOLS+([documents.SEND] if in_docker() else [])]
+    return items+[dict(name=m["function"]["name"],about=m["function"]["description"],arguments=m["function"]["parameters"],permission="allowed") for m in mail+web_specs()+([questions.ASK] if desk.origin in questions.WHO else [])+album.tools()+documents.TOOLS+([documents.SEND] if in_docker() else [])]
 
 
 async def write_agent(people,args):
@@ -750,6 +754,8 @@ async def engine_use(name,args):
             result=shelf.link(args,f"http://bot{slot}:8000")
         elif name in documents.NAMES:
             result=await shelf.use(name,args)
+        elif name=="ask_owner":
+            result="They see the choices as buttons under your answer. End your task now, with this question as your answer: "+desk.use(args)
         elif name=="message_agent":
             _,people=await comms.message_tools(slot,key)
             result=await write_agent(people,args)
@@ -836,7 +842,7 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
         if not delegated:
             tools.append(HANDBOOK)
             if not onboarding:
-                tools.extend(drive.tools(interactive,unattended)+album.tools()+documents.TOOLS)
+                tools.extend(drive.tools(interactive,unattended)+([questions.ASK] if origin in questions.WHO else [])+album.tools()+documents.TOOLS)
     if not onboarding:
         off=set(get("tools_off",[]))
         tools=[t for t in tools if t["function"]["name"] not in off]
@@ -951,6 +957,9 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
                         result=await album.use(name,args)
                     elif name in documents.NAMES:
                         result=await shelf.use(name,args)
+                    elif name=="ask_owner":
+                        questions.checked(args)  # a goal rests only for a question that is really asked
+                        return desk.use(args,drive.wait())
                     elif name=="recall_conversation":
                         result=recall(args)
                     elif name=="draft_instructions":
@@ -1010,6 +1019,8 @@ async def run(text, image,origin="chat",earlier=(),sender="",about="",files_kept
     if origin!="result":
         shield.reset()  # the result of an approved action belongs to the task that asked for it
     drive.begin(origin)
+    if waited:=desk.begin(origin):
+        drive.answered(waited)  # the goal that asked goes on a minute from now
     if files:
         files,_,_=firewall.clean(files)
         shield.check("An attached file",files)

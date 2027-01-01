@@ -295,7 +295,21 @@ const styled = (text) =>
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/^( *)[-*] +/gm, "$1• ");
 const bubble = (m, name, slot) =>
-  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? esc(m.text) : styled(m.text)}${docRow(slot, m.documents)}</div>`;
+  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? esc(m.text) : styled(m.text)}${docRow(slot, m.documents)}${m.choices?.length ? `<div class="choose" role="group" aria-label="Answers">${m.choices.map((c) => `<button type="button" data-choose="${slot}">${esc(c)}</button>`).join("")}<small>Or type something else.</small></div>` : ""}</div>`;
+// A clicked answer is sent like any message.
+document.addEventListener("click", async (e) => {
+  const button = e.target.closest("[data-choose]");
+  if (!button) return;
+  const all = [...button.parentElement.querySelectorAll("button")];
+  for (const b of all) b.disabled = true;
+  try {
+    await api(button.dataset.choose + "/chat", { text: button.textContent, mode: "chat" });
+    if (current === button.dataset.choose) await follow();
+  } catch (err) {
+    for (const b of all) b.disabled = false;
+    notice(err.message);
+  }
+});
 // Pages of older messages, kept while this agent stays open.
 let older = { slot: null, rows: [], end: false };
 function feed() {

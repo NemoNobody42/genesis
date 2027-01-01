@@ -132,6 +132,7 @@ _HERMES = {
 }
 _GENESIS = {
     "Help": [
+        ("ask_owner", "Ask you to choose", "Stops and asks you something, with answers to click."),
         ("handbook", "Look things up in the handbook", "Reads how Genesis works, so it can help you set things up."),
     ],
     "Memory": [

@@ -170,7 +170,8 @@ class Push:
             if now > was[1]:
                 await self.tell("approval", bot["name"] + " needs your approval", bot.get("activity") or "", "approvals")
             elif said.get("id", 0) > was[0] and said.get("origin") in OURS:
-                await self.tell("reply", bot["name"], said["text"], f"agent/{bot['id']}/Chat")
+                asks = said.get("asks")
+                await self.tell("question" if asks else "reply", bot["name"] + " has a question" if asks else bot["name"], said["text"], f"agent/{bot['id']}/Chat")
 
     def wake(self):
         async def loop():
