@@ -1,7 +1,7 @@
 import asyncio, base64, contextlib, json, os, secrets, sqlite3, time
 import sys
 from urllib.parse import unquote
-import attachments,cloud
+import attachments,claims,cloud
 from typing import Literal
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 from agency import Agency
@@ -884,6 +884,7 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
     async with httpx.AsyncClient(timeout=180, trust_env=False) as client:
         limit=2048
         tried,waiting={},set()
+        changed=told=origin=="result" or bool(image)  # an approved action ran before this task began
         for turn in range(ROUNDS):
             if turn and get("pausing"):
                 return "Paused after finishing the current step. Resume me and ask me to continue to pick this up again."
@@ -915,6 +916,14 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
                 limit*=2
                 continue
             if not actions:
+                claim=None if changed else claims.unbacked(reply.get("content"))
+                if claim and not told and turn<ROUNDS-2:
+                    told=True
+                    log("Said it was done, but nothing was. Asked to check")
+                    messages+=[dict(role="assistant",content=reply["content"]),dict(role="user",content=claims.note(claim,bool(waiting)))]
+                    continue
+                if claim:
+                    log("Its reply says \""+claim+"\", but no tool did that")
                 return reply.get("content") or "Model returned an empty response."
             reply["tool_calls"]=actions=actions[:8]
             messages.append(reply)
@@ -990,6 +999,7 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
                             waiting.add(same)
                             messages.append(dict(role="tool",tool_call_id=action["id"],content=result+HELD))
                             continue
+                    changed=changed or name not in claims.LOOKS and not (name in registry and integrations.reads(registry[name][1],registry[name][2],args))
                     log("Completed " + name,"tool",title,True,(time.monotonic()-began)*1000)
                 except Exception as exc:
                     why=failure(exc)

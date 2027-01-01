@@ -458,6 +458,9 @@ Open **Insights** and choose 24 hours, 7 days, 30 days or 90 days. The columns s
 ## Limiting tokens
 Type a number under **Limit for 24 hours** beside an agent and press Enter. When the agent has used that many tokens in the last 24 hours, its model stops answering until enough time has passed or the limit is raised. Empty means no limit.
 
+## When an agent says it did something
+Language models sometimes say "I've saved that" without doing it. Genesis compares such a sentence with what the agent's tools did in that task. If nothing happened, the agent is told once before you see the reply, so it can do it or put it right. If it still says so, the reply is shown as written and **Activity** has a line about it. This works for Genesis agents. OpenClaw, Hermes and other engines run their own tools, which Genesis cannot compare.
+
 ## Activity log
 The **Activity log** lists tasks, tool calls, approvals, what the firewall noticed and what the owner changed, including sign-ins and wrong passwords. Search it, filter it by agent or kind, or use **Save as CSV**. It never holds message text or passwords. The newest 20,000 entries of each agent are kept.
 
