@@ -153,7 +153,7 @@ async function goTo(at) {
     setupPage = two in setupPages ? two : null;
   }
   if (page === "handbook") bookPage = one ? decodeURIComponent(one) : "";
-  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "endpoints", "insights", "machines"];
+  const pages = ["settings", "templates", "approvals", "comms", "connections", "guided", "handbook", "endpoints", "insights", "machines", "control"];
   if (page === "updates") return load("settings");
   return load(pages.includes(page) ? page : null);
 }
@@ -185,6 +185,7 @@ async function load(id = null) {
   if(id==="handbook") return await renderHandbook();
   if(id==="insights") return await renderInsights();
   if(id==="machines") return await renderMachines();
+  if(id==="control") return await renderControl();
   if (id === "endpoints") {
     drawEndpoints();
     await refreshEndpoints();
@@ -284,6 +285,7 @@ const styled = (text) =>
   esc(text)
     .replace(/^#{1,4} +(.+)$/gm, "<strong>$1</strong>")
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*\s][^*\n]*)\*(?=$|[\s.,;:!?)])/gm, "$1<em>$2</em>")
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/^( *)[-*] +/gm, "$1• ");
 const bubble = (m, name, slot) =>
@@ -322,7 +324,7 @@ async function panel() {
   let p = $("#panel"),
     c = state.config;
   if (tab === "Chat") {
-    p.innerHTML = `${roster()}<div id="feed"></div><div id="review"></div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select>${voiceButtons()}<button id="send" class="primary">Send</button>${stopButton('id="stop" data-act="stop" hidden')}<div id="files"></div></form>`;
+    p.innerHTML = `${roster()}<div class="stream" tabindex="0" role="region" aria-label="Messages"><div id="feed"></div><div id="review"></div></div><form id="chat" class="box composer"><label class="attach" title="Attach files">${icon("add")}<span class="sr-only">Attach files</span><small aria-hidden="true">Images, video, PDF, Office &amp; text</small><input type="file" class="sr-only" multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.gif,.tif,.tiff,.mp4,.m4v,.mov,.avi,.webm,.mkv,.pdf,.txt,.md,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sh,.ini,.toml,.sql,.srt,.vtt,.docx,.pptx,.xlsx"></label><textarea aria-label="Message" placeholder="${state.active ? "Message " + esc(c.name) + "…" : "Resume this agent to chat"}" rows="1"></textarea><select aria-label="Conversation mode" name="mode"><option value="chat">Chat</option><option value="draft">Draft instructions</option><option value="manage">Manage protocols</option></select>${voiceButtons()}<button id="send" class="primary">Send</button>${stopButton('id="stop" data-act="stop" hidden')}<div id="files"></div></form>`;
     setupFiles();
     feed();
   } else if (tab === "Tools") await toolsPanel(p);
@@ -472,7 +474,7 @@ document.addEventListener("click", async (e) => {
   if (!button) return;
   let [act, arg] = button.dataset.act.split(":");
   try {
-    if(["settings","templates","approvals","comms","connections","handbook","insights","machines"].includes(act))return await load(act);
+    if(["settings","templates","approvals","comms","connections","handbook","insights","machines","control"].includes(act))return await load(act);
     if(act==="assign-tools"){
       const f=$("#config");
       if(f.dataset.dirty
@@ -522,12 +524,13 @@ document.addEventListener("click", async (e) => {
     }
     if (act === "earlier") {
       const slot = current,
-        height = document.scrollingElement.scrollHeight,
+        box = $(".stream"),
+        height = box.scrollHeight,
         rows = await request("history", { before: older.rows[0]?.id ?? state.messages[0].id });
       if (slot !== current) return;
       older = { slot, rows: [...rows, ...older.rows], end: rows.length < 40 };
       feed();
-      scrollTo(0, scrollY + document.scrollingElement.scrollHeight - height); // stay on the message being read
+      box.scrollTop += box.scrollHeight - height; // stay on the message being read
     }
     if (act === "stop") {
       e.target.closest("button").disabled = true;

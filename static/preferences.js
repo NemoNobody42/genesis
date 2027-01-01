@@ -162,25 +162,31 @@ if (!CSS.supports("field-sizing", "content")) {
   });
 }
 
-// The feed has no scrollbar of its own, so follow new messages with the page,
-// unless the reader has scrolled up. Other screens open at the top.
+// Messages scroll inside the chat, so the message box never moves. Follow new
+// ones unless the reader has scrolled up. Other screens open at the top.
 {
-  const root = document.scrollingElement;
+  const box = () => document.querySelector(".stream");
   let atEnd = true,
     feedNode = null,
     title = "";
-  const measure = () =>
-    (atEnd = root.scrollHeight - window.innerHeight - window.scrollY < 80);
-  const toEnd = () => window.scrollTo(0, root.scrollHeight);
-  window.addEventListener("scroll", measure, { passive: true });
+  const toEnd = () => box() && (box().scrollTop = box().scrollHeight);
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      if (e.target === box()) atEnd = e.target.scrollHeight - e.target.clientHeight - e.target.scrollTop < 80;
+    },
+    { passive: true, capture: true },
+  );
+  window.addEventListener("resize", () => atEnd && toEnd());
   new MutationObserver((changes) => {
     const node = document.querySelector("#feed"),
       heading = document.querySelector("header span")?.textContent ?? "";
     if (node && node !== feedNode) {
-      if (node.querySelector(".bubble")) toEnd();
+      window.scrollTo(0, 0);
+      toEnd();
       atEnd = true;
-    } else if (node && changes.some((c) => node.contains(c.target))) {
-      if (atEnd && node.querySelector(".bubble")) toEnd();
+    } else if (node && changes.some((c) => box()?.contains(c.target))) {
+      if (atEnd) toEnd();
     } else if (!node && heading !== title) window.scrollTo(0, 0);
     feedNode = node;
     title = heading;

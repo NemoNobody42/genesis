@@ -7,7 +7,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo,ZoneInfoNotFoundError
 from agency import Agency
 from protocols import CLOCK, permitted_actions, describe, next_repeat
-from team import SETUP_NOTE,team_tools,team_call
+from team import SETUP_NOTE,engine_docs,team_tools,team_call
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -827,9 +827,13 @@ async def generate(text, image, origin="chat", earlier=(), sender="", about=""):
                         if name=="delegate_task":
                             private(args)
                             shield.lasting("hand out work")
+                        if name=="change_engine_settings":
+                            private(args)
+                            # After suspicious text, the owner decides even where changes are allowed.
+                            args={**args,"careful":shield.tainted}
                         result=await team_call(slot,key,name,args)
-                        if name in ("delegate_task","check_for_updates"):
-                            result=shield.read("Another agent answered" if name=="delegate_task" else "Release notes",result)
+                        if name in ("delegate_task","check_for_updates","read_engine_settings"):
+                            result=shield.read({"delegate_task":"Another agent answered","check_for_updates":"Release notes"}.get(name,"Another agent’s settings"),result)
                     elif name=="message_agent" and people:
                         result=await write_agent(people,args)
                     elif name in WEB_TOOLS:
@@ -1176,7 +1180,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-engine_tools.install(app,engine_key,engine_ready,engine_listing,engine_use)
+engine_tools.install(app,engine_key,engine_ready,engine_listing,engine_use,lambda args: engine_docs(slot,key,args))
 
 
 async def parse_upload(req):

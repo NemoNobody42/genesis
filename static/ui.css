@@ -905,7 +905,6 @@ nav button.selected {
   min-width: 0;
 }
 #feed {
-  min-height: max(240px, calc(100dvh / var(--scale) - 307px));
   padding: 8px 0;
 }
 .bubble {
@@ -1092,9 +1091,6 @@ nav button.selected {
 }
 
 @media (max-width: 800px) {
-  #feed {
-    min-height: 185px;
-  }
   dialog {
     padding: 18px;
   }

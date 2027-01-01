@@ -10,6 +10,8 @@ panels.py after the owner signs in to Genesis.
 import json
 
 IMAGE = "ghcr.io/openclaw/openclaw@sha256:909fb2622dd9aa6bf7f64357ecab1a697e03cf2b708fa61ee47658e7ab4c15ae"
+# The same version's source, for its documentation. Change it together with IMAGE.
+DOCS = "f21b3e01ff2dac6ced8f08fdf6cff23bbc95c108"
 KEY_FILE = "/home/node/.openclaw/genesis-key"
 # The console rewrites the browser's origin to this one after checking it.
 ORIGIN = "http://genesis.internal"

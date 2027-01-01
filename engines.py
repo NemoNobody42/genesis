@@ -93,6 +93,12 @@ def valid_controls(action, changes, engine):
     return True
 
 
+def _settings(*job):
+    from engine_config import valid_settings  # it needs this module's list first
+
+    return valid_settings(*job)
+
+
 def valid_job(job, count, now):
     return (
         isinstance(job, dict)
@@ -104,6 +110,8 @@ def valid_job(job, count, now):
         and ("controls" not in job or ("sync" not in job and job.get("engine") in CATALOG
              and valid_controls(job["controls"],job.get("changes"),job["engine"])))
         and ("sync" not in job or (job["sync"] is True and job.get("engine") in CATALOG))
+        and ("settings" not in job or (set(job) == {"id", "slot", "engine", "settings", "changes", "expires"}
+             and _settings(job["settings"], job["changes"], job["engine"])))
         and ("adopt" not in job or ("sync" not in job and "controls" not in job and job.get("engine") in CATALOG
              and isinstance(job["adopt"],str) and re.fullmatch("[a-f0-9]{32}",job["adopt"]) is not None))
         and ("wipe" not in job or set(job) == {"id", "slot", "engine", "wipe", "expires"}
@@ -164,6 +172,7 @@ def install(app, path, keys, forward, team):
             can_sync=online and host.get("can_sync") is True,
             can_adopt=online and host.get("can_adopt") is True,
             can_wipe=online and host.get("can_wipe") is True,
+            can_configure=online and host.get("can_configure") is True,
             wiping=job.get("wipe") is True,
             max_slots=MAX_SLOTS,
             slots=job.get("slots"),
@@ -269,7 +278,7 @@ def install(app, path, keys, forward, team):
         return state()
 
     def ask(**job):
-        """Guided setup's own requests: find agents, or copy one's notes into a slot."""
+        """Requests from guided setup and the overseer: find agents, copy one's notes, or read and change settings."""
         now = state()
         if not now["can_adopt"]:
             raise HTTPException(409, "The Genesis helper is not running on this computer")
@@ -279,11 +288,15 @@ def install(app, path, keys, forward, team):
         if not (valid_find if "find" in job else valid_job)(job, len(keys), time.time()):
             raise HTTPException(400, "Choose an agent that was found")
         file(job)
+        return job["id"]
 
     def found():
         """What the last search saw, or None if it is not done or was a while ago."""
         rows = read("engines-status.json").get("found")
         return rows if isinstance(rows, list) else None
+
+    def report():
+        return read("engines-status.json")
 
     async def can_delete(slot):
         """An agent's engine and notes go with it, so check that they can before anything does."""
@@ -304,4 +317,4 @@ def install(app, path, keys, forward, team):
             file(dict(id=secrets.token_hex(16), slot=slot, engine="", wipe=True,
                       expires=int(time.time()) + 300))
 
-    return SimpleNamespace(state=state, choose=choose, ask=ask, found=found, can_delete=can_delete, wipe=wipe)
+    return SimpleNamespace(state=state, choose=choose, ask=ask, found=found, report=report, can_delete=can_delete, wipe=wipe)

@@ -52,7 +52,19 @@ TOOLS = [
 ]
 
 
-def install(app, key, ready, listing, use):
+DOCS = (
+    "Look up the official documentation of an agent engine: its settings, features and how to fix it. Search with a topic, such as a setting's name or what you want to do."
+    " Your own knowledge of these programs is out of date, so look here first. To read a whole page, give its page name from the results. Use exact setting names from here. Never guess them."
+)
+DOCS_FIELDS = {
+    "engine": {"type": "string", "enum": ["openclaw", "hermes", "antigravity", "claude", "codex", "copilot", "cursor", "gemini", "goose", "grok", "kimi", "opencode", "qwen", "vibe"]},
+    "topic": {"type": "string", "description": "A few words"},
+    "page": {"type": "string", "description": "Exact page name from a search, to read it all"},
+    "part": {"type": "integer", "description": "Which part of a long page"},
+}
+
+
+def install(app, key, ready, listing, use, docs=None):
     @app.post("/mcp")
     async def mcp(req: Request):
         token, given = key(), req.headers.get("authorization", "")
@@ -81,7 +93,7 @@ def install(app, key, ready, listing, use):
         if method == "ping":
             return answer({})
         if method == "tools/list":
-            return answer(dict(tools=TOOLS))
+            return answer(dict(tools=TOOLS + ([spec("engine_docs", DOCS + " Leave out engine for your own.", DOCS_FIELDS, [])] if docs else [])))
         if method != "tools/call":
             return JSONResponse(
                 dict(jsonrpc="2.0", id=body["id"], error=dict(code=-32601, message="Method not found"))
@@ -93,6 +105,8 @@ def install(app, key, ready, listing, use):
                 raise PermissionError
             if params.get("name") == "handbook":
                 text = handbook.look_up((params.get("arguments") or {}).get("topic") or "")
+            elif params.get("name") == "engine_docs" and docs:
+                text = await docs(params.get("arguments") or {})
             elif params.get("name") == "connections":
                 text = json.dumps(await listing(), ensure_ascii=False)
             elif params.get("name") == "use_connection":

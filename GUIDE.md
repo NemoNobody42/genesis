@@ -190,6 +190,8 @@ Pause before removing an agent. Actions already sent to external services cannot
 
 Select one Genesis agent as overseer. Ask it to list the team and delegate a specific task, such as “Have the writing partner draft a short project update using these notes.” The receiving agent uses its own permissions. You can still open each conversation directly. Only delegate information that the recipient and its inference endpoint may receive.
 
+The overseer can also read each engine's own documentation and change other agents' OpenClaw and Hermes settings. Open **Settings**, then **Manage access**, and choose per agent: **No access**, **Partial** or **Full**. Changes wait for you under Approvals unless you choose **Allow list** or **Allow all**. Keys, security and the link to Genesis are always locked. A change that stops the engine from starting is put back, and **Undo this change** reverses any other.
+
 ### Memory
 
 Graph memory stores subject, relationship and object triples. Add them directly in Memory or ask the agent to remember something. With each message a Genesis agent also gets up to 35 recent facts. See [Long conversations](#long-conversations) for how much chat it sees. The graph draws the latest ten relationships and lists up to 100. The chat shows 40 messages. Each agent retains up to 1,000 messages, inline images for the last 12 messages, and 300 activity entries.

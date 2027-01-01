@@ -397,6 +397,9 @@ else:
     import machines
     machine_state=machines.install(app,Path("/state/machines.json"),keys,forward,team_state,lambda i,req: inference(i,req))
     guided_state.machines=machine_state
+    import control,engine_docs
+    control_state=control.install(app,Path("/state/control.json"),keys,forward,engine_state,team_state,engine_docs.Docs(Path("/state/docs")),oversight_state.write)
+    team_state.control=control_state
 
     @app.get("/api/bots")
     async def bots():
@@ -407,8 +410,9 @@ else:
             if not isinstance(data, dict) or "id" in data:
                 data = {"detail": "Worker unavailable"}
             if i == team_state.overseer and data.get("name"):
-                asks = team_state.waiting()
-                data = {**data, "removals": asks, "pending": (data.get("pending") or 0) + len(asks)}
+                asks, changes = team_state.waiting(), control_state.waiting()
+                data = {**data, "removals": asks, "changes": changes,
+                        "pending": (data.get("pending") or 0) + len(asks) + sum(c["state"] == "asked" for c in changes)}
             if data.get("name") and (where := machine_state.about(i)):
                 data = {**data, "outside": where, "pending": (data.get("pending") or 0) + len(where["permits"])}
             result.append(dict(id=i, **data))
@@ -495,6 +499,7 @@ else:
         if result.status_code==200 and action=="delete":
             engine_state.wipe(i)
             machine_state.clear(i)
+            control_state.clear(i)
             guided_state.clear(i)
             reviews.clear(i)
             team_state.clear(i)

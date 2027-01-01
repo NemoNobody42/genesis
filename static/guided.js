@@ -64,7 +64,7 @@ function placeTalk() {
     talkBox.className = "box talk";
     talkBox.role = "complementary";
     talkBox.ariaLabel = "Chat with " + lead.name;
-    talkBox.innerHTML = `<div class="row between"><h2>${esc(lead.name)}</h2>${btn("bot:" + lead.slot, "Full chat", "", "plain")}</div><div data-talk-feed aria-live="polite"></div>
+    talkBox.innerHTML = `<div class="row between"><h2>${esc(lead.name)}</h2>${btn("bot:" + lead.slot, "Full chat", "", "plain")}</div><div class="talk-feed" data-talk-feed aria-live="polite" tabindex="0" role="region" aria-label="Messages"></div>
  <form data-setup-talk><textarea name="text" required rows="2" maxlength="8000" aria-label="Message ${esc(lead.name)}" placeholder="Ask anything, or say what to change"></textarea><button class="primary">Send</button>${stopButton("data-talk-stop hidden")}</form>`;
   }
   const split = document.createElement("div");
@@ -76,17 +76,15 @@ function placeTalk() {
 function drawTalk() {
   const lead = talkLead();
   if (!talkBox || !lead) return;
-  // The latest exchange stays in view. What came before it folds away.
-  const recent = talk.messages.filter((m) => m.t > Date.now() / 1000 - 3600),
-    at = Math.max(0, recent.findLastIndex((m) => m.role === "user")),
-    show = (list) => list.map((m) => bubble(m, lead.name, lead.slot)).join(""),
-    old = recent.slice(Math.max(0, at - 10), at),
-    open = talkBox.querySelector("details")?.open;
-  talkBox.querySelector("[data-talk-feed]").innerHTML =
-    (old.length ? `<details ${open ? "open" : ""}><summary>Earlier messages</summary>${show(old)}</details>` : "") + show(recent.slice(at)) +
+  const box = talkBox.querySelector("[data-talk-feed]"),
+    atEnd = !box.firstChild || box.scrollHeight - box.clientHeight - box.scrollTop < 80,
+    at = box.scrollTop;
+  box.innerHTML =
+    talk.messages.map((m) => bubble(m, lead.name, lead.slot)).join("") +
     (talk.busy ? `<p role="status">Working…</p>` : "") ||
     `<p>${esc(lead.name)} sees the page you are on. It can explain the choices and fill in or change any page. You still confirm each one.</p>`;
   showPictures(talkBox);
+  box.scrollTop = atEnd ? box.scrollHeight : at; // stay on the message being read
   talkBox.querySelector("form .primary").hidden = talk.busy;
   talkBox.querySelector("[data-talk-stop]").hidden = !talk.busy;
 }

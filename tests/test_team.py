@@ -157,7 +157,7 @@ class Coordination(ServerCase):
         tools = await team.team_tools("0", KEYS["0"])
         self.assertEqual(
             [t["function"]["name"] for t in tools],
-            ["list_agents", "delegate_task", "request_agent_deletion", "check_for_updates", "setup_options", "draft_agent_setup"],
+            ["list_agents", "delegate_task", "request_agent_deletion", "check_for_updates", "engine_docs", "read_engine_settings", "change_engine_settings", "setup_options", "draft_agent_setup"],
         )
         roster = await team.team_call("0", KEYS["0"], "list_agents", {})
         self.assertNotIn("private", roster)

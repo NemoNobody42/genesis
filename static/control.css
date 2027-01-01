@@ -1,0 +1,88 @@
+/* What the overseer may change, and its requests. */
+.reach-modes,
+.reach-areas,
+.reach-agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px 24px;
+  margin: 14px 0;
+}
+#reach-docs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 0 36px;
+}
+.reach-agents {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.reach-agents .box,
+#reach-log .box {
+  margin: 0;
+  min-width: 0;
+}
+section > h2:has(+ .reach-agents, + #reach-log) {
+  margin: 26px 0 0;
+}
+#reach-log {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 20px;
+}
+#reach-log summary {
+  overflow-wrap: anywhere;
+}
+.reach-agents fieldset,
+.box > fieldset:has(.reach-areas) {
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.reach-agents select {
+  width: auto;
+}
+:is(.reach-modes, .reach-areas) .check {
+  align-items: flex-start;
+  color: var(--ink);
+}
+:is(.reach-modes, .reach-areas) small {
+  display: block;
+  margin-top: 3px;
+}
+.reach-areas .tag {
+  color: var(--amber);
+  font-size: 12px;
+  font-style: normal;
+}
+.changes {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+.changes > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 4px 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.changes dt {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.changes dt small {
+  display: inline;
+  font-weight: 400;
+}
+.changes :is(dt, dd) {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.changes small {
+  display: block;
+}

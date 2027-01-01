@@ -47,6 +47,7 @@ PROGRAMS = {
     "claude": ("Claude Code", ["claude-agent-acp"]),
     "codex": ("Codex", ["codex-acp"]),
     "gemini": ("Gemini CLI", ["gemini", "--acp"]),
+    "antigravity": ("Antigravity", ["agy", "acp"]),
     "opencode": ("OpenCode", ["opencode", "acp"]),
     "goose": ("Goose", ["goose", "acp"]),
     "qwen": ("Qwen Code", ["qwen", "--acp"]),

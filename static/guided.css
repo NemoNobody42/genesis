@@ -141,6 +141,14 @@
 .talk .bubble.user {
   background: var(--glow);
 }
+/* Its messages scroll by themselves, so the setup beside it stays where it is. */
+.talk-feed {
+  max-height: max(220px, calc(100dvh / var(--scale) - 262px));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: 8px;
+}
 .talk form {
   display: flex;
   align-items: flex-end;
@@ -151,10 +159,6 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-}
-.talk summary {
-  color: var(--sub);
-  cursor: pointer;
 }
 .setup-hint {
   color: var(--sub);

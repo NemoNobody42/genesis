@@ -4,12 +4,12 @@ function shell(id,active,free){
  const link=(key,title,ico,on=id===key)=>btn(key,title,ico,on?"selected":"")
  const agent=b=>`<div class="agent-link"><button type="button" data-act="bot:${b.id}" class="${id===b.id?"selected":""}">${lamp(b)}<span>${esc(b.name)}<small data-status>${quietText(b)}</small></span></button>${agentConfig(b)}</div>`
  const lead=active.find(b=>b.id===teamState.overseer)
- const titles={templates:"Templates",approvals:"Approvals",settings:"Settings",endpoints:"Endpoints",comms:"Communications",connections:"Connections",guided:"Set up an agent",handbook:"Handbook",insights:"Insights",machines:"Machines"}
+ const titles={templates:"Templates",approvals:"Approvals",settings:"Settings",endpoints:"Endpoints",comms:"Communications",connections:"Connections",guided:"Set up an agent",handbook:"Handbook",insights:"Insights",machines:"Machines",control:"Overseer access"}
  app.innerHTML=`<aside>${brand}<button type="button" class="menu" data-menu aria-expanded="false">Menu</button>
  ${link("home","Overview","grid",id===null)}${link("approvals",`Approvals <b>${n||""}</b>`,"key")}${link("comms",`Communications <b>${mail.waiting.length||""}</b>`,"mail")}${link("insights","Insights","chart")}${link("templates","Templates","web")}
  ${lead?"<small>Overseer</small>"+agent(lead):""}<small>Agents</small>${active.filter(b=>b!==lead).map(agent).join("")}
- ${link("new","Deploy agent","add",id==="guided")}<div class="push"></div>${link("handbook","Handbook","book",id==="handbook")}${link("settings",`Settings <b>${release?.newer?1:""}</b>`,"genesis",["settings","endpoints","connections","machines"].includes(id))}${btn("logout","Sign out","exit")}</aside>
- <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["endpoints","connections","machines"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
+ ${link("new","Deploy agent","add",id==="guided")}<div class="push"></div>${link("handbook","Handbook","book",id==="handbook")}${link("settings",`Settings <b>${release?.newer?1:""}</b>`,"genesis",["settings","endpoints","connections","machines","control"].includes(id))}${btn("logout","Sign out","exit")}</aside>
+ <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["endpoints","connections","machines","control"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
 }
 function workspaceSettings(){
  renderSettings()
@@ -20,7 +20,7 @@ function workspaceSettings(){
  showVoice().catch(e=>notice(e.message))
  $(".settings").insertAdjacentHTML("beforeend",`<form class="box" id="team"><h2>Overseer</h2>
  <p>Choose one Genesis agent to see team status and delegate tasks from chat. Each recipient uses its own permissions. Results return to the overseer.</p>
- <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><button class="primary">Save overseer</button></form>
+ <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><div class="row"><button class="primary">Save overseer</button>${btn("control","Manage access","key")}</div><small>Manage access sets which agents’ OpenClaw and Hermes settings it may change.</small></form>
  <section class="box" id="updates"></section>`)
  paintUpdates()
  followUpdate()
@@ -39,7 +39,7 @@ function removalCards(slot){
  <div class="row">${btn("room-drop:"+r.slot+","+r.id,"Approve deletion","","danger")}${btn("room-spare:"+slot+","+r.id,"Deny")}</div></article>`).join("")
 }
 function cards(slot,s){
- return permitCards(slot)+removalCards(slot)+[s.draft,...s.requests].filter(Boolean).map(r=>{
+ return permitCards(slot)+changeCards(slot)+removalCards(slot)+[s.draft,...s.requests].filter(Boolean).map(r=>{
  const draft=r===s.draft
  return `<article class="box review"><h3>${draft?"Review standing instructions":isChannel(r)?"Send this message?":(r.name?esc(r.name)+": ":"")+esc(r.tool)}</h3>
  ${draft?`<pre>${esc(r.instructions)}</pre><p>Approval enables autonomous protocols within the configured permissions.</p>`:isChannel(r)?`<p>${esc(kinds[r.kind][0])}${r.args.to?" to "+esc(r.args.to):""}${r.name&&r.name!==kinds[r.kind][0]?", "+esc(r.name):""}. Expires ${date(r.expires)}</p>${r.args.subject?`<p><strong>${esc(r.args.subject)}</strong></p>`:""}<pre>${esc(r.args.text)}</pre>`:`<p>${esc(r.method)} ${esc(r.url)} · Expires ${date(r.expires)}</p><pre>${esc(JSON.stringify(r.args,null,2))}</pre>`}
@@ -48,7 +48,7 @@ function cards(slot,s){
  }).join("")
 }
 async function approvals(active){
- const list=await Promise.all(active.filter(b=>b.pending||b.queued).map(async b=>`<section class="from">${btn("bot:"+b.id,esc(b.name))}<div class="fit cards">${cards(b.id,await api(b.id+"/pending",{}))}</div></section>`))
+ const list=await Promise.all(active.filter(b=>b.pending||b.queued||b.changes?.length).map(async b=>`<section class="from">${btn("bot:"+b.id,esc(b.name))}<div class="fit cards">${cards(b.id,await api(b.id+"/pending",{}))}</div></section>`))
  if(current==="approvals")$("section").innerHTML=`<div class="row between"><h1>Approvals</h1>${btn("approvals","Refresh")}</div><div class="fit cards">${mailCards()}</div>${list.join("")||(mail.waiting.length?"":"<p>No requests waiting for review.</p>")}`
 }
 function roomReview(){
@@ -76,6 +76,9 @@ async function roomAction(act,arg){
  await api("team/removal",{id,approve:true})
  configured={...await api(slot+"/state",{}),id:slot,request:id}
  return deleteForm()
+ }else if(act==="room-change"||act==="room-keep"){
+ await api("control",{action:"decide",id:arg,approve:act==="room-change"})
+ if(act==="room-change")notice("Approved. It applies when that agent is free")
  }else if(act==="room-spare"){
  await api("team/removal",{id:arg.split(",")[1],approve:false})
  }else if(["room-yes","room-no"].includes(act)){

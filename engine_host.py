@@ -74,7 +74,7 @@ def exchange(status):
     result = subprocess.run(
         [*COMPOSE, "exec", "-T", "console", "python", "-c", EXCHANGE],
         cwd=DATA,
-        input=json.dumps({**status, "can_sync": True, "can_control": True, "can_adopt": True, "can_wipe": True, "seen": int(time.time())}),
+        input=json.dumps({**status, "can_sync": True, "can_control": True, "can_adopt": True, "can_wipe": True, "can_configure": True, "seen": int(time.time())}),
         text=True,
         stdout=subprocess.PIPE,
         timeout=30,
@@ -177,6 +177,19 @@ def perform(job, say):
         say("Looking for agents on this computer")
         return adopt.find(HIDDEN)
     slot, engine = job["slot"], job["engine"]
+    if "settings" in job:
+        import engine_config
+
+        if engine not in CATALOG or names(slot, engine) not in services():
+            raise ValueError("Engine not installed")
+
+        def restart():
+            name = names(slot, engine)
+            say("Restarting " + CATALOG[engine]["title"])
+            run(*COMPOSE, "restart", name)
+            run(*COMPOSE, "up", "-d", "--no-recreate", "--no-deps", "--wait", "--wait-timeout", "180", name)
+
+        return engine_config.work(COMPOSE, DATA, HIDDEN, slot, engine, job["settings"], job["changes"], say, restart)
     if "wipe" in job:
         return wipe(slot, say)
     if "adopt" in job:
@@ -359,13 +372,16 @@ def watch(token):
             if time.time() > forget:
                 report.state.pop("found", None)
             if valid(job, slots(), time.time()) and job["id"] != report.state.get("done"):
+                report.state.pop("settings", None)
                 report.record(job["id"], True, "The helper stopped before finishing. Try again.")
                 report.send(job=job["id"], failed=False, message="Preparing")
-                print("Request", {k: v for k, v in job.items() if k != "id"}, flush=True)
+                print("Request", {k: v for k, v in job.items() if k not in ("id", "changes")}, flush=True)
                 failed, text = False, "Ready"
                 try:
                     result = report.during(job)
-                    if "find" in job:
+                    if "settings" in job:
+                        report.state["settings"] = result
+                    elif "find" in job:
                         report.state["found"], forget = result, time.time() + 1800
                     else:
                         report.state["native"] = result

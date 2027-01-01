@@ -23,6 +23,8 @@ DEEDS = {
     "connections.save": "Saved a connection", "connections.delete": "Removed a connection", "connections.assign": "Changed who may use a connection",
     "endpoints.save": "Saved a model endpoint", "endpoints.delete": "Removed a model endpoint", "endpoints.toggle": "Turned a model endpoint on or off", "endpoints.bind": "Changed which model an agent uses",
     "comms.link": "Changed who may message whom", "comms.decide": "Decided on a message between agents", "team": "Chose the overseer", "team/removal": "Decided on a request to delete an agent",
+    "control.mode": "Changed how the overseer's setting changes are approved", "control.access": "Changed which engine settings the overseer may change",
+    "control.decide": "Decided on the overseer's change to engine settings", "control.undo": "Undid a change to engine settings", "control.docs": "Downloaded engine documentation",
     "safety": "Changed safety settings", "cloud.start": "Started signing in to an outside account", "cloud.forget": "Signed out of an outside account", "voice": "Changed voice settings",
     "updates.install": "Installed an update", "templates.save": "Saved a template", "templates.delete": "Deleted a template", "access": "Changed an agent's tools or internet access", "access.apply": "Changed an agent's built-in tools",
     "machines.invite": "Made a code to add a machine", "machines.disconnect": "Disconnected a machine", "machines.add": "Saved an outside agent's address", "machines.remove": "Removed an outside agent's address",
@@ -94,8 +96,11 @@ CREATE TABLE IF NOT EXISTS deeds(id INTEGER PRIMARY KEY, t INTEGER, slot TEXT, t
         if not text or (status >= 400 and name != "login"):
             return
         slot = slot or (str(body.get("slot")) if isinstance(body, dict) and body.get("slot") in self.keys else "")
+        self.write("" if name == "*/delete" else slot, text, status < 400)
+
+    def write(self, slot, text, ok=True):
         try:
-            self.db.execute("INSERT INTO deeds(t,slot,text,ok) VALUES (?,?,?,?)", (int(time.time()), "" if name == "*/delete" else slot, text, int(status < 400)))
+            self.db.execute("INSERT INTO deeds(t,slot,text,ok) VALUES (?,?,?,?)", (int(time.time()), slot, text, int(ok)))
             self.db.execute("DELETE FROM deeds WHERE id<=(SELECT max(id)-? FROM deeds)", (ROWS,))
         except sqlite3.Error:
             pass

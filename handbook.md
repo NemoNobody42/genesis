@@ -77,7 +77,7 @@ The machine needs Python 3.10 or newer, and Docker for OpenClaw and Hermes. Its 
 ## Pick the machine for an agent
 Pick it on the Engine page when you deploy an agent, or open the agent and select **Runs on**. Each machine offers:
 - OpenClaw and Hermes, in Docker and sealed off from that machine's files. They use the model that Genesis is set up with, and the connections you give the agent.
-- Agent programs found on it that speak ACP: Codex, Claude Code, Gemini CLI, OpenCode, Goose, Qwen Code, GitHub Copilot, Cursor, Kimi Code, Mistral Vibe and Grok Build. Codex needs the extra package @agentclientprotocol/codex-acp, and Claude Code needs @agentclientprotocol/claude-agent-acp. Install and sign in to them on that machine first.
+- Agent programs found on it that speak ACP: Codex, Claude Code, Antigravity, Gemini CLI, OpenCode, Goose, Qwen Code, GitHub Copilot, Cursor, Kimi Code, Mistral Vibe and Grok Build. Codex needs the extra package @agentclientprotocol/codex-acp, and Claude Code needs @agentclientprotocol/claude-agent-acp. Install and sign in to them on that machine first. A Google AI Pro or Ultra plan works with Antigravity, not with Gemini CLI, which now needs a Gemini API key.
 
 Genesis agents themselves run only on the computer with Genesis. To use an agent program on that same computer, add the computer as a machine with the address shown in the window.
 
@@ -217,6 +217,38 @@ It can check whether a new version of Genesis is out. Only the owner can install
 
 It can also ask to delete an agent. That only puts a request under Approvals. Nothing is deleted until the owner selects **Approve deletion** and then types the agent's name. This cannot be made automatic, and the overseer cannot ask to delete itself. A request ends after a day.
 
+It can also look up the engines' documentation and change other agents' OpenClaw and Hermes settings, as far as the owner allows. See Overseer access.
+
+# Overseer access
+Let the overseer configure other agents' OpenClaw and Hermes settings.
+
+Open **Settings**, then **Manage access** under Overseer. Nothing is open until the owner opens it there.
+
+## Choose the agents
+Each agent has its own **Access**:
+- **No access**: the overseer cannot see or change its engine settings.
+- **Partial**: only the areas you tick, such as **Replies and thinking** or **Memory and context**.
+- **Full**: everything that is not locked.
+
+Areas marked **Powerful** can give an agent more abilities: **Tools and terminal**, **Channels and contacts**, **Connections, plugins and skills** and **Everything else**.
+
+Agents on Genesis have no engine settings of their own. An agent on another machine keeps its settings there, so the overseer can only read its documentation and explain what to change.
+
+## Choose how changes are approved
+- **Ask me every time**: each change waits under Approvals, with the value now and the new one. Select **Approve change** or **Deny**. This is how it starts.
+- **Allow list**: the areas you tick change without asking. The rest waits.
+- **Allow all**: everything you opened changes without asking.
+
+If the overseer read something suspicious during a task, its change waits for the owner in every case. A newer request for the same agent replaces one that is still waiting. A request ends after a day.
+
+## What happens to a change
+The engine checks it first, so a wrong name or value is refused with the reason. It applies when the agent is free, and the agent restarts, which takes up to a minute. If the engine does not start, the old settings are put back. Changes are listed on the same page, and **Undo this change** brings the earlier values back.
+
+Always locked: keys and passwords, security settings, the model route and the link to Genesis. Enter keys in the engine's own panel. Choose the model under Endpoints.
+
+## Documentation
+Agents read the makers' current documentation instead of relying on what their model remembers. Every engine and agent program that Genesis offers is covered. It downloads by itself when first needed, stays on this computer, and is refreshed when used after a week. For OpenClaw and Hermes it matches the installed version. **Download** gets one ahead of time. OpenClaw and Hermes agents can look things up in it as well.
+
 # Schedules and protocols
 Work that repeats, at a time of day or every few minutes.
 
@@ -242,7 +274,7 @@ Scheduled work runs only while the computer, Docker and the agent are running. W
 # Memory and long chats
 What an agent remembers.
 
-A message sent while the agent works waits its turn and is read next. It shows above the message box, where it can be taken back. **Show earlier messages** at the top of a chat brings back older ones.
+A message sent while the agent works waits its turn and is read next. It shows above the message box, where it can be taken back. Messages scroll inside the chat, so the message box stays in place. **Show earlier messages** at the top brings back older ones.
 
 A Genesis agent keeps facts as a graph: a thing, a relationship and another thing. Ask it to remember something, or add facts under **Memory**. It sees the 25 newest facts with each message, and older ones that share words with it.
 

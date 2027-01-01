@@ -15,6 +15,8 @@ the network.
 import json
 
 IMAGE = 'nousresearch/hermes-agent@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312'
+# The same version's source, for its documentation. Change it together with IMAGE.
+DOCS = 'd8778557'
 PORT = 8642
 PANEL_PORT = 9119
 # Surfaces that can start an agent. An explicit empty list means no tools or MCP servers.
