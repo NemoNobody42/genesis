@@ -30,12 +30,53 @@ function dialInput(name, label) {
 document.addEventListener("input", (e) => {
   if (!e.target.matches("#hue, #vivid")) return;
   localStorage[e.target.id] = setDial(e.target.id, e.target.value);
+  keepLook();
 });
 document.addEventListener("click", (e) => {
   const name = e.target.closest("[data-reset]")?.dataset.reset;
   if (!name) return;
   delete localStorage[name];
   $("#" + name).value = setDial(name);
+  keepLook();
+});
+// How Genesis looks follows the owner to every device. The browser keeps a copy, so a page starts in the right colors.
+const LOOKS = ["theme", "hue", "vivid", "motion"];
+let lookWaits = null;
+const ownLook = () => Object.fromEntries(LOOKS.map((k) => [k, localStorage[k] === undefined ? null : k in DIALS ? Number(localStorage[k]) : localStorage[k]]));
+function keepLook() {
+  clearTimeout(lookWaits);
+  lookWaits = setTimeout(async () => {
+    try {
+      await api("look", ownLook());
+    } catch (err) {
+      notice("The look is kept on this device only. " + err.message);
+    }
+    lookWaits = null;
+  }, 500);
+}
+async function takeLook() {
+  if (lookWaits) return;
+  const kept = await api("look");
+  if (lookWaits) return; // changed here in the meantime
+  if (!Object.keys(kept).length) {
+    // Nothing is kept yet. The first device with a look of its own shares it.
+    if (Object.values(ownLook()).some((v) => v !== null)) keepLook();
+    return;
+  }
+  if (JSON.stringify(kept) === JSON.stringify(ownLook())) return;
+  for (const k of LOOKS) {
+    if (kept[k] === null) delete localStorage[k];
+    else localStorage[k] = kept[k];
+  }
+  document.body.classList.toggle("light", localStorage.theme === "light");
+  for (const name in DIALS) {
+    const now = setDial(name);
+    if ($("#" + name)) $("#" + name).value = now;
+  }
+  showMotion();
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && profile.name && current !== "login") takeLook().catch(() => {});
 });
 // Motion stops when the owner chooses it here, or when the system asks for less.
 const systemStill = matchMedia("(prefers-reduced-motion: reduce)");
@@ -50,7 +91,7 @@ function showMotion() {
   if (row) row.outerHTML = motionRow();
 }
 function motionRow() {
-  const text = systemStill.matches ? "Off, because your system asks for less motion." : motion.limited ? "Off. Backgrounds and rings stay still. Saved in this browser." : "Backgrounds drift and rings turn. Limit this if movement makes you feel unwell.";
+  const text = systemStill.matches ? "Off, because your system asks for less motion." : motion.limited ? "Off. Backgrounds and rings stay still, on all your devices." : "Backgrounds drift and rings turn. Limit this if movement makes you feel unwell.";
   return `<div class="setting"><div><h3>Motion</h3><p id="motion-state" role="status">${text}</p></div>${systemStill.matches ? "" : btn("motion", motion.limited ? "Allow motion" : "Limit motion")}</div>`;
 }
 systemStill.addEventListener("change", showMotion);
@@ -89,8 +130,8 @@ function renderSettings() {
  <div class="settings packed">
  <section class="box" aria-labelledby="set-general"><h2 id="set-general">General</h2>
  ${row("Owner profile", esc(profile.name), btn("profile", "Edit profile"))}
- ${row("Appearance", `<span id="theme-state" role="status">${themeName()} theme</span> · saved in this browser`, btn("theme", "Switch theme", "theme"))}
- ${row('<label for="hue">Color</label>', "Slide to recolor everything. Saved in this browser.", dialInput("hue", "color"))}
+ ${row("Appearance", `<span id="theme-state" role="status">${themeName()} theme</span> · on all your devices`, btn("theme", "Switch theme", "theme"))}
+ ${row('<label for="hue">Color</label>', "Slide to recolor everything, on all your devices.", dialInput("hue", "color"))}
  ${row('<label for="vivid">Vibrancy</label>', "From gray to vivid. Agent and status colors stay the same.", dialInput("vivid", "vibrancy"))}
  ${motionRow()}
  ${row("Owner password", "Changing it signs out every session.", btn("password", "Change password", "key"))}
@@ -216,7 +257,7 @@ if (!CSS.supports("field-sizing", "content")) {
   document.addEventListener(
     "submit",
     (e) => {
-      const box = e.target.matches("#chat, [data-setup-talk]") && e.target.parentElement.querySelector(chats);
+      const box = e.target.matches("#chat, [data-setup-talk], [data-side-form]") && e.target.parentElement.querySelector(chats);
       if (!seen.has(box)) return;
       seen.get(box).end = true;
       keep(box);
@@ -225,7 +266,7 @@ if (!CSS.supports("field-sizing", "content")) {
   );
   let feedNode = null,
     title = "";
-  new MutationObserver((changes) => {
+  const watcher = new MutationObserver((changes) => {
     for (const box of document.querySelectorAll(chats)) {
       const opened = changes.some((c) => [...c.addedNodes].some((n) => n.contains(box)));
       if (opened || !seen.has(box)) {
@@ -239,10 +280,8 @@ if (!CSS.supports("field-sizing", "content")) {
     if (node ? node !== feedNode : heading !== title) window.scrollTo(0, 0);
     feedNode = node;
     title = heading;
-  }).observe(document.querySelector("#app"), {
-    childList: true,
-    subtree: true,
   });
+  for (const part of ["#app", "#companion"]) watcher.observe(document.querySelector(part), { childList: true, subtree: true });
 }
 
 // A window that would have to scroll gets wider first, up to the full screen.

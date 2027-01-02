@@ -5,11 +5,15 @@ function shell(id,active,free){
  const agent=b=>`<div class="agent-link"><button type="button" data-act="bot:${b.id}" class="${id===b.id?"selected":""}">${lamp(b)}<span>${esc(b.name)}<small data-status>${quietText(b)}</small></span></button>${agentConfig(b)}</div>`
  const lead=active.find(b=>b.id===teamState.overseer)
  const titles={templates:"Templates",approvals:"Approvals",settings:"Settings",endpoints:"Endpoints",comms:"Communications",connections:"Connections",guided:"Set up an agent",handbook:"Handbook",insights:"Insights",machines:"Machines",control:"Overseer access"}
- app.innerHTML=`<aside>${brand}<button type="button" class="menu" data-menu aria-expanded="false">Menu</button>
- ${link("home","Overview","grid",id===null)}${link("approvals",`Approvals <b>${n||""}</b>`,"key")}${link("comms",`Communications <b>${mail.waiting.length||""}</b>`,"mail")}${link("insights","Insights","chart")}${link("templates","Templates","web")}
- ${lead?"<small>Overseer</small>"+agent(lead):""}<small>Agents</small>${active.filter(b=>b!==lead).map(agent).join("")}
- ${link("new","Deploy agent","add",id==="guided")}<div class="push"></div>${link("handbook","Handbook","book",id==="handbook")}${link("settings",`Settings <b>${release?.newer?1:""}</b>`,"genesis",["settings","endpoints","connections","machines","control"].includes(id))}${btn("logout","Sign out","exit")}</aside>
+ app.innerHTML=`<aside><button type="button" class="brand" data-act="home" title="Overview">${icon("genesis")}Genesis</button><button type="button" class="ask-side" data-side="open" hidden></button><button type="button" class="menu" data-menu aria-expanded="false">Menu</button>
+ <div class="rail"><div class="rail-group">
+ ${link("home","Overview","grid",id===null)}${link("approvals",`Approvals <b>${n||""}</b>`,"key")}${link("comms",`Communications <b>${mail.waiting.length||""}</b>`,"mail")}${link("insights","Insights","chart")}</div>
+ <div class="rail-group"><small>Agents</small>${[lead,...active.filter(b=>b!==lead)].filter(Boolean).map(agent).join("")}
+ ${link("new","Deploy agent","add",id==="guided")}</div>
+ <div class="rail-group"><small>Workspace</small>${link("templates","Templates","web")}${link("handbook","Handbook","book",id==="handbook")}${link("settings",`Settings <b>${release?.newer?1:""}</b>`,"genesis",["settings","endpoints","connections","machines","control"].includes(id))}</div>
+ <div class="rail-foot">${btn("profile",`<span class="avatar" aria-hidden="true">${esc([...profile.name][0].toUpperCase())}</span><span>${esc(profile.name)}</span>`)}<button type="button" data-act="logout" title="Sign out" aria-label="Sign out">${icon("exit")}</button></div></div></aside>
  <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["endpoints","connections","machines","control"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
+ showSide()
 }
 function workspaceSettings(){
  renderSettings()

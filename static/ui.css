@@ -422,7 +422,7 @@ aside .agent-link small:empty {
 #orbit svg {
   position: absolute;
   right: 0;
-  top: -14px;
+  top: -10px;
   width: min(450px, 50%);
   height: 250px;
   color: var(--accent);
@@ -1522,12 +1522,12 @@ summary {
   .hero h1 {
     max-width: none;
     min-height: 0;
-    padding-top: 150px;
+    padding-top: 166px;
   }
   #orbit svg {
     width: 100%;
-    height: 210px;
-    top: -26px;
+    height: 196px;
+    top: -4px;
     right: 0;
   }
   .rack,

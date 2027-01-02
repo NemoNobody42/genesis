@@ -329,6 +329,22 @@ else:
         profile.update(values)
         return profile
 
+    # How Genesis looks: the same on every device the owner signs in on.
+    look_file = Path("/state/look.json")
+
+    @app.get("/api/look")
+    async def owner_look():
+        return json.loads(look_file.read_text()) if look_file.exists() else {}
+
+    @app.post("/api/look")
+    async def save_look(body: dict):
+        number = lambda v, most: v is None or type(v) in (int, float) and 0 <= v <= most
+        if (body.keys() != {"theme", "hue", "vivid", "motion"} or body["theme"] not in ("light", "dark", None)
+                or body["motion"] not in ("limited", None) or not number(body["hue"], 360) or not number(body["vivid"], 150)):
+            raise HTTPException(400, "Check the look settings")
+        private_json(look_file, {k: body[k] for k in ("theme", "hue", "vivid", "motion")})
+        return True
+
     @app.post("/memory/{i}")
     async def memory(i: str, req: Request):
         given = req.headers.get("x-key", "")

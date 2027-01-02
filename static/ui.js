@@ -93,6 +93,7 @@ function login() {
   current = "login";
   profile = {};
   modal.close();
+  showSide();
   app.innerHTML = `<form class="login" id="login">${brand}<h2>Welcome back</h2><p>Sign in to run your agents.</p>${passwordField("Owner password", "password", true)}
     <label>Stay signed in on this device<select name="duration">${durationOptions("session")}</select></label>
     <button class="primary">Sign in</button></form>`;
@@ -174,6 +175,7 @@ async function load(id = null) {
     pushAgain().catch(() => {});
   }
   [bots,endpoints,templates,teamState,engineState,mail,release,outside]=await Promise.all(["bots","endpoints","templates","team","engines","comms?brief=1","updates","machines"].map(path=>api(path)));
+  takeLook().catch(() => {});
   // A bookmarked agent may have been deleted since.
   if (agentId(id) && !bots.find((b) => b.id === id)?.name) id = null;
   current = id;
@@ -295,7 +297,7 @@ const styled = (text) =>
     .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/^( *)[-*] +/gm, "$1• ");
 const bubble = (m, name, slot) =>
-  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? cameWith(m.text) : styled(m.text)}${docRow(slot, m.documents)}${m.choices?.length ? `<div class="choose" role="group" aria-label="Answers">${m.choices.map((c) => `<button type="button" data-choose="${slot}">${esc(c)}</button>`).join("")}<small>Or type something else.</small></div>` : ""}</div>`;
+  `<div class="bubble ${m.role}"><small>${m.role === "user" ? esc(m.sender || profile.name || "Owner") : `<strong class="own-name" ${tinted(slot)}>${esc(name)}</strong>`} · ${date(m.t)}</small>${m.role === "assistant" && m.id ? `<button type="button" class="plain read" data-voice="read:${m.id}" data-slot="${slot}" title="Read aloud" aria-label="Read aloud">${icon("sound")}</button>` : ""}<br>${m.image ? `<img alt="Observation" src="${esc(m.image)}">` : ""}${pictureRow(slot, m.pictures)}${m.role === "user" ? cameWith(m.text) : styled(m.text)}${docRow(slot, m.documents)}${m.choices?.length ? `<div class="choose" role="group" aria-label="Answers">${m.choices.map((c) => `<button type="button" data-choose="${slot}">${esc(c)}</button>`).join("")}<small>Or type something else.</small></div>` : ""}</div>`;
 // A clicked answer is sent like any message.
 document.addEventListener("click", async (e) => {
   const button = e.target.closest("[data-choose]");
@@ -305,6 +307,7 @@ document.addEventListener("click", async (e) => {
   try {
     await api(button.dataset.choose + "/chat", { text: button.textContent, mode: "chat" });
     if (current === button.dataset.choose) await follow();
+    if (side.slot === button.dataset.choose) await readSide();
   } catch (err) {
     for (const b of all) b.disabled = false;
     notice(err.message);
@@ -517,11 +520,13 @@ document.addEventListener("click", async (e) => {
       localStorage.theme = document.body.classList.toggle("light")
         ? "light"
         : "dark";
+      keepLook();
     }
     if (act === "motion") {
       if (motion.limited) delete localStorage.motion;
       else localStorage.motion = "limited";
       showMotion();
+      keepLook();
       $('[data-act="motion"]')?.focus();
     }
     if (act === "logout") {

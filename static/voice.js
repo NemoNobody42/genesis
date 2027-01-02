@@ -311,8 +311,10 @@ document.addEventListener("click", async (e) => {
     else if (act === "read") {
       await voiceReady();
       if (voice.speak.mode === "off") return voiceEditor();
-      const m = [...older.rows, ...state.messages].find((x) => String(x.id) === arg);
-      if (m) await speak(m.text, current);
+      const slot = b.dataset.slot,
+        lists = [slot === current ? [...older.rows, ...state.messages] : [], slot === side.slot ? side.state?.messages : [], slot === talk.slot ? talk.messages : []];
+      const m = lists.flat().find((x) => String(x?.id) === arg);
+      if (m) await speak(m.text, slot);
     } else if (act === "try") {
       const f = $("#voice-form");
       voice = await api("voice", voiceBody(f));

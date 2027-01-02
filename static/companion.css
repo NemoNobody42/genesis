@@ -1,0 +1,281 @@
+/* Both sidebars. The left one is grouped and quiet, after Noesis' dashboard. The right one is a chat. */
+aside {
+  padding: 16px 10px 12px;
+  gap: 14px;
+  background: color-mix(in oklab, var(--panel) 30%, transparent);
+}
+aside .brand {
+  margin: 0;
+  padding: 6px 11px;
+  color: var(--ink);
+  font: 600 21px/1 var(--face);
+  letter-spacing: -0.03em;
+}
+aside .brand svg {
+  width: 28px;
+  height: 28px;
+}
+.rail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+}
+.rail-group {
+  display: grid;
+  gap: 2px;
+}
+.rail-group > small {
+  margin: 0;
+  padding: 0 11px 5px;
+  color: color-mix(in oklab, var(--accent) 70%, var(--sub));
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+aside button {
+  min-height: 36px;
+  padding: 7px 11px;
+  border-radius: 8px;
+}
+aside button:hover {
+  background: color-mix(in oklab, var(--accent) 7%, transparent);
+  color: var(--ink);
+}
+aside button.selected,
+.switch [aria-current] {
+  border: 1px solid color-mix(in oklab, var(--accent) 28%, transparent);
+  background: color-mix(in oklab, var(--accent) 9%, transparent);
+  box-shadow: none;
+  color: var(--accent);
+}
+/* Counts are quiet tinted pills. What waits for a decision is amber. */
+aside b {
+  min-width: 22px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in oklab, var(--accent) 24%, transparent);
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-weight: 500;
+  line-height: 17px;
+}
+aside [data-act="approvals"] b {
+  border-color: color-mix(in oklab, var(--amber) 30%, transparent);
+  background: color-mix(in oklab, var(--amber) 11%, transparent);
+  color: var(--amber);
+}
+aside .agent-link small {
+  margin: 0;
+  line-height: 1.35;
+}
+.rail-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), var(--twin));
+  color: var(--bg);
+  font: 600 13px/1 var(--face);
+}
+.ask-side {
+  border-color: var(--border);
+}
+aside .ask-side .lamp {
+  margin-left: 0;
+}
+
+/* The chat on the right */
+#companion {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  height: calc(100dvh / var(--scale));
+  padding: 14px 14px 16px;
+  border-left: 1px solid var(--border);
+  background: color-mix(in oklab, var(--panel) 30%, transparent);
+}
+body:not(.beside) #companion {
+  width: min(420px, 100vw);
+  background: var(--pane), var(--pane-thick);
+  backdrop-filter: blur(34px) saturate(170%);
+  box-shadow: var(--shade);
+}
+body.beside #app {
+  padding-right: 340px;
+}
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.side-head .plain {
+  padding: 7px 9px;
+}
+.switch {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.switch summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font: 600 16px/1.3 var(--face);
+  list-style: none;
+}
+.switch summary::-webkit-details-marker {
+  display: none;
+}
+.switch summary strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switch summary::after {
+  width: 6px;
+  height: 6px;
+  margin: -4px 4px 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  rotate: 45deg;
+}
+.switch summary:hover,
+.switch[open] summary {
+  background: var(--pane-raised);
+}
+.switch > div {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  gap: 2px;
+  width: 270px;
+  max-height: 60dvh;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shade);
+}
+.switch > div button {
+  justify-content: flex-start;
+  border: 1px solid transparent;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+}
+.switch > div button:hover {
+  background: var(--pane-raised);
+}
+.switch > div small {
+  display: block;
+}
+#companion .talk-feed {
+  flex: 1;
+  max-height: none;
+  min-height: 0;
+}
+#companion form {
+  align-items: center;
+  margin-top: 10px;
+}
+#companion textarea {
+  max-height: 30dvh;
+  field-sizing: content;
+}
+#companion .review {
+  padding: 14px;
+}
+/* With both sidebars the page has less room than the window suggests. */
+@media (max-width: 1640px) {
+  body.beside .deck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.beside .needs:has(.review),
+  body.beside .deck:has(.review) .side {
+    order: -1;
+  }
+}
+@media (max-width: 800px) {
+  aside {
+    position: relative;
+    z-index: 15;
+    gap: 6px;
+    padding: 10px 12px;
+  }
+  aside .brand {
+    margin-right: auto;
+  }
+  aside > button.brand:not(.menu),
+  aside > button.ask-side:not(.menu) {
+    display: inline-flex;
+  }
+  .rail {
+    display: none;
+  }
+  aside.open {
+    flex-flow: row nowrap;
+    align-items: center;
+  }
+  aside.open > button:not(.menu) {
+    width: auto;
+  }
+  /* The menu lies over the page, so nothing jumps. */
+  aside.open .rail {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    display: flex;
+    padding: 14px 12px 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--pane), var(--pane-thick);
+    backdrop-filter: blur(34px) saturate(170%);
+    box-shadow: var(--shade);
+  }
+  .rail-group > small {
+    display: block;
+  }
+  aside button {
+    min-height: 44px;
+  }
+  .ask-side span:not(.lamp) {
+    max-width: 34vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  body:not(.beside) #companion {
+    width: 100vw;
+    border: 0;
+  }
+  #companion button {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  aside,
+  #companion {
+    background: var(--panel) !important;
+  }
+}

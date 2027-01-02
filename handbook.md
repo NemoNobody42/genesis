@@ -10,12 +10,14 @@ Genesis runs independent agents on the owner's own computer. Each agent has its 
 4. To get help planning more agents, make one Genesis agent the overseer in **Settings**.
 
 ## Where things are
+- The Genesis logo opens **Overview** from any page.
+- The chat on the right is with the overseer, on every page. Select its name to switch to another agent, **Full chat** to open that agent's own page, and × to hide it. On phones and narrow windows, the button with the agent's name at the top opens it. It is not shown where that chat is already open.
 - **Overview** shows every agent, what it did recently, what it does next, how busy the computer is and how full its disks are.
 - **Approvals** holds actions that wait for the owner.
 - **Communications** sets which agents may message each other, shows what they said, and holds channels for reaching people outside Genesis. Each conversation shows its last message until it is opened.
 - **Insights** shows tokens, tasks and tools over time, limits, and the activity log.
 - **Templates** holds reusable roles.
-- **Settings** holds connections (devices, services and tool servers, set up once and then given to agents), model endpoints, the overseer choice, your profile, the look (theme, **Color**, **Vibrancy** and **Limit motion**, which stops the moving background for people it makes unwell), the **Prompt firewall**, updates and **Report a problem**.
+- **Settings** holds connections (devices, services and tool servers, set up once and then given to agents), model endpoints, the overseer choice, your profile, the look (theme, **Color**, **Vibrancy** and **Limit motion**, which stops the moving background for people it makes unwell. The look is the same on every device the owner signs in on), the **Prompt firewall**, updates and **Report a problem**.
 - An agent's own page has **Chat**, **Tools**, **Memory**, **Protocols** and **Activity** at the top, with **Settings** and **Pause** beside its name. **Activity** is a timeline: each stop is one piece of work, with the time since the one before. **Oldest first** ends at Now, and **Newest first** turns it around.
 
 # Setting up an agent

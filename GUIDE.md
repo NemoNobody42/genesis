@@ -88,6 +88,12 @@ Each installed engine has its own credentials and persistent volume. Switching k
 
 An agent sees its recent conversation in full, plus short notes about what came before. When the conversation passes half the window, the oldest turns move into the notes. Nothing is deleted from the stored history, and Genesis agents can search all of it with `recall_conversation`. Genesis asks the model server for its window. If it guesses wrong, set **Context size in tokens** on the endpoint. If a server still refuses a request as too long, Genesis shortens it and tries again.
 
+## Finding your way
+
+The Genesis logo opens Overview from any page. The chat on the right is with your overseer wherever you are. Select its name to talk to another agent instead, or × to hide it. On phones and narrow windows a button with the agent's name opens it.
+
+Your theme, color, vibrancy and motion choices are kept in Genesis, so every device you sign in on looks the same.
+
 ## Overview at a glance
 
 Each agent has its own color, used in the sidebar, chat, Overview and the network map. The glow around its dot is its status: green when running, stronger green while working, amber when it needs you, and no glow when paused. The status is also written beside it.

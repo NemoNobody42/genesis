@@ -42,7 +42,7 @@ const glowText = (b) =>
 // Agents may share a name. Then their slot tells them apart, as agents also call it.
 const twin = (id) => bots.some((b) => b.name && b.id !== id && b.name === bots.find((x) => x.id === id)?.name);
 const quietText = (b) => // running needs no words
-  [twin(b.id) && "Slot " + b.id, (glow(b) !== "on" || b.pausing) && glowText(b)].filter(Boolean).join(", ");
+  [b.id === teamState.overseer && "Overseer", twin(b.id) && "Slot " + b.id, (glow(b) !== "on" || b.pausing) && glowText(b)].filter(Boolean).join(", ");
 function paintLink(b) {
   const link = $(`aside [data-act="bot:${b.id}"]`);
   if (!link) return;
