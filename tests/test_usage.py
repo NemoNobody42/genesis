@@ -1,5 +1,6 @@
 """Token counting in the router and resource samples from the host helper."""
 
+import asyncio
 import json
 import pathlib
 import sys
@@ -107,7 +108,7 @@ class Api(ServerCase):
             (False, httpx.Response(500)),
         ):
             with self.subTest(stream=stream, status=reply.status_code):
-                request = mock.Mock(method="POST", headers={})
+                request = mock.Mock(method="POST", headers={}, body=mock.AsyncMock(), receive=mock.AsyncMock(side_effect=asyncio.Event().wait))
                 request.json = mock.AsyncMock(
                     return_value={"messages": [], "stream": stream}
                 )

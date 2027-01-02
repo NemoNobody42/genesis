@@ -9,6 +9,7 @@ import time
 import httpx
 from fastapi import HTTPException, Request
 
+import context
 from engine_config import IDS
 from engine_tools import DOCS, DOCS_FIELDS
 from engines import CATALOG
@@ -265,7 +266,7 @@ def install(app, path, keys, forward):
 async def _send(slot, key, action, payload):
     if os.getenv("TEAM_ENABLED") != "1":
         raise PermissionError("Coordination is disabled")
-    timeout = {"capabilities": 3, "roster": 45, "delegate": 430, "setup-options": 45, "setup-draft": 45, "removal": 45, "updates": 45, "settings": 120, "change-settings": 340, "docs": 120}[action]
+    timeout = {"capabilities": 3, "roster": 45, "delegate": context.TASK + 20, "setup-options": 45, "setup-draft": 45, "removal": 45, "updates": 45, "settings": 120, "change-settings": 340, "docs": 120}[action]
     async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
         r = await client.post(
             f"http://console:8000/team/{slot}/{action}",

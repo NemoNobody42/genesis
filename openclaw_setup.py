@@ -75,6 +75,8 @@ def service(network, token, model_url, model, model_key, tools=None):
                     "baseUrl": model_url,
                     "apiKey": model_key or "local",
                     "api": "openai-completions",
+                    # A shared model server can be slow. Longer than Genesis itself waits, see context.py.
+                    "timeoutSeconds": 960,
                     "models": [
                         {
                             "id": model,

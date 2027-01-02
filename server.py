@@ -2,6 +2,7 @@ import asyncio, collections, contextlib, hashlib, json, os, re, secrets, time
 from pathlib import Path
 from urllib.parse import quote
 
+import context
 import httpx
 from argon2 import PasswordHasher
 from fastapi import FastAPI, Request, HTTPException
@@ -343,7 +344,7 @@ else:
         if i not in keys:
             raise HTTPException(404)
         try:
-            async with httpx.AsyncClient(timeout=430 if action in ("delegate","inbox") else 35, trust_env=False, verify=comms.TLS) as client:
+            async with httpx.AsyncClient(timeout=context.TASK + 10 if action in ("delegate","inbox") else 35, trust_env=False, verify=comms.TLS) as client:
                 r = await client.post(
                     f"http://bot{i}:8000/run/" + action,
                     json=body,

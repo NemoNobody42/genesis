@@ -21,6 +21,11 @@ import time
 
 import httpx
 
+# Seconds a model may take for one answer. A server that others use too can be slow. The console
+# spends at most ANSWER on one request, over all servers. Whoever asks the console waits a little longer.
+ANSWER = 900
+PATIENCE = ANSWER + 30
+TASK = 1800  # for a task another agent waits for
 DEFAULT_WINDOW = 32768  # servers that do not say, but do refuse oversized requests
 SMALL_WINDOW = 4096  # Ollama's smallest default. It cuts silently instead of refusing.
 SOFT_CAP = 48000  # do not carry more old conversation than this, however large the window

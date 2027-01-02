@@ -233,7 +233,9 @@ Messages between agents, and the overseer.
 ## Letting agents message each other
 1. Open **Communications**.
 2. On the map, drag from one agent to another to let the first message the second. Drag back for the other direction. The form under **Who can talk** does the same, with **Both ways** in one go.
-3. A new link glows for a few seconds and asks first. Click its line to find it under **Who can talk**, then keep **Ask me each time** to read each message first, or choose **Send freely**.
+3. A new link glows for a few seconds and asks first. Click its line, near the arrow you mean, to find it under **Who can talk**, then keep **Ask me each time** to read each message first, or choose **Send freely**.
+
+The map arranges itself so that lines cross as little as possible. One line with an arrow at each end means both may write.
 
 The agent that receives a message works with its own tools and permissions, and the answer returns to the sender. One request can set off at most 16 messages, and an agent can send 40 an hour.
 
@@ -550,6 +552,8 @@ Common problems and what to check.
 **Settings** → **Report a problem** writes up the version, the kind of computer and recent errors. Names, addresses and keys are taken out. The owner edits it and submits it on GitHub, where anyone can read it. Genesis sends nothing by itself.
 
 ## The agent does not answer
+A model server may take up to 15 minutes for one answer, which helps when others use it too. A server that says it is busy is tried again for about a minute. **Stop** ends the wait, also on the server.
+
 Check **Settings** → **Endpoints**. If the server is not connected, start it. If the agent is tied to one endpoint, that one must work. Look at **Activity** on the agent for the last error.
 
 ## It says a tool or connection is missing

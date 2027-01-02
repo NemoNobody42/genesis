@@ -22,7 +22,7 @@ function drawCommunicationMap(host, initial) {
       </div>
     </div>
     <canvas style="display:block;width:100%;height:clamp(300px,36vw,${agents.length > 6 ? 520 : 390}px);touch-action:pan-y"
-      role="img" aria-label="Permission map. Arrows point to recipients. Drag from one agent to another to allow messages, or use the form below. Use the selector to inspect each agent."></canvas>
+      role="img" aria-label="Permission map. Arrows point to recipients. An arrow at each end means both ways. Drag from one agent to another to allow messages, or use the form below. Use the selector to inspect each agent."></canvas>
     <div class="row between">
       <div class="row">
         <select aria-label="Inspect agent" style="width:auto;max-width:min(245px,100%);margin:0">
@@ -30,7 +30,7 @@ function drawCommunicationMap(host, initial) {
         </select>
         <button type="button" data-config>${icon("tune")} Configure</button>
       </div>
-      <div class="row"><small>${agents.length > 1 ? "Drag from one agent to another to let it send messages. Click a line to change it. " : ""}Double ring is the overseer.</small></div>
+      <div class="row"><small>${agents.length > 1 ? "Drag from one agent to another to let it send messages. Click a line to change it. " : ""}Double ring is the overseer, who can give every agent tasks.</small></div>
     </div>
     <p data-routes style="overflow-wrap:anywhere;margin-bottom:0"></p>
     <small data-event aria-live="polite"></small>
@@ -120,28 +120,34 @@ function drawCommunicationMap(host, initial) {
     inspect();
   }
 
-  // Place nodes along an inclined orbit, alternating depth for larger fleets.
-  const positions = agents.map((b, i) => {
-    const angle =
-      (i * 2 * pi) / agents.length +
-      (agents.length === 2 ? pi + 0.28 : -pi / 2);
-    const offset = agents.length === 1 ? 0 : 1;
-    return {
-      b,
-      x: cos(angle) * offset,
-      y: sin(angle) * offset,
-      z: offset * (0.28 * cos(angle) + 0.22 * sin(3 * angle)),
-    };
-  });
-  function project({ b, x, y, z }) {
-    const scale = 1 / (1 - z * 0.17);
-    return {
-      b,
-      scale,
-      x: width / 2 + x * Math.max(40, (width - 95) * 0.38) * scale,
-      y: height / 2 + y * (height - 110) * 0.36 * scale,
-      r: scale * (agents.length > 6 ? 13 : 19),
-    };
+  // Each pair of agents shares one line. Tasks get their own only where there is no other.
+  const pair = (l) => [l.src, l.dst].sort().join();
+  const shown = () => {
+    const direct = new Set(routes.filter((l) => l.mode !== "task").map(pair));
+    return routes.filter((l) => l.mode !== "task" || !direct.has(pair(l)));
+  };
+  // Where everyone stands, worked out by layout.js again when the links or the shape of the map change.
+  let places = null,
+    from = null,
+    moved = 0,
+    drawnFor = "";
+  const MOVE = 600;
+  function settle(now) {
+    const pairs = [...new Set(shown().map(pair))].sort(),
+      key = pairs.join(" ") + "|" + Math.round((width / height) * 3);
+    if (key === drawnFor) return;
+    drawnFor = key;
+    from = places && !motion.limited ? standing(now) : null;
+    moved = now;
+    places = arrange(agents.map((b) => b.id), pairs.map((p) => p.split(",")), width, height);
+  }
+  function standing(now) {
+    const t = from ? Math.min(1, Math.max(0, (now - moved) / MOVE)) : 1,
+      ease = t * t * (3 - 2 * t);
+    if (t === 1) from = null;
+    return Object.fromEntries(
+      Object.entries(places).map(([id, p]) => [id, from ? { x: from[id].x + (p.x - from[id].x) * ease, y: from[id].y + (p.y - from[id].y) * ease } : p]),
+    );
   }
   function disk(x, y, r, fill) {
     ctx.beginPath();
@@ -226,42 +232,27 @@ function drawCommunicationMap(host, initial) {
     ctx.fillStyle = ink;
     ctx.fillText(label, p.lx, p.ly + 1);
   }
-  // Opposing directions bend to opposite sides. Task delegation gets a
-  // separate lane so it cannot imply a permission to initiate a direct chat.
-  function curve(l) {
+  // One straight line for a pair. Each direction owns the half that ends in its arrow.
+  function path(l) {
     const a = points.find((p) => p.b.id === l.src),
       b = points.find((p) => p.b.id === l.dst);
-    const dx = b.x - a.x,
-      dy = b.y - a.y;
-    const len = Math.max(1, Math.hypot(dx, dy));
-    const bend = Math.min(len * 0.25, 44) * (l.mode === "task" ? 2.3 : 1);
-    const x = (a.x + b.x) / 2 - (dy * bend) / len,
-      y = (a.y + b.y) / 2 + (dx * bend) / len;
-    return {
-      a,
-      b,
-      x,
-      y,
-      at(t) {
-        const s = 1 - t;
-        return {
-          x: s * s * a.x + 2 * s * t * x + t * t * b.x,
-          y: s * s * a.y + 2 * s * t * y + t * t * b.y,
-        };
-      },
-    };
+    return { a, b, at: (t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }) };
   }
-  function edge(l) {
-    const { a, b, x, y, at } = curve(l);
+  const answered = (l, lines) => lines.some((o) => o.src === l.dst && o.dst === l.src);
+  function edge(l, _, lines) {
+    const { a, b, at } = path(l);
     const [, key, dash] = modes[l.mode];
+    const start = at(answered(l, lines) ? 0.5 : 0),
+      turn = Math.atan2(b.y - a.y, b.x - a.x);
+    const tip = { x: b.x - (b.r + (b.b === lead ? 13 : 9)) * cos(turn), y: b.y - (b.r + (b.b === lead ? 13 : 9)) * sin(turn) };
     ctx.globalAlpha =
-      agents.length <= 3 || [l.src, l.dst].includes(select.value) ? 0.95 : 0.22;
+      agents.length <= 3 || [l.src, l.dst].includes(select.value) ? 0.95 : 0.35;
     ctx.strokeStyle = ctx.fillStyle = color(key);
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.setLineDash(dash);
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.quadraticCurveTo(x, y, b.x, b.y);
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(tip.x - 6 * cos(turn), tip.y - 6 * sin(turn));
     if (l.mode !== "task" && isNew(l)) {
       // Fades out, with a slow pulse where motion is welcome.
       const age = (performance.now() - newLinks.get(l.src + "," + l.dst)) / GLOW,
@@ -278,16 +269,14 @@ function drawCommunicationMap(host, initial) {
     }
     ctx.stroke();
     ctx.setLineDash([]);
-    const p = at(0.61),
-      q = at(0.62);
     ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(Math.atan2(q.y - p.y, q.x - p.x));
+    ctx.translate(tip.x, tip.y);
+    ctx.rotate(turn);
     ctx.beginPath();
-    ctx.moveTo(6, 0);
-    ctx.lineTo(-6, 5);
-    ctx.lineTo(-4, 0);
-    ctx.lineTo(-6, -5);
+    ctx.moveTo(1, 0);
+    ctx.lineTo(-11, 5.5);
+    ctx.lineTo(-8, 0);
+    ctx.lineTo(-11, -5.5);
     ctx.fill();
     ctx.restore();
     ctx.globalAlpha = 1;
@@ -295,12 +284,12 @@ function drawCommunicationMap(host, initial) {
   function signal(p, now) {
     const elapsed = (now - p.start) / 1400;
     if (elapsed < 0) return;
-    const path = curve(p.route || p),
+    const line = path(p.route || p),
       own = color(tint(p.src)); // a message travels in its sender's color
     for (let i = 10; i >= 0; i--) {
       const t = motion.limited ? 0.5 : elapsed - i * 0.009;
       if (t < 0) continue;
-      const pos = path.at(p.reply && p.route ? 1 - t : t);
+      const pos = line.at(p.reply && p.route ? 1 - t : t);
       ctx.globalAlpha = 1 - i / 11;
       if (!i) halo(pos.x, pos.y, 19, own);
       disk(pos.x, pos.y, i ? 3 : 5, i ? own : ink);
@@ -364,8 +353,10 @@ function drawCommunicationMap(host, initial) {
     for (let x = (width / 2) % 23; x < width; x += 23)
       for (let y = (height / 2) % 23; y < height; y += 23) disk(x, y, 0.8, sub);
     ctx.globalAlpha = 1;
-    points = positions.map(project).sort((a, b) => a.scale - b.scale);
-    routes.forEach(edge);
+    settle(now);
+    const spots = standing(now);
+    points = agents.map((b) => ({ b, x: spots[b.id].x * width, y: spots[b.id].y * height, r: agents.length > 6 ? 13 : 19 }));
+    shown().forEach(edge);
     pulses = pulses.filter((p) => now - p.start < 1400);
     pulses.forEach((p) => signal(p, now));
     if (drag?.at) pull();
@@ -376,7 +367,7 @@ function drawCommunicationMap(host, initial) {
       .slice()
       .sort((a, b) => Number(b.b === selected()) - Number(a.b === selected()))
       .forEach(drawLabel);
-    if (pulses.length || routes.some((l) => l.mode !== "task" && isNew(l))) requestDraw();
+    if (from || pulses.length || routes.some((l) => l.mode !== "task" && isNew(l))) requestDraw();
   }
   // Where the pointer is on the map, whatever size the page is drawn at.
   const place = (e) => {
@@ -396,10 +387,11 @@ function drawCommunicationMap(host, initial) {
   function lineAt({ x, y }) {
     let best = null,
       near = 10;
-    for (const l of routes) {
-      const path = curve(l);
-      for (let t = 0.04; t < 1; t += 0.02) {
-        const p = path.at(t),
+    const lines = shown();
+    for (const l of lines) {
+      const { at } = path(l);
+      for (let t = answered(l, lines) ? 0.5 : 0.04; t < 1; t += 0.02) {
+        const p = at(t),
           away = Math.hypot(p.x - x, p.y - y);
         if (away < near) [near, best] = [away, l];
       }

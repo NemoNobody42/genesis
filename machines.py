@@ -23,7 +23,9 @@ import httpx
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
+import context
 import firewall
+import hangup
 import integrations
 import speak
 
@@ -533,8 +535,7 @@ class Machines:
 def install(app, path, keys, forward, team, relay):
     state = Machines(path, keys, forward, team)
 
-    def leaving(req):
-        return req.is_disconnected
+    leaving = hangup.watch
 
     @app.get("/connector.pyz")
     async def download():
@@ -585,7 +586,7 @@ def install(app, path, keys, forward, team, relay):
 
     @app.post("/agent-link/{slot}/mcp")
     async def tools(slot: str, req: Request):
-        async with httpx.AsyncClient(timeout=300, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=context.PATIENCE + 30, trust_env=False) as client:
             r = await client.post(f"http://bot{slot}:8000/mcp", content=await req.body(), headers={"Authorization": "Bearer " + keys[slot], "Content-Type": "application/json"})
         return Response(r.content, r.status_code, media_type="application/json")
 

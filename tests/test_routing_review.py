@@ -22,6 +22,7 @@ from fastapi import HTTPException
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
+import context
 import routing
 from test_boundary import CSRF, KEYS, PASSWORD, RealClient, client, load
 
@@ -56,6 +57,9 @@ def reply(name):
 
 class RoutingCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        quick = mock.patch.object(routing, "PAUSES", (0, 0.01))
+        quick.start()
+        self.addCleanup(quick.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = pathlib.Path(temp.name, "state", "endpoints.json")
@@ -333,9 +337,9 @@ class Priority(RoutingCase):
     async def test_pin_applies_to_one_slot_and_never_falls_back(self):
         await self.settings(action="bind", slot="0", endpoint="beta")
         self.answers["beta"] = httpx.Response(503)
-        self.assertEqual((await self.chat("0")).status_code, 503)
+        self.assertEqual((await self.chat("0")).status_code, 503)  # asked again, because it was only busy
         self.assertEqual((await self.chat("1")).status_code, 200)
-        self.assertEqual(self.hosts, ["beta", "alpha"])
+        self.assertEqual(self.hosts, ["beta", "beta", "alpha"])
 
     async def test_pinned_endpoint_cannot_be_deleted(self):
         await self.settings(action="bind", slot="0", endpoint="beta")
@@ -365,9 +369,7 @@ class Priority(RoutingCase):
                 self.assertEqual(self.hosts, ["alpha", "beta"])
 
     async def test_hung_endpoint_fails_over_before_the_worker_gives_up(self):
-        source = (ROOT / "worker.py").read_text(encoding="utf-8")
-        generate = source[source.index("async def generate(") :]
-        worker = int(re.search(r"AsyncClient\(timeout=(\d+)", generate)[1])
+        worker = context.PATIENCE
         used = []
 
         def hang(request):
@@ -379,9 +381,7 @@ class Priority(RoutingCase):
         self.assertLess(used[0], worker)
 
     async def test_three_hung_endpoints_fit_inside_the_worker_timeout(self):
-        source = (ROOT / "worker.py").read_text(encoding="utf-8")
-        generate = source[source.index("async def generate(") :]
-        worker = int(re.search(r"AsyncClient\(timeout=(\d+)", generate)[1])
+        worker = context.PATIENCE
         self.router.data["endpoints"].append(endpoint("gamma"))
         used = []
 
@@ -393,6 +393,41 @@ class Priority(RoutingCase):
         self.assertEqual((await self.chat()).status_code, 503)
         self.assertEqual(len(used), 3)
         self.assertLess(sum(used), worker)
+
+    async def test_a_busy_server_gets_another_chance(self):
+        del self.router.data["endpoints"][1:]
+        calls = []
+
+        def busy(request):
+            calls.append(1)
+            return httpx.Response(503) if len(calls) < 3 else httpx.Response(200, json={"choices": []})
+
+        self.answers["alpha"] = busy
+        with mock.patch.object(routing, "PAUSES", (0, 0, 0, 0)):
+            self.assertEqual((await self.chat()).status_code, 200)
+        self.assertEqual(3, len(calls))
+
+    async def test_an_answer_nobody_waits_for_is_dropped(self):
+        ended = asyncio.Event()
+
+        async def slow(*_):
+            try:
+                await asyncio.sleep(60)
+            finally:
+                ended.set()
+
+        gone = mock.Mock(body=mock.AsyncMock(), receive=mock.AsyncMock(return_value={"type": "http.disconnect"}))
+        with mock.patch.object(self.router, "_relay", slow), self.assertRaises(HTTPException):
+            await self.router.relay("0", gone, "chat/completions")
+        await asyncio.wait_for(ended.wait(), 2)
+
+    async def test_everyone_waits_longer_than_who_they_wait_for(self):
+        import openclaw_setup
+        config = json.dumps(openclaw_setup.service("console", "x" * 40, "http://console:8000/v1", "m", ""))
+        waits = int(re.search(r'timeoutSeconds\D+(\d+)', config)[1])
+        self.assertLess(context.ANSWER, context.PATIENCE)
+        self.assertLess(context.PATIENCE, waits)
+        self.assertLess(waits, context.TASK)
 
     async def test_worker_is_told_which_endpoint_answered(self):
         # worker.py logs this header when it is present.

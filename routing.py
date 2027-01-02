@@ -14,9 +14,13 @@ from fastapi import HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 
 import context
+import hangup
 from usage import Meter, Stream, reported
 
 ENGINE_WINDOW = 65536  # Hermes will not start on less. Requests are fitted below.
+
+PAUSES = (0, 5, 15, 30)  # seconds before each try, when the servers are only busy
+BUSY = object()
 
 
 def base_url(value):
@@ -89,8 +93,8 @@ async def check(e):
     models = []
     try:
         async with (
-            asyncio.timeout(5),
-            httpx.AsyncClient(timeout=4, trust_env=False) as client,
+            asyncio.timeout(12),
+            httpx.AsyncClient(timeout=10, trust_env=False) as client,
         ):
             async with client.stream("GET", e["url"] + "/models", headers=auth(e)) as r:
                 if r.status_code == 200:
@@ -315,6 +319,20 @@ class Router:
         self.call(i, e, tokens, (time.monotonic() - began) * 1000)
 
     async def relay(self, i, request, operation):
+        """Pass a request to a model server. Stop working on it as soon as nobody waits for the answer."""
+        await request.body()
+        gone = hangup.watch(request)
+        task = asyncio.create_task(self._relay(i, request, operation))
+        try:
+            while not (await asyncio.wait([task], timeout=1))[0]:
+                if await gone():
+                    raise HTTPException(499, "Nobody waits for this answer any more")
+            return task.result()
+        finally:
+            gone.stop()
+            task.cancel()
+
+    async def _relay(self, i, request, operation):
         try:
             body = await request.json() if request.method == "POST" else {}
         except (ValueError, RecursionError):
@@ -336,11 +354,25 @@ class Router:
         choices = self.candidates(i, files)
         if not choices:
             raise HTTPException(503, "No eligible endpoint")
+        chat = operation == "chat/completions"
+        end = time.monotonic() + (context.ANSWER if chat else 60)
+        for pause in PAUSES if chat else PAUSES[:1]:
+            await asyncio.sleep(pause)
+            if (answer := await self._ask(i, request, operation, body, wanted, choices, end)) is not BUSY:
+                return answer
+        raise HTTPException(503, "No inference server responded")
+
+    async def _ask(self, i, request, operation, body, wanted, choices, end):
+        """Try each server once. BUSY if one of them may well answer in a moment."""
+        busy = False
+        share = (end - time.monotonic()) / len(choices)
         for e in choices:
             began = time.monotonic()
-            budget = 165 / len(choices)
+            budget = min(share, end - began)
+            if budget <= 1:
+                break
             client = httpx.AsyncClient(
-                timeout=httpx.Timeout(budget, connect=min(4, budget)), trust_env=False
+                timeout=httpx.Timeout(budget, connect=min(10, budget)), trust_env=False
             )
             stream = False
             try:
@@ -389,6 +421,7 @@ class Router:
                     )
                 if res.status_code in (500, 502, 503, 504, 429, 408):
                     self.cooldown[e["id"]] = time.monotonic() + 15
+                    busy = busy or res.status_code != 500
                     continue
                 if res.status_code in (401, 403, 404) and e is not choices[-1]:
                     continue
@@ -459,9 +492,12 @@ class Router:
                         ),
                     },
                 )
-            except (httpx.TransportError, httpx.InvalidURL, TimeoutError):
+            except (httpx.TransportError, httpx.InvalidURL, TimeoutError) as exc:
                 self.cooldown[e["id"]] = time.monotonic() + 15
+                busy = busy or isinstance(exc, httpx.ConnectTimeout)
             finally:
                 if not stream:
                     await client.aclose()
+        if busy:
+            return BUSY
         raise HTTPException(503, "No inference server responded")
