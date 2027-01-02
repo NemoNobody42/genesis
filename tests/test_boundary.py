@@ -286,7 +286,7 @@ class Proxy(ServerCase):
 
         response = await self.listing(offline)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()[0], {"id": "0", "name": "good"})
+        self.assertEqual(response.json()[0], {"id": "0", "name": "good", "trust": "ask"})
 
     async def test_malformed_bot_reply_does_not_hide_others(self):
         response = await self.listing(

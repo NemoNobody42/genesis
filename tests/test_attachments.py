@@ -15,14 +15,14 @@ class Extract(unittest.TestCase):
 
     def test_office(self):
         for ext, path, xml in [
-            ("docx", "word/document.xml", "<p><t>Genesis</t></p>"),
-            ("pptx", "ppt/slides/slide1.xml", "<p><t>Genesis</t></p>"),
-            ("xlsx", "xl/worksheets/sheet1.xml", "<row><c><v>Genesis</v></c></row>"),
+            ("docx", "word/document.xml", "<p><t>Resonance</t></p>"),
+            ("pptx", "ppt/slides/slide1.xml", "<p><t>Resonance</t></p>"),
+            ("xlsx", "xl/worksheets/sheet1.xml", "<row><c><v>Resonance</v></c></row>"),
         ]:
             data = io.BytesIO()
             with zipfile.ZipFile(data, "w") as z:
                 z.writestr(path, xml)
-            self.assertIn("Genesis", extract(data.getvalue(), ext, 1000, 1)[0]["text"])
+            self.assertIn("Resonance", extract(data.getvalue(), ext, 1000, 1)[0]["text"])
 
     def test_video(self):
         import av
@@ -130,7 +130,7 @@ class FileChat(WorkerCase):
         self.worker.put("onboarding", False)
         got = []
 
-        async def gateway(cfg, text, source=""):
+        async def gateway(cfg, text, source="", sender=None):
             got.append(text)
             return "ok"
 

@@ -14,7 +14,7 @@ QUIET = 6 * 3600
 
 
 def measure(folder):
-    """On the host: the disk Genesis and its containers are on, and memory."""
+    """On the host: the disk Resonance and its containers are on, and memory."""
     import shutil
     from pathlib import Path
 
@@ -44,7 +44,7 @@ def judge(seen, backup):
         if disk["free"] < min(5 * GB, disk["total"] * 0.03):
             found["disk"] = (2, name + " is almost full", left + "Agents will soon be unable to save anything. Free some space now.")
         elif disk["free"] < min(20 * GB, disk["total"] * 0.1):
-            found["disk"] = (1, name + " is getting full", left + "Genesis keeps its chats and memory there.")
+            found["disk"] = (1, name + " is getting full", left + "Resonance keeps its chats and memory there.")
     if memory and memory["free"] < min(GB, memory["total"] * 0.06):
         found["memory"] = (1, "This computer is short of memory", f"{room(memory['free'])} of {room(memory['total'])} is free. Agents get slow or stop. Close programs you do not need, or pause an agent.")
     if backup["failed"] and not backup["step"]:

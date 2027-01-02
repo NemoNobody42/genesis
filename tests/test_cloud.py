@@ -180,14 +180,14 @@ class Accounts(ServerCase):
         for change in (dict(app="short"), dict(allow=["everything"]), dict(allow=[]), dict(kind="microsoft"), dict(kind="microsoft", app=AZURE, extra="../x")):
             await self.post("/api/connections", {**dict(action="save", kind="google", name="x", allow=["mail_search"], app=APP, extra=""), **change}, 400)
         menu = await self.post("/api/connections", dict(action="discover", kind="google"))
-        self.assertEqual({m["id"] for m in menu}, set(cloud.TOOLS))
+        self.assertEqual({m["id"] for m in menu}, {t for t in cloud.TOOLS if not t.startswith("slack_")})
         self.assertEqual((await self.http.get("/api/connections")).json(), [])
 
 
 class Tools(unittest.IsolatedAsyncioTestCase):
     """Every tool builds a request both services would take."""
 
-    ARGS = dict(query="it's", id="x1", to=["a@b.co"], subject="s", body="b", title="t", start="2026-05-04T14:30", end="2026-05-04", due="2026-05-04", _zone="Europe/Berlin")
+    ARGS = dict(query="it's", id="x1", to=["a@b.co"], subject="s", body="b", title="t", start="2026-05-04T14:30", end="2026-05-04", due="2026-05-04", name="a.txt", text="hi", _zone="Europe/Berlin")
 
     async def test_all(self):
         for service in (cloud.Google, cloud.Microsoft):
@@ -195,12 +195,12 @@ class Tools(unittest.IsolatedAsyncioTestCase):
 
             def answer(request):
                 seen.append(request)
-                if "alt=media" in str(request.url) or request.url.path.endswith("/content"):
+                if "alt=media" in str(request.url) or (request.method == "GET" and request.url.path.endswith("/content")):
                     return httpx.Response(200, content=b"hello")
                 return httpx.Response(200, json=dict(MAIL, name="a.txt", mimeType="text/plain", timeZone="Europe/Berlin", value=[dict(id="L", wellknownListName="defaultList", title="Milk", name="n", start=dict(dateTime="2026-05-04T10:00"), end=dict(dateTime="2026-05-04T11:00"))]))
 
             async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
-                for name in cloud.TOOLS:
+                for name in filter(lambda t: cloud.fits("google", t), cloud.TOOLS):
                     out = await getattr(service, name)(client, dict(self.ARGS))
                     self.assertTrue(out, name)
                     changed = any(r.method != "GET" for r in seen)
@@ -234,6 +234,30 @@ class InTheWorker(WorkerCase):
             await self.worker.run("Read it", None)
         self.assertEqual([a["tool"] for a in asked], ["file_read"])
         self.assertEqual(self.worker.agency.pending()[0]["args"]["to"], ["x@y.zz"])
+
+    async def test_a_file_an_agent_names_is_kept_once_and_shown(self):
+        working = mock.patch.object(self.worker, "busy", lambda: True)  # the reply is still being written
+        working.start()
+        self.addCleanup(working.stop)
+        event = dict(file="plan.md", data=base64.b64encode(b"# Plan").decode())
+        await self.worker.show_file(event)
+        await self.worker.show_file(event)
+        self.assertEqual(len(self.worker.shelf.waiting), 1)
+        self.worker.shelf.attach(7)
+        await self.worker.show_file(event)
+        self.assertEqual(self.worker.shelf.size()[0], 1)
+        for bad in (dict(file="run.exe", data=event["data"]), dict(file="x.md", data="%%"), dict(file="../../x.md", data=None)):
+            await self.worker.show_file(bad)
+        self.assertEqual((self.worker.shelf.size()[0], len(self.worker.shelf.waiting)), (1, 1))
+
+    async def test_a_document_of_the_chat_goes_to_the_account_as_it_is(self):
+        ident = self.worker.shelf.keep("plan.pdf", b"%PDF-1")
+        sent = []
+        with fake_http(self.worker, lambda r: (sent.append(json.loads(r.content)), httpx.Response(200, json=dict(text="Saved")))[1]), mock.patch.dict(cloud.os.environ, SLOT="0", KEY="k"):
+            await cloud.ask(dict(allow=["file_save"], ref="r"), "file_save", dict(name="plan.pdf", document=ident, text="x"))
+            with self.assertRaises(cloud.Fault):
+                await cloud.ask(dict(allow=["file_save"], ref="r"), "file_save", dict(name="plan.pdf", document=999))
+        self.assertEqual(sent[0]["args"], dict(name="plan.pdf", data=base64.b64encode(b"%PDF-1").decode()))
 
     def test_what_only_looks_is_known(self):
         c = dict(kind="google", allow=[])

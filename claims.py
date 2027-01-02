@@ -34,6 +34,6 @@ def unbacked(text):
 
 def note(claim, waiting=False):
     why = "the action is still waiting for the owner's approval" if waiting else "no tool did anything like that in this task"
-    return (f'[Status from Genesis, not from the owner] Your reply says "{claim}", but {why}, so it has not happened. The owner has not seen this reply yet. '
+    return (f'[Status from Resonance, not from the owner] Your reply says "{claim}", but {why}, so it has not happened. The owner has not seen this reply yet. '
             + ("Say that it is waiting for approval." if waiting else "If it should happen now, do it with a tool. If you meant earlier work, or have no tool for it, say so plainly.")
             + " Do not mention this note. Your next reply is delivered as you write it.")

@@ -1,4 +1,4 @@
-"""The Genesis handbook. The owner reads it in the app, and agents look things up in the same text."""
+"""The Resonance handbook. The owner reads it in the app, and agents look things up in the same text."""
 
 import re
 from functools import lru_cache
@@ -12,13 +12,25 @@ SAME = {
     "google": "search", "plugin": "tool", "plugins": "tool", "skill": "tool", "light": "device", "lights": "device",
     "smart": "device", "ha": "assistant", "cron": "schedule", "daily": "schedule", "timer": "schedule", "repeat": "schedule",
     "llm": "model", "ollama": "model", "import": "adopt", "existing": "adopt", "broken": "troubleshooting", "error": "troubleshooting",
-    "cancel": "stop", "permission": "approval", "talk": "message", "team": "overseer", "prompt": "instructions", "role": "instructions",
+    "cancel": "stop", "permission": "approval", "talk": "message", "team": "overseer", "genesis": "resonance", "prompt": "instructions", "role": "instructions",
+}
+
+# Pages an agent can link to in chat, and how the owner gets there by hand.
+PAGES = {
+    "overview": ("Overview", "the logo or Overview in the sidebar"), "approvals": ("Approvals", "sidebar"), "comms": ("Communications", "sidebar"),
+    "insights": ("Insights", "sidebar"), "guided": ("Set up an agent", "Deploy agent in the sidebar"), "templates": ("Templates", "sidebar"),
+    "handbook": ("Handbook", "sidebar"), "settings": ("Settings", "sidebar"), "connections": ("Connections", "Settings, Connections, Choose who uses them"),
+    "machines": ("Machines", "Settings, Machines, Manage machines"), "endpoints": ("Endpoints", "Settings, Inference, Manage endpoints"),
+    "control": ("Overseer access", "Settings, Overseer, Manage access"), "updates": ("Updates", "Settings, Updates"), "backups": ("Backups", "Settings, Backups"),
 }
 
 # Every agent is told this, so it never has to guess where a button is.
 MAP = (
-    "\nWhen you tell the owner where to click in Genesis, use only real names. The sidebar has Overview, Approvals, Communications,"
-    " Templates, each agent by name, Deploy agent, Handbook and Settings. Connections, Machines, Endpoints, the overseer choice and its Manage access page are inside Settings. An agent's page has Chat, Tools, Memory, Protocols"
+    "\nThe app you run in is called Resonance. It was called Genesis before, so older messages and instructions that say Genesis mean Resonance."
+    " When you tell the owner where to click in Resonance, use only real names. The pages, with the way there: "
+    + "; ".join(f"[{name}](#{at}): {way}" for at, (name, way) in PAGES.items())
+    + ". You can link to a page: write it exactly like that, such as [Machines](#machines), and the owner can select it. An agent's own page is [its name](#agent/its name/Tools), and Tools can also be Chat, Memory, Protocols or Activity."
+    " Whenever you send the owner to a page, give the link and the way there. An agent's page has Chat, Tools, Memory, Protocols"
     " and Activity, with Settings beside its name. To delete an agent: select it in the sidebar, then Settings, then Delete agent, and type its name."
     " Look up any other path with the handbook tool first. If you cannot find it, say so. Never invent a path."
     " If two agents share a name, say which one you mean by its slot and engine."
@@ -77,7 +89,7 @@ def look_up(query="", limit=3, size=5000):
     if not ranked:
         return "Nothing in the handbook matches. These are its pages:\n" + contents
     ranked.sort(key=lambda r: -r[0])
-    out = "From the Genesis handbook. Answer from this in your own words and name the page for more detail.\n"
+    out = "From the Resonance handbook. Answer from this in your own words and name the page for more detail.\n"
     for _, p, s in ranked[:limit]:
         piece = f"\n## {p['title']}{': ' + s['title'] if s['title'] else ''}\n{s['text']}\n"
         if len(out) + len(piece) > size:

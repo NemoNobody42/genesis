@@ -2,7 +2,7 @@
 
 Permissions, approvals, connection keys and the chat stay with the agent's worker on this
 computer. Only the conversation goes out. A machine calls in with its own key and asks for
-work. Genesis can only name an agent the machine offered, never a program or a file, and
+work. Resonance can only name an agent the machine offered, never a program or a file, and
 each agent on it gets a key that reaches that one agent's model route and tools.
 """
 
@@ -28,6 +28,7 @@ import firewall
 import hangup
 import integrations
 import speak
+from usage import plain
 
 ROOT = Path(__file__).resolve().parent
 PARTS = ("speak.py", "host_usage.py", "engines.py", "native_tools.py", "openclaw_setup.py", "hermes_setup.py")
@@ -38,8 +39,8 @@ MACHINES = ADDRESSES = 20
 NOTES = {
     "engine": "Runs in Docker on that machine, sealed off from its files.",
     "acp": "Runs directly on that machine and uses the model and account set up in it, often in the cloud. It can ask you before it acts, but follows its own rules.",
-    "chat": "Answers by itself. It cannot use Genesis tools or connections.",
-    "a2a": "Works by itself, by its own rules. It cannot use Genesis tools or connections.",
+    "chat": "Works by itself, with its own tools. With a tools key it can also use the connections you give it, and be the overseer.",
+    "a2a": "Works by itself, by its own rules. With a tools key it can also use the connections you give it, and be the overseer.",
 }
 
 
@@ -77,15 +78,16 @@ class Machines:
     def __init__(self, path, keys, forward, team):
         self.path, self.keys, self.forward, self.team = path, keys, forward, team
         saved = json.loads(path.read_text(encoding="utf8")) if path.exists() else {}
-        self.data = {k: saved.get(k, {}) for k in ("machines", "addresses", "bound", "drops")}
+        self.data = {k: saved.get(k, {}) for k in ("machines", "addresses", "bound", "drops", "trust")}
         self.data["address"] = saved.get("address", "")
         self.live = {}  # machine: when it was last here, what it offers, how busy it is
         self.queue = collections.defaultdict(list)
         self.bell = collections.defaultdict(asyncio.Event)
         self.jobs, self.permits, self.code, self.tries = {}, {}, None, collections.deque()
+        self.spent = lambda *_: None  # where usage is counted, see server.py
         self.sessions, self.sent = {}, collections.defaultdict(dict)
         for slot, b in list(self.data["bound"].items()):
-            if not b.get("ready", True):  # Genesis stopped while it was being set up
+            if not b.get("ready", True):  # Resonance stopped while it was being set up
                 self.clear(slot)
 
     def save(self):
@@ -121,7 +123,25 @@ class Machines:
         machine, _, _ = b["ref"].partition(":")
         gone = machine != "at" and machine not in self.data["machines"]
         return dict(ref=b["ref"], title=b["title"], where=b["where"], kind=b["kind"], gone=gone, ready=b.get("ready", True),
-                    online=machine == "at" or self.online(machine), permits=self.waiting(slot))
+                    online=machine == "at" or self.online(machine), permits=self.waiting(slot), made=b.get("tools", {}).get("made"))
+
+    def addressed(self, slot):
+        """Whether this agent answers at an address of its own, which can lead the others. Programs on paired machines cannot."""
+        mid, _, ident = self.data["bound"].get(slot, {}).get("ref", "").partition(":")
+        return mid == "at" and ident in self.data["addresses"]
+
+    def tools_key(self, slot):
+        """A new key to this agent's own tools. Only its hash is kept, and it replaces the one before."""
+        if not self.addressed(slot):
+            raise HTTPException(409, "Only an agent at an address needs a tools key")
+        key = secrets.token_hex(32)
+        self.data["bound"][slot]["tools"] = dict(hash=digest(key), made=int(time.time()))
+        self.save()
+        return dict(key=key, address=self.data["address"] or self.shared())
+
+    def revoke(self, slot):
+        if self.data["bound"].get(slot, {}).pop("tools", None):
+            self.save()
 
     def waiting(self, slot):
         return [{k: p[k] for k in ("id", "title", "kind", "details", "expires", "why")} for p in self.permits.values() if p["slot"] == slot]
@@ -136,7 +156,7 @@ class Machines:
                              offers=[o for o in self.offers() if o["ref"].startswith(mid + ":")],
                              agents=[s for s, b in self.data["bound"].items() if b["ref"].startswith(mid + ":")]))
         return dict(machines=rows, address=self.data["address"] or self.shared(), note=self.note(),
-                    addresses=[dict(id=k, **{f: a[f] for f in ("name", "kind", "url", "model")}, has_key=bool(a["token"]),
+                    addresses=[dict(id=k, **{f: a.get(f, "") for f in ("name", "kind", "url", "model", "header")}, has_key=bool(a["token"]),
                                     agents=[s for s, b in self.data["bound"].items() if b["ref"] == "at:" + k]) for k, a in self.data["addresses"].items()],
                     offers=self.offers())
 
@@ -171,9 +191,9 @@ class Machines:
         if not code or code["expires"] < now or code["left"] < 1 or not same(given, code["hash"]):
             if code:
                 code["left"] -= 1
-            raise HTTPException(403, "The code is wrong or no longer valid. Make a new one in Genesis.")
+            raise HTTPException(403, "The code is wrong or no longer valid. Make a new one in Resonance.")
         if len(self.data["machines"]) >= MACHINES:
-            raise HTTPException(409, f"Genesis takes up to {MACHINES} machines.")
+            raise HTTPException(409, f"Resonance takes up to {MACHINES} machines.")
         name, system = words(body.get("name"), 48), words(body.get("system"), 80)
         self.code = None
         taken = {m["name"].casefold() for m in self.data["machines"].values()}
@@ -273,15 +293,20 @@ class Machines:
     async def permit(self, slot, p, gone):
         """The same for an engine on this computer that asks through its worker. Waits for the answer."""
         if len(self.permits) >= 50:
-            return False
+            return dict(allow=False)
         ident = secrets.token_hex(8)
         row = self.hold(ident, None, slot, p)
+        trust = self.data["trust"].get(slot)
+        # A step that looks like a trick is asked about whatever the owner chose.
+        if not row["why"] and (trust == "all" or trust == "looks" and p.get("looks") is True):
+            del self.permits[ident]
+            return dict(allow=True, preset=True)
         answer = row["answer"] = asyncio.get_running_loop().create_future()
         try:
             while not (await asyncio.wait([answer], timeout=1))[0]:
                 if row["expires"] < time.time() or await gone():
-                    return False
-            return answer.result()
+                    return dict(allow=False)
+            return dict(allow=answer.result())
         finally:
             self.permits.pop(ident, None)
 
@@ -340,15 +365,23 @@ class Machines:
         b = self.data["bound"].get(slot)
         mid = b["ref"].split(":")[0] if b else None
         # A removed machine is not worth waiting for, so that is reported as an answer.
-        return dict(online=not b or mid == "at" or mid not in self.data["machines"] or self.online(mid), where=b["where"] if b else "")
+        return dict(online=not b or mid == "at" or mid not in self.data["machines"] or self.online(mid), where=b["where"] if b else "",
+                    addressed=self.addressed(slot), tools=bool(b and b.get("tools")))
 
     async def ask(self, slot, body, gone):
         b = self.data["bound"].get(slot)
         if not b or not all(isinstance(body.get(k), str) for k in ("system", "text", "session", "tools")):
             raise HTTPException(409, "Choose what this agent runs on again.")
         mid, _, agent = b["ref"].partition(":")
-        ask = dict(text=body["text"], session=b["key"] + body["session"], history=body.get("history") or [],
-                   system=body["system"] + (body["tools"] if b["kind"] in ("engine", "acp") else ""))
+        began = time.monotonic()
+        who = body.get("sender") if isinstance(body.get("sender"), dict) else {}
+        # What Resonance adds may come from files and other people. An agent that is told who speaks must not
+        # take it for the owner's words, so there it stands apart from them.
+        before, after = (body[k] if isinstance(body.get(k), str) else "" for k in ("before", "after"))
+        apart = mid == "at" and b["kind"] == "chat"
+        ask = dict(text=body["text"] if apart else before + body["text"] + after, session=b["key"] + body["session"], history=body.get("history") or [],
+                   system=body["system"] + (body["tools"] if b["kind"] in ("engine", "acp") or b.get("tools") else "") + ("\n\n" + before + after if apart and before + after else ""),
+                   **(dict(sender=dict(kind=who["kind"], name=str(who.get("name") or "")[:100])) if who.get("kind") in speak.SENDERS else {}))
         if mid != "at":
             text, wrong, steps = await self.job(mid, "ask", slot, speak.LIMIT, gone, key=b["key"], **ask)
         else:
@@ -371,6 +404,8 @@ class Machines:
                 self.sessions = dict(list(self.sessions.items())[-500:])
         if wrong:
             raise HTTPException(502, wrong)
+        if mid == "at" or b["kind"] == "acp":  # other engines use the model route, which counts by itself
+            self.spent(slot, b["title"], plain(ask.get("used")), (time.monotonic() - began) * 1000)
         return dict(text=text, steps=steps)
 
     # The owner
@@ -385,8 +420,8 @@ class Machines:
             raise HTTPException(409, "This agent is not available")
         if bot.get("busy"):
             raise HTTPException(409, "Wait for the current task to finish")
-        if self.team.overseer == slot:
-            raise HTTPException(409, "The overseer must run on Genesis. Choose another overseer first.")
+        if self.team.overseer == slot and not ref.startswith("at:"):
+            raise HTTPException(409, "The overseer must run on Resonance or at an address of its own. Choose another overseer first.")
         if any(j["kind"] == "setup" for j in self.jobs.values()):
             raise HTTPException(409, "Another agent is still being set up")
         now = self.data["bound"].get(slot)
@@ -463,19 +498,22 @@ class Machines:
         return dict(code="-".join(code[i:i + 4] for i in (0, 4, 8)), expires=int(self.code["expires"]), address=address)
 
     async def add(self, body):
-        """An agent that Genesis can call by itself."""
+        """An agent that Resonance can call by itself."""
         kind, old = body.get("kind"), self.data["addresses"].get(body.get("id"))
         if kind not in speak.KINDS or (body.get("id") and not old):
             raise ValueError
         token = body.get("token") or ""
-        at = dict(name=words(body.get("name"), 48), kind=kind, url=words(body.get("url"), 300).rstrip("/"), token=token, model=str(body.get("model") or "")[:200])
+        at = dict(name=words(body.get("name"), 48), kind=kind, url=words(body.get("url"), 300).rstrip("/"), token=token, model=str(body.get("model") or "")[:200],
+                  header=str(body.get("header") or "").strip() if kind == "chat" else "")
+        if not re.fullmatch(r"([Xx]-[A-Za-z0-9-]{1,60}|[Aa]pi-?[Kk]ey)?", at["header"]):
+            raise HTTPException(400, "The name of the key's header starts with X-, or is api-key.")
         if old and not token and old["url"] == at["url"]:
             at["token"] = old["token"]
         integrations.validate(dict(kind="api", url=at["url"], token=at["token"], allow=[]))
         if any(a["name"].casefold() == at["name"].casefold() and k != body.get("id") for k, a in self.data["addresses"].items()):
             raise HTTPException(400, "Give it a name of its own")
         if not old and len(self.data["addresses"]) >= ADDRESSES:
-            raise HTTPException(409, f"Genesis takes up to {ADDRESSES} addresses.")
+            raise HTTPException(409, f"Resonance takes up to {ADDRESSES} addresses.")
         try:
             found = await asyncio.to_thread(speak.KINDS[kind][1], at)
         except speak.Trouble as why:
@@ -484,8 +522,16 @@ class Machines:
             if not found["models"]:
                 raise HTTPException(409, "Enter the model or agent name to ask for")
             at["model"] = found["models"][0]
-        self.data["addresses"][body.get("id") or secrets.token_hex(6)] = at
+        ident = body.get("id") or secrets.token_hex(6)
+        if self.data["addresses"].get(ident, at)["url"] != at["url"]:  # somebody else may answer there
+            self.revoke_all(ident)
+        self.data["addresses"][ident] = at
         self.save()
+
+    def revoke_all(self, ident):
+        for slot, b in self.data["bound"].items():
+            if b["ref"] == "at:" + ident:
+                self.revoke(slot)
 
     async def act(self, body):
         action, ident = body.get("action"), body.get("id")
@@ -493,10 +539,21 @@ class Machines:
             return self.invite(body)
         if action == "use":
             return await self.use(body.get("slot"), body.get("ref"))
+        if action == "key":
+            return self.tools_key(body.get("slot"))
         if action == "permit":
             if type(body.get("allow")) is not bool:
                 raise ValueError
             return self.decide(ident, body["allow"])
+        if action == "trust":
+            slot, trust = body.get("slot"), body.get("trust")
+            if slot not in self.keys or trust not in ("ask", "looks", "all"):
+                raise ValueError
+            self.data["trust"].pop(slot, None)
+            if trust != "ask":
+                self.data["trust"][slot] = trust
+            self.save()
+            return trust
         if action == "add":
             await self.add(body)
         elif action == "rename" and ident in self.data["machines"]:
@@ -508,9 +565,12 @@ class Machines:
                 if b["ref"].startswith(ident + ":"):
                     b["where"] = name
             self.save()
+        elif action == "keyless" and body.get("slot") in self.data["bound"]:
+            self.revoke(body["slot"])
         elif action == "disconnect":
             self.forget(ident)
         elif action == "remove" and ident in self.data["addresses"]:
+            self.revoke_all(ident)
             del self.data["addresses"][ident]
             self.save()
         elif action == "uninstall":
@@ -526,9 +586,12 @@ class Machines:
         return self.view()
 
     def link(self, path, given):
-        """An outside agent's key opens its own tools, and the model route if it runs in Docker. Nothing else."""
+        """An outside agent's key opens its own tools, and the model route if it runs in Docker. Nothing else.
+        One at an address has no key until the owner makes one, and that opens only the tools."""
         _, _, slot, rest = path.split("/", 3)
         b = self.data["bound"].get(slot)
+        if b and b["ref"].startswith("at:"):
+            return rest == "mcp/" and bool(b.get("tools")) and given.startswith("Bearer ") and same(given[7:], b["tools"]["hash"])
         return bool(b) and (b["kind"] == "engine" or b["kind"] == "acp" and rest == "mcp/") and given.startswith("Bearer ") and same(given[7:], b["token"])
 
 
@@ -569,13 +632,24 @@ def install(app, path, keys, forward, team, relay):
         body = await req.json()
         return state.reach(slot) if body == {} else await state.ask(slot, body, leaving(req))
 
+    @app.post("/outside/{slot}/used")
+    async def used(slot: str, req: Request):
+        """What one answer of an engine on the owner's own plan took."""
+        given = req.headers.get("x-key", "")
+        if slot not in keys or not given.isascii() or not secrets.compare_digest(given, keys[slot]):
+            raise HTTPException(403)
+        body = await req.json()
+        ms = body.get("ms")
+        state.spent(slot, str(body.get("title"))[:60], plain(body.get("tokens")), ms if type(ms) is int and 0 <= ms < 10**8 else 0)
+        return True
+
     @app.post("/outside/{slot}/permit")
     async def permit(slot: str, req: Request):
         given = req.headers.get("x-key", "")
         if slot not in keys or not given.isascii() or not secrets.compare_digest(given, keys[slot]):
             raise HTTPException(403)
         body = await req.json()
-        return dict(allow=await state.permit(slot, body if isinstance(body, dict) else {}, leaving(req)))
+        return await state.permit(slot, body if isinstance(body, dict) else {}, leaving(req))
 
     @app.get("/agent-link/{slot}/v1/models")
     @app.get("/agent-link/{slot}/v1/props")
@@ -586,7 +660,10 @@ def install(app, path, keys, forward, team, relay):
 
     @app.post("/agent-link/{slot}/mcp")
     async def tools(slot: str, req: Request):
-        async with httpx.AsyncClient(timeout=context.PATIENCE + 30, trust_env=False) as client:
+        call = (await req.json()).get("params")
+        # An overseer waits for the whole task it handed out.
+        limit = context.TASK + 40 if isinstance(call, dict) and call.get("name") == "delegate_task" else context.PATIENCE + 30
+        async with httpx.AsyncClient(timeout=limit, trust_env=False) as client:
             r = await client.post(f"http://bot{slot}:8000/mcp", content=await req.body(), headers={"Authorization": "Bearer " + keys[slot], "Content-Type": "application/json"})
         return Response(r.content, r.status_code, media_type="application/json")
 

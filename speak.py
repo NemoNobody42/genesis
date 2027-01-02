@@ -1,10 +1,11 @@
-"""How Genesis talks to agents that are not its own: chat addresses, A2A, and ACP programs.
+"""How Resonance talks to agents that are not its own: chat addresses, A2A, and ACP programs.
 
 Only the standard library is used, because the connector carries this file to other machines.
 Everything blocks. A Stop ends whatever is going on from another thread.
 """
 
 import contextlib
+import hashlib
 import http.client
 import json
 import os
@@ -16,7 +17,7 @@ import subprocess
 import threading
 import time
 import uuid
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 MOST = 8_000_000  # bytes in one answer
 SAID = 200_000  # characters kept of one reply
@@ -92,7 +93,7 @@ def request(method, url, body=None, headers=None, stop=None, timeout=30):
             stop.then(lambda: sock.shutdown(2))
         data = json.dumps(body).encode() if body is not None else None
         link.request(method, (at.path or "/") + ("?" + at.query if at.query else ""), data,
-                     {"Accept": "application/json", "User-Agent": "Genesis", **({"Content-Type": "application/json"} if data else {}), **(headers or {})})
+                     {"Accept": "application/json", "User-Agent": "Resonance", **({"Content-Type": "application/json"} if data else {}), **(headers or {})})
         # Waiting in short turns, because Windows does not wake a reader when its connection is shut down.
         end = time.monotonic() + timeout
         while stop and not select.select([link.sock], [], [], 0.5)[0]:
@@ -123,7 +124,7 @@ def fetch(method, url, body=None, headers=None, stop=None, timeout=30):
     try:
         return json.loads(data)
     except ValueError:
-        raise Trouble("Its answer was not in a form Genesis understands.") from None
+        raise Trouble("Its answer was not in a form Resonance understands.") from None
 
 
 def bearer(token):
@@ -132,22 +133,43 @@ def bearer(token):
 
 # OpenAI-style chat
 
+def proof(at):
+    """The key, in the header this program wants it in."""
+    return {at["header"]: at["token"]} if at.get("header") and at.get("token") else bearer(at.get("token"))
+
+
+SENDERS = ("owner", "agent", "automation")
+
+
+def speaker(sender):
+    """Who a message is from, for an agent that treats people differently. The console sets it, never the message."""
+    if not isinstance(sender, dict) or sender.get("kind") not in SENDERS:
+        return {}
+    name = sender.get("name")
+    name = quote(name.strip()[:100], safe="", errors="replace") if isinstance(name, str) else ""
+    return {"X-Agent-Sender": sender["kind"], **({"X-Agent-Sender-Name": name} if name else {})}
+
+
 def chat(at, ask, stop, **_):
     """Most of these remember nothing, so the recent conversation goes along."""
     told = [m for m in ask.get("history", []) if isinstance(m, dict) and m.get("role") in ("user", "assistant")]
     answer = fetch("POST", at["url"].rstrip("/") + "/chat/completions", dict(
         model=at.get("model") or "default", user=ask["session"], stream=False,
-        messages=[dict(role="system", content=ask["system"]), *told, dict(role="user", content=ask["text"])]),
-        bearer(at.get("token")), stop, LIMIT)
+        messages=[dict(role="system", content=ask["system"]), *told, dict(role="user", content=ask["text"])],
+        # Noesis keeps its conversations apart by this. Others could refuse a field they do not know.
+        **(dict(chat_id=ask["session"]) if str(at.get("header", "")).lower().startswith("x-noesis-") else {})),
+        {**proof(at), **speaker(ask.get("sender"))}, stop, LIMIT)
+    use = answer.get("usage") if isinstance(answer, dict) else None
+    ask["used"] = [use.get("prompt_tokens"), use.get("completion_tokens")] if isinstance(use, dict) else None
     try:
         return str(answer["choices"][0]["message"]["content"] or "").strip()[:SAID] or SILENT
     except (KeyError, IndexError, TypeError):
-        raise Trouble("Its answer was not in a form Genesis understands.") from None
+        raise Trouble("Its answer was not in a form Resonance understands.") from None
 
 
 def chat_card(at, stop=None):
     """What is at a chat address."""
-    found = fetch("GET", at["url"].rstrip("/") + "/models", None, bearer(at.get("token")), stop, 10)
+    found = fetch("GET", at["url"].rstrip("/") + "/models", None, proof(at), stop, 10)
     try:
         return dict(models=[str(m["id"])[:200] for m in found["data"]][:50])
     except (KeyError, TypeError):
@@ -179,11 +201,23 @@ def a2a_card(at, stop=None):
         if urlsplit(url)[:2] != urlsplit(at["url"])[:2]:
             raise Trouble("This agent asks to be called at another address. Enter that address instead.")
         return dict(name=str(card.get("name") or "")[:80], about=str(card.get("description") or "")[:300], call=url, version=version)
-    raise Trouble("This A2A agent does not offer JSON-RPC, the form Genesis uses.")
+    raise Trouble("This A2A agent does not offer JSON-RPC, the form Resonance uses.")
 
 
 def _words(parts):
     return "\n".join(p["text"] for p in parts or [] if isinstance(p, dict) and isinstance(p.get("text"), str))
+
+
+def told(ask):
+    """A fingerprint of the standing instructions, without the note that differs with every message."""
+    return hashlib.sha256(ask["system"].replace(ask.get("note", "").strip() or "\0", "").encode("utf8", "replace")).hexdigest()
+
+
+def renewed(ask, memory):
+    """A running conversation keeps the instructions it began with. When the owner changed them, they go along once more."""
+    if memory.get("told " + ask["session"]) == told(ask):
+        return ""
+    return "Your standing instructions, as they are now. They replace any from before:\n" + ask["system"] + "\n\nThe message now:\n"
 
 
 def a2a(at, ask, stop, memory, **_):
@@ -191,7 +225,7 @@ def a2a(at, ask, stop, memory, **_):
     card = a2a_card(at, stop)
     new = not card["version"].startswith("0")
     kept = memory.get(ask["session"]) or {}
-    text = ask["text"] if kept else ask["system"] + "\n\n" + ask["text"]
+    text = renewed(ask, memory) + ask["text"] if kept else ask["system"] + "\n\n" + ask["text"]
     note = dict(messageId=uuid.uuid4().hex, role="ROLE_USER" if new else "user", parts=[dict(text=text) if new else dict(kind="text", text=text)], **kept)
     if not new:
         note["kind"] = "message"
@@ -204,6 +238,7 @@ def a2a(at, ask, stop, memory, **_):
         return answer["result"]
 
     result = call("SendMessage" if new else "message/send", dict(message=note, configuration={"returnImmediately" if new else "blocking": new}), LIMIT)
+    memory["told " + ask["session"]] = told(ask)
     if "message" in result and new or result.get("kind") == "message":
         said = result["message"] if new else result
         memory[ask["session"]] = {k: said[k] for k in ("contextId",) if isinstance(said.get(k), str)}
@@ -214,7 +249,7 @@ def a2a(at, ask, stop, memory, **_):
         try:
             ident, state = task["id"], str(task["status"]["state"]).upper().removeprefix("TASK_STATE_").replace("-", "_")
         except (KeyError, TypeError):
-            raise Trouble("Its answer was not in a form Genesis understands.") from None
+            raise Trouble("Its answer was not in a form Resonance understands.") from None
         if state not in ("SUBMITTED", "WORKING"):
             break
         if time.monotonic() > end:
@@ -273,7 +308,7 @@ class Program:
         threading.Thread(target=self.read, daemon=True).start()
         try:
             got = self.call("initialize", dict(protocolVersion=1, clientCapabilities=dict(fs=dict(readTextFile=False, writeTextFile=False), terminal=False),
-                                               clientInfo=dict(name="genesis", title="Genesis", version="1")), 90)
+                                               clientInfo=dict(name="genesis", title="Resonance", version="1")), 90)
         except BaseException:
             self.close()
             raise
@@ -421,6 +456,8 @@ class Program:
             if fresh:
                 past = "\n".join(f"{m['role']}: {m['content']}" for m in ask.get("history", []) if isinstance(m.get("content"), str))[-12000:]
                 text = ask["system"] + ("\n\nThe conversation so far, for reference:\n" + past if past else "") + "\n\nThe message now:\n" + text
+            else:
+                text = renewed(ask, memory) + text
             try:
                 done = self.call("session/prompt", dict(sessionId=self.session, prompt=[dict(type="text", text=text)]), LIMIT, stop)
             except Stopped:
@@ -432,6 +469,7 @@ class Program:
                 raise
             finally:
                 self.hear = self.permit = None
+            memory["told " + ask["session"]] = told(ask)
         text = "".join(said).strip()
         if done.get("stopReason") == "refusal":
             raise Trouble("The agent refused this request.")

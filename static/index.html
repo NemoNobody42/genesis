@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Genesis · Local agents</title>
+    <title>Resonance · Local agents</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="/static/icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/static/icon-192.png" />
     <link rel="stylesheet" href="/static/ui.css" />
     <script src="/static/settings.js" defer></script>
     <script src="/static/templates.js" defer></script>
@@ -12,8 +15,10 @@
     <script src="/static/preferences.js" defer></script>
     <script src="/static/rooms.js" defer></script>
     <script src="/static/updates.js" defer></script>
+    <script src="/static/folders.js" defer></script>
     <script src="/static/backups.js" defer></script>
     <script src="/static/facts.js" defer></script>
+    <script src="/static/imports.js" defer></script>
     <script src="/static/wakeups.js" defer></script>
     <script src="/static/push.js" defer></script>
     <link rel="manifest" href="/static/manifest.json" />
@@ -41,6 +46,7 @@
     <script src="/static/browser.js" defer></script>
     <link rel="stylesheet" href="/static/voice.css" />
     <script src="/static/voice.js" defer></script>
+    <script src="/static/character.js" defer></script>
     <link rel="stylesheet" href="/static/goals.css" />
     <script src="/static/goals.js" defer></script>
     <link rel="stylesheet" href="/static/timeline.css" />
@@ -52,15 +58,22 @@
     <script src="/static/machines.js" defer></script>
     <link rel="stylesheet" href="/static/control.css" />
     <link rel="stylesheet" href="/static/companion.css" />
+    <link rel="stylesheet" href="/static/between.css" />
+    <link rel="stylesheet" href="/static/reactions.css" />
     <script src="/static/control.js" defer></script>
     <script src="/static/handbook.js" defer></script>
+    <script src="/static/drafts.js" defer></script>
+    <script src="/static/between.js" defer></script>
+    <script src="/static/reactions.js" defer></script>
     <script src="/static/companion.js" defer></script>
     <script src="/static/ui.js" defer></script>
   </head>
   <body>
     <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
     <div id="app"></div>
+    <div id="side-rail" hidden><button type="button" class="fold" data-side="open"></button></div>
     <div id="companion" class="talk" role="complementary" hidden></div>
+    <div id="doc-pane" role="complementary" aria-label="Document" tabindex="-1" hidden></div>
     <dialog id="modal"></dialog>
     <output hidden id="notice"></output>
   </body>

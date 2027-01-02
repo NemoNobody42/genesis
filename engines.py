@@ -15,7 +15,8 @@ from types import SimpleNamespace
 import native_tools
 
 # "panel" is an engine's own settings page. One without it has no settings to read or change here.
-# "ours" means it runs in Genesis' own image, so there is none to download.
+# "maker" is where such an engine thinks, and "account" is what the owner signs in to.
+# "ours" means it runs in Resonance's own image, so there is none to download.
 CATALOG = {
     "openclaw": dict(
         title="OpenClaw",
@@ -45,16 +46,20 @@ CATALOG = {
         ours=True,
         model="antigravity",
         size="130 MB",
+        maker="Google",
+        account="Google",
         about="Google's agent, on your own Google account or AI plan. You sign in on Google's page after it is installed. Messages to it go to Google.",
     ),
 }
 # Slots used by AGENTS=1 before engines could be installed per agent.
-MAX_SLOTS = 12  # through the app. Edit SLOTS in .env for up to 32.
+# Kokoro-FastAPI v0.11.1, without need of a graphics card.
+KOKORO = "ghcr.io/remsky/kokoro-fastapi-cpu@sha256:1a439534670f1a86004981f1618a5fe6b407e53d16eb7b684bb6826c1ccc1a89"
+MAX_SLOTS = 20  # through the app. Edit SLOTS in .env for up to 32.
 LEGACY = {"1": "openclaw", "2": "hermes"}
 
 
 def access(engine, token):
-    """Headers that prove to an engine that Genesis is calling."""
+    """Headers that prove to an engine that Resonance is calling."""
     if engine == "openclaw":
         return {
             "x-occ-browser-key": token,
@@ -72,7 +77,7 @@ def names(slot, engine):
 
 
 def adjustable(engine):
-    """Whether this engine has settings that Genesis can read and change."""
+    """Whether this engine has settings that Resonance can read and change."""
     return "panel" in CATALOG.get(engine, {})
 
 
@@ -155,13 +160,14 @@ def valid_find(job, count, now):
 
 
 def valid_browser(job, count, now):
-    """A request to add the agents' browser, renew it or take it away."""
+    """A request to add the agents' browser or the Kokoro voices, renew them or take them away."""
+    what = "kokoro" if isinstance(job, dict) and "kokoro" in job else "browser"
     return (
         isinstance(job, dict)
-        and set(job) == {"id", "browser", "expires"}
+        and set(job) == {"id", what, "expires"}
         and isinstance(job["id"], str)
         and re.fullmatch("[a-f0-9]{32}", job["id"]) is not None
-        and type(job["browser"]) is bool
+        and type(job[what]) is bool
         and type(job["expires"]) is int
         and now < job["expires"] <= now + 310
     )
@@ -197,7 +203,7 @@ def install(app, path, keys, forward, team):
         working = pending and online and host.get("job") == job["id"]
         return dict(
             catalog=[
-                dict(id=k, panel="panel" in v, **{f: v[f] for f in ("title", "size", "about")})
+                dict(id=k, panel="panel" in v, **{f: v[f] for f in ("title", "size", "about", "maker", "account") if f in v})
                 for k, v in CATALOG.items()
             ],
             online=online,
@@ -211,6 +217,7 @@ def install(app, path, keys, forward, team):
             pending=working or (pending and online and job["expires"] > now),
             slot=job.get("slot"),
             browser=job.get("browser"),
+            kokoro=job.get("kokoro"),
             engine=job.get("engine"),
             message=host.get("message", "") if host.get("job") == job.get("id") else "",
             failed=bool(job)
@@ -235,7 +242,7 @@ def install(app, path, keys, forward, team):
                 raise HTTPException(409, "Another change is still being made")
             if not now["online"]:
                 raise HTTPException(
-                    409, "The Genesis helper is not running on this computer"
+                    409, "The Resonance helper is not running on this computer"
                 )
             job = dict(
                 id=secrets.token_hex(16),
@@ -265,7 +272,7 @@ def install(app, path, keys, forward, team):
             if remove or not adjustable(engine) or engine != bot.get("gateway") or engine != bot.get("engine"):
                 raise HTTPException(409, "Choose the active engine for this agent")
             if not now["can_sync"]:
-                raise HTTPException(409, "Start the updated Genesis helper first")
+                raise HTTPException(409, "Start the updated Resonance helper first")
             if bot["busy"] or read("updater-status.json").get("busy"):
                 raise HTTPException(409, "Wait for current work to finish")
             file(dict(id=secrets.token_hex(16), slot=slot, engine=engine,
@@ -273,23 +280,23 @@ def install(app, path, keys, forward, team):
             return state()
         if remove:
             if bot["engine"] != "genesis" or not bot["gateway"]:
-                raise HTTPException(409, "Switch this agent to Genesis first")
+                raise HTTPException(409, "Switch this agent to Resonance first")
         elif engine == bot["engine"]:
             return now
         elif engine != "genesis" and team.overseer == slot:
             raise HTTPException(
-                409, "The overseer must run on Genesis. Choose another overseer first."
+                409, "The overseer must run on Resonance or at an address of its own. Choose another overseer first."
             )
         install_first = remove or engine not in ("genesis", bot["gateway"])
         if install_first:
             if not now["online"]:
                 raise HTTPException(
-                    409, "The Genesis helper is not running on this computer"
+                    409, "The Resonance helper is not running on this computer"
                 )
             if bot["busy"]:
                 raise HTTPException(409, "Wait for the current task to finish")
             if read("updater-status.json").get("busy"):
-                raise HTTPException(409, "Wait for the Genesis update to finish")
+                raise HTTPException(409, "Wait for the Resonance update to finish")
         if not remove:
             result = await forward(
                 slot, "engine", dict(engine=engine, later=install_first)
@@ -299,6 +306,8 @@ def install(app, path, keys, forward, team):
                     result.status_code,
                     json.loads(result.body).get("detail", "Could not switch"),
                 )
+            if team.machines:  # the agent at an address is no longer this one
+                team.machines.revoke(slot)
         if install_first:
             file(
                 dict(
@@ -314,11 +323,11 @@ def install(app, path, keys, forward, team):
         """Requests from guided setup and the overseer: find agents, copy one's notes, or read and change settings."""
         now = state()
         if not now["can_adopt"]:
-            raise HTTPException(409, "The Genesis helper is not running on this computer")
+            raise HTTPException(409, "The Resonance helper is not running on this computer")
         if now["pending"] or read("updater-status.json").get("busy"):
             raise HTTPException(409, "Another change is still being made")
         job = dict(id=secrets.token_hex(16), expires=int(time.time()) + 300, **job)
-        if not (valid_find if "find" in job else valid_browser if "browser" in job else valid_job)(job, len(keys), time.time()):
+        if not (valid_find if "find" in job else valid_browser if "browser" in job or "kokoro" in job else valid_job)(job, len(keys), time.time()):
             raise HTTPException(400, "Choose an agent that was found")
         file(job)
         return job["id"]
@@ -339,10 +348,10 @@ def install(app, path, keys, forward, team):
         bot = json.loads((await forward(slot, "status", {})).body)
         if bot.get("gateway") and not now["can_wipe"]:
             raise HTTPException(
-                409, "Start the Genesis helper first, so this agent's engine and its notes are removed too"
+                409, "Start the Resonance helper first, so this agent's engine and its notes are removed too"
             )
         if bot.get("gateway") and read("updater-status.json").get("busy"):
-            raise HTTPException(409, "Wait for the Genesis update to finish")
+            raise HTTPException(409, "Wait for the Resonance update to finish")
 
     def wipe(slot):
         """The next agent in this slot must not find the last one's notes, from any engine it used."""

@@ -17,12 +17,12 @@ import backups
 from test_boundary import CSRF, ServerCase
 
 ID = "a" * 32
-ON = dict(on=True, folder="D:\\Genesis backups", at="03:30", keep=2, asked="")
+ON = dict(on=True, folder="D:\\Resonance backups", at="03:30", keep=2, asked="")
 
 
 class RuleTests(unittest.TestCase):
     def test_folders(self):
-        for good in ("D:\\Genesis backups", "D:/b", "/mnt/usb/genesis"):
+        for good in ("D:\\Resonance backups", "D:/b", "/mnt/usb/genesis"):
             self.assertTrue(backups.folder_ok(good), good)
         for bad in ("\\\\server\\share", "//server/share", "backups", "D:", "D:\\", "D:\\a\\..\\b", "/", "D:\\a\nb", "D:\\a:b", "\\\\?\\C:\\x", "/mnt/../etc"):
             self.assertFalse(backups.folder_ok(bad), bad)

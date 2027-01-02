@@ -1,5 +1,5 @@
-// Signing in to Google or Microsoft with the owner's own app. Genesis keeps the sign-in, agents never see it.
-const cloudKinds = ["google", "microsoft"];
+// Signing in to Google or Microsoft with the owner's own app. Resonance keeps the sign-in, agents never see it.
+const cloudKinds = ["google", "microsoft", "workspace"];
 const cloudSteps = {
   google: [
     ["Open", "https://console.cloud.google.com/projectcreate", "Google Cloud", "and create a project. It is free."],
@@ -13,11 +13,16 @@ const cloudSteps = {
     ["On the app's Authentication page, set Allow public client flows to Yes."],
     ["Copy the Application (client) ID here."],
   ],
+  workspace: [
+    ["Open", "https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22Resonance%22%2C%22description%22%3A%22Lets%20my%20own%20agents%20look%20things%20up%20in%20Slack%22%7D%2C%22oauth_config%22%3A%7B%22scopes%22%3A%7B%22user%22%3A%5B%22channels%3Ahistory%22%2C%22channels%3Aread%22%2C%22chat%3Awrite%22%2C%22groups%3Ahistory%22%2C%22groups%3Aread%22%2C%22search%3Aread%22%2C%22users%3Aread%22%5D%7D%7D%2C%22settings%22%3A%7B%22org_deploy_enabled%22%3Afalse%2C%22socket_mode_enabled%22%3Afalse%2C%22token_rotation_enabled%22%3Afalse%7D%7D", "this prepared Slack form", ", choose your workspace, then Next and Create. It is free."],
+    ["Select Install to Workspace and allow it. Some workspaces ask an administrator first."],
+    ["Under OAuth and Permissions, copy the User OAuth Token. It starts with xoxp-."],
+  ],
 };
 const cloudHelp = (kind) =>
   `<ol>${cloudSteps[kind].map(([a, url, text, b]) => `<li>${a}${url ? ` <a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>${/^[,.]/.test(b) ? "" : " "}${b}` : ""}</li>`).join("")}</ol>`;
 const cloudFields = (i) =>
-  `<div data-for="google microsoft"><details class="cloud-steps" ${i.account ? "" : "open"}><summary>How to get these</summary><div id="cloud-help"></div></details><label><span id="app-label"></span><input name="app" required autocomplete="off" spellcheck="false" value="${esc(i.account?.app || "")}"></label><label><span id="extra-label"></span><input name="extra" autocomplete="off" spellcheck="false" value="${esc(i.account?.extra || "")}"></label></div>`;
+  `<div data-for="google microsoft workspace"><details class="cloud-steps" ${i.account ? "" : "open"}><summary>How to get these</summary><div id="cloud-help"></div></details><label id="app-box"><span id="app-label"></span><input name="app" required autocomplete="off" spellcheck="false" value="${esc(i.account?.app || "")}"></label><label><span id="extra-label"></span><input name="extra" autocomplete="off" spellcheck="false" value="${esc(i.account?.extra || "")}"></label></div>`;
 function cloudForm(f, kind) {
   if (kind === "browser") {
     f.querySelector("[data-discover]").hidden = true;
@@ -32,8 +37,10 @@ function cloudForm(f, kind) {
   }
   $("#cloud-help").innerHTML = cloudHelp(kind);
   $("#app-label").textContent = kind === "google" ? "Client ID" : "Application (client) ID";
-  $("#extra-label").textContent = kind === "google" ? "Client secret" : "Directory (tenant) ID, only if the app is for one organization";
-  f.elements.extra.type = kind === "google" ? "password" : "text";
+  $("#app-box").hidden = kind === "workspace";
+  f.elements.app.disabled = kind === "workspace"; // so an empty box does not stop the form
+  $("#extra-label").textContent = kind === "workspace" ? "User OAuth token" : kind === "google" ? "Client secret" : "Directory (tenant) ID, only if the app is for one organization";
+  f.elements.extra.type = kind === "microsoft" ? "text" : "password";
   f.querySelector("[data-discover]").hidden = true; // the list is always the same
   f.menu = f.loaded = true;
   api("connections", { action: "discover", kind })
@@ -55,9 +62,15 @@ async function signIn(id, slot) {
   clearInterval(cloudWatch);
   let { accounts } = await api("cloud", { action: "start", id });
   const wait = accounts[id].waiting;
+  if (!wait && accounts[id].signed) {
+    links = await api("connections");
+    redrawGrants();
+    notice(`Signed in as ${accounts[id].account}`);
+    return slot ? grantEditor(id, slot) : modal.close();
+  }
   if (!wait) return notice(accounts[id].problem || "The sign-in did not start. Try again.");
   modal.classList.remove("wide", "full");
-  const ask = item.login ? "Its own page asks whether Genesis may use your account there. Check that the address is the one you expect." : `${name} asks you to allow what you ticked. If it warns that the app is not verified, that is your own app: select Advanced, then continue.`;
+  const ask = item.login ? "Its own page asks whether Resonance may use your account there. Check that the address is the one you expect." : `${name} asks you to allow what you ticked. If it warns that the app is not verified, that is your own app: select Advanced, then continue.`;
   modal.innerHTML = `<div class="row between"><h2>Sign in to ${name}</h2>${btn("close", "Not now", "", "plain")}</div>
  ${wait.code ? `<p>Open the page, sign in and enter this code:</p><p class="cloud-code"><strong>${esc(wait.code)}</strong><button type="button" data-cloud-copy="${esc(wait.code)}">Copy</button></p>` : `<p>${ask}</p>`}
  <p><a class="button primary" href="${esc(wait.link)}" target="_blank" rel="noopener noreferrer">Open ${name}</a></p>

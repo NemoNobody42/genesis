@@ -1,4 +1,4 @@
-"""Ways for an agent to reach people outside Genesis.
+"""Ways for an agent to reach people outside Resonance.
 
 Each one is a connection like any other: the owner sets it up, picks who can be
 written to and which agents may use it, and every message asks first unless the
@@ -7,6 +7,8 @@ never sees the bot token, webhook address or password.
 """
 
 import asyncio
+import contextlib
+import os
 import re
 import smtplib
 import ssl
@@ -18,7 +20,7 @@ from urllib.parse import unquote, urlsplit
 
 # What people call it, the only address its key is sent to, and the longest message.
 CHANNELS = {
-    "telegram": ("Telegram", "https://api.telegram.org", 4096),
+    "telegram": ("Telegram", "https://api.telegram.org", 4000),
     "discord": ("Discord", "https://discord.com", 2000),
     "slack": ("Slack", "https://hooks.slack.com", 4000),
     "ntfy": ("Phone notifications", "", 1200),
@@ -33,6 +35,7 @@ KEYS = {
 }
 HOURLY = 30
 _sent = defaultdict(deque)
+author = lambda: ""  # the agent's name, set by its worker. Several may share one bot
 
 
 def tidy(item):
@@ -81,10 +84,12 @@ def spec(c):
         props = {"to": dict(type="string", enum=c["allow"]), **props}
     if c["kind"] == "email":
         props["subject"] = dict(type="string", maxLength=150)
+    back = ("If the owner has allowed it, their reply arrives in your chat as a new message. Your name is put above the text."
+            if c["kind"] == "telegram" else "Answers do not come back to you.")
     where = "one of these people" if c["kind"] in PEOPLE else "the owner's chosen place"
     return dict(type="function", function=dict(
         name="send_message",
-        description=f"Send a {title} message to {where}, outside Genesis. It cannot be taken back. Answers do not come back to you.",
+        description=f"Send a {title} message to {where}, outside Resonance. It cannot be taken back. {back}",
         parameters=dict(type="object", properties=props, required=list(props)),
     ))
 
@@ -118,7 +123,9 @@ async def send(client, c, args):
         await asyncio.to_thread(mail, c, address(args["to"]), " ".join(args["subject"].split())[:150], text)
         return "Sent"
     if kind == "telegram":
-        r = await client.post(f"{c['url']}/bot{c['token']}/sendMessage", json=dict(chat_id=address(args["to"]), text=text))
+        r = await client.post(f"{c['url']}/bot{c['token']}/sendMessage", json=dict(chat_id=address(args["to"]), text=f"{author()}:\n{text}" if author() else text))
+        if r.is_success and author():
+            await wrote(client, c, address(args["to"]), r)
     elif kind == "discord":
         # Nobody gets pinged by a name an agent happens to write.
         r = await client.post(c["token"], json=dict(content=text, allowed_mentions=dict(parse=[])))
@@ -131,6 +138,13 @@ async def send(client, c, args):
         r = await client.post(c["url"], content=text.encode(), headers=headers)
     r.raise_for_status()
     return "Sent"
+
+
+async def wrote(client, c, chat, answer):
+    """Tell the console which message this was, so that a reply to it finds this agent. See replies.py."""
+    with contextlib.suppress(Exception):
+        await client.post(f"http://console:8000/cloud/{os.environ['SLOT']}/{c['ref']}", headers={"x-key": os.environ["KEY"], "x-genesis": "1"},
+                          json=dict(wrote=dict(chat=chat, message=answer.json()["result"]["message_id"])))
 
 
 def mail(c, to, subject, text):
@@ -156,8 +170,12 @@ async def people(client, c):
     """Everyone who has written to the owner's Telegram bot lately. A bot cannot write to anyone else."""
     r = await client.get(f"{c['url']}/bot{c['token']}/getUpdates")
     r.raise_for_status()
+    return faces(r.json()["result"])
+
+
+def faces(updates):
     found = {}
-    for update in r.json()["result"]:
+    for update in updates:
         for part in update.values():
             chat = part.get("chat") if isinstance(part, dict) else None
             if chat:

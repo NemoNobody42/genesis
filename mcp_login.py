@@ -1,6 +1,6 @@
 """Signing in to MCP servers that ask for it, instead of pasting a token.
 
-Modeled on Noesis, and on the MCP standard: the server says who signs people in, Genesis registers itself there, and the
+Modeled on Noesis, and on the MCP standard: the server says who signs people in, Resonance registers itself there, and the
 owner allows it on that page. The console keeps the sign-in. An agent's worker borrows the short-lived part for one
 request at a time, and no model ever sees it.
 """
@@ -22,7 +22,7 @@ from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 from cloud import Fault
 
 TLS = httpx.create_ssl_context()
-HELLO = dict(jsonrpc="2.0", id=1, method="initialize", params=dict(protocolVersion="2025-06-18", capabilities={}, clientInfo=dict(name="Genesis", version="1")))
+HELLO = dict(jsonrpc="2.0", id=1, method="initialize", params=dict(protocolVersion="2025-06-18", capabilities={}, clientInfo=dict(name="Resonance", version="1")))
 ASK_AGAIN = "The sign-in to this server ended. Ask the owner to sign in again under Settings, Connections."
 borrowed = {}  # in a worker: the newest access token of each connection, and until when
 
@@ -36,7 +36,7 @@ def trusted(url, server):
             return str(url)
     except ValueError:
         pass
-    raise Fault("This server sends people to an unsafe address to sign in, so Genesis stopped.")
+    raise Fault("This server sends people to an unsafe address to sign in, so Resonance stopped.")
 
 
 def same_place(a, b):
@@ -105,7 +105,7 @@ class Logins:
             found = await self.read(c, trusted(url, server), ProtectedResourceMetadata)
             if found:
                 if not oauth2.check_resource_allowed(oauth2.resource_url_from_server_url(server), str(found.resource)):
-                    raise Fault("This server describes the sign-in of another server, so Genesis stopped.")
+                    raise Fault("This server describes the sign-in of another server, so Resonance stopped.")
                 resource, where = found, str(found.authorization_servers[0])
                 break
         meta = None
@@ -117,11 +117,11 @@ class Logins:
             try:
                 oauth2.validate_metadata_issuer(meta, where)
             except oauth2.OAuthFlowError:
-                raise Fault("The sign-in service does not match what this server named, so Genesis stopped.") from None
+                raise Fault("The sign-in service does not match what this server named, so Resonance stopped.") from None
         if not meta and where:
             raise Fault("The server's sign-in service did not answer. Try again later.")
         if meta and meta.code_challenge_methods_supported and "S256" not in meta.code_challenge_methods_supported:
-            raise Fault("This server's sign-in lacks a protection that Genesis needs.")
+            raise Fault("This server's sign-in lacks a protection that Resonance needs.")
         root = urlunsplit(urlsplit(server)._replace(path="", query="", fragment=""))
         at = lambda name, usual: trusted(getattr(meta, name) or "" if meta else root + usual, server)
         scope = oauth2.get_client_metadata_scopes(scope, resource, None) or ""
@@ -142,8 +142,8 @@ class Logins:
 
     @staticmethod
     async def enroll(c, found, back):
-        """Introduce Genesis to the sign-in service."""
-        r = await c.post(found["register"], json=dict(client_name="Genesis", redirect_uris=[back], grant_types=["authorization_code", "refresh_token"],
+        """Introduce Resonance to the sign-in service."""
+        r = await c.post(found["register"], json=dict(client_name="Resonance", redirect_uris=[back], grant_types=["authorization_code", "refresh_token"],
                          response_types=["code"], token_endpoint_auth_method="none", **({"scope": found["scope"]} if found["scope"] else {})))
         got = r.json() if r.is_success else {}
         ident = got.get("client_id")

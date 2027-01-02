@@ -172,7 +172,7 @@ async function endpointAction(act, id) {
       "<small>No compatible servers found on this computer. You can still add a URL manually.</small>";
     return;
   }
-  if (action === "delete" && !confirm("Remove this endpoint from Genesis?"))
+  if (action === "delete" && !confirm("Remove this endpoint from Resonance?"))
     return;
   endpoints = await api("endpoints", { action, id });
   drawEndpoints();

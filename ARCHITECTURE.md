@@ -1,19 +1,19 @@
-# Genesis 0.5.0 architecture
+# Resonance 0.6.0 architecture
 
-Genesis runs one Docker Compose project per installation. A single owner signs in to a FastAPI console. Every deployed agent occupies a worker slot with its own conversation, SQLite state, persistent volume, connection credentials and schedule. The owner can chat directly with any agent. See the [user guide](GUIDE.md) for setup and [Windows notes](WINDOWS.md) for the Docker Desktop launcher.
+Resonance runs one Docker Compose project per installation. A single owner signs in to a FastAPI console. Every deployed agent occupies a worker slot with its own conversation, SQLite state, persistent volume, connection credentials and schedule. The owner can chat directly with any agent. See the [user guide](GUIDE.md) for setup and [Windows notes](WINDOWS.md) for the Docker Desktop launcher.
 
 ## Request paths
 
 | Input | Processing |
 | --- | --- |
-| Owner chat | The console authenticates the session and forwards the turn to the selected worker. Genesis can recall facts and call permitted tools. Optional OpenClaw and Hermes gateways handle text with separate sessions, and reach the agent's connections through its worker. |
+| Owner chat | The console authenticates the session and forwards the turn to the selected worker. Resonance can recall facts and call permitted tools. Optional OpenClaw and Hermes gateways handle text with separate sessions, and reach the agent's connections through its worker. |
 | Standing instructions | The agent can propose a role in chat. The owner reviews changes before adoption. Saved templates supply defaults for new deployments. |
-| Protocol | An approved Genesis agent can define a list of steps with an optional interval or cron schedule. The worker schedules the work. Steps are model instructions and remain subject to the agent’s tool permissions. |
-| Delegation | The owner selects one Genesis overseer. Its `list_agents` and `delegate_task` tools use the console to coordinate other workers. Each recipient executes under its own permissions. Task text and replies cross agent boundaries. |
+| Protocol | An approved Resonance agent can define a list of steps with an optional interval or cron schedule. The worker schedules the work. Steps are model instructions and remain subject to the agent’s tool permissions. |
+| Delegation | The owner selects one Resonance overseer. Its `list_agents` and `delegate_task` tools use the console to coordinate other workers. Each recipient executes under its own permissions. Task text and replies cross agent boundaries. |
 | Agents elsewhere | `machines.py` in the console pairs machines and keeps addresses. The worker sends the turn to `/outside/{slot}`. A paired machine's connector (`connector.py`, served as `/connector.pyz`) long-polls `/machine/poll` for it, runs OpenClaw or Hermes in Docker or an ACP program, and reports through `/machine/event`. Chat and A2A addresses are called by the console itself (`speak.py`). |
 | Overseer access | `control.py` keeps who may be changed and every request. `engine_config.py` sorts each setting into an area or locks it. The console and the host helper both apply those rules. The helper reads settings inside the engine, removes secrets, tests a change with the engine's own check, keeps the old file and puts it back if the engine does not start. |
 | Engine documentation | `engine_docs.py` downloads each maker's documentation from fixed addresses into a search file under `/state/docs`. Agents get it as reference text, never as instructions. |
-| Antigravity | `antigravity_setup.py` describes its container, which uses the Genesis image. `antigravity_box.py` runs inside it: it downloads Google's program once against a fixed sum, carries the sign-in link and code between the owner and that program, and turns chat into ACP. The program always starts in its asking mode, and its questions reach the owner through the worker and the console. |
+| Antigravity | `antigravity_setup.py` describes its container, which uses the Resonance image. `antigravity_box.py` runs inside it: it downloads Google's program once against a fixed sum, carries the sign-in link and code between the owner and that program, and turns chat into ACP. The program always starts in its asking mode, and its questions reach the owner through the worker and the console. |
 | Files | The worker extracts bounded text and visual samples and uses a file-enabled inference endpoint directly. These turns run without connections. An optional read-only image directory is mounted only in the first slot. OpenCV filters candidates for vision review. |
 
 ## Storage and inference
@@ -36,7 +36,7 @@ Actions requiring owner review wait in Approvals for up to 15 minutes. A decisio
 
 The console has no Docker access. To install an engine it records a slot number and an engine name. `engine_host.py`, running on the host, polls for that request, checks it against `engines.py`, and applies it through the normal deployment script, restoring the previous choice if the engine does not become healthy. The same helper samples resource use, and adds agent slots on request. It never removes them.
 
-`context.py` fits each request to the model's window as it passes through the router, so the limit applies equally to Genesis, OpenClaw and Hermes. It shortens a copy: old tool results first, then the oldest turns, which leave one-line notes. The worker keeps a rolling start point for its own history.
+`context.py` fits each request to the model's window as it passes through the router, so the limit applies equally to Resonance, OpenClaw and Hermes. It shortens a copy: old tool results first, then the oldest turns, which leave one-line notes. The worker keeps a rolling start point for its own history.
 
 `comms.py` holds agent messaging. Workers can only ask to send. The console identifies the sender by its worker key, checks the owner's permission when a message is sent and again when it is delivered, counts the length of each exchange itself, and keeps the record in `/state/comms.db`. `network.js` draws the permissions and new messages in the browser on a plain canvas, without outside scripts.
 
@@ -46,7 +46,7 @@ Workers save the origin and sender of each incoming message. Both come from the 
 
 `browser.py` gives agents a web browser. Chromium runs in a container whose only network leads to the console. A small proxy in the console accepts that container alone and opens encrypted connections to public addresses only, resolved and checked by `internet.py`, so a page cannot reach the home network, another container or the browser's control port. The console drives it over the DevTools protocol, with a separate cookie store for each agent, and decides what needs the owner. A held step carries the page's address and the element's name, and runs only if both are still the same. Chromium's own sandbox is off, because it needs rights the container does not have.
 
-`wakeups.py` starts agents on a file or a signal, for a task only the owner can write. `folders.py` runs in the host helper, looks at the owner's folders, and hands over only new or changed documents and pictures through the console. It refuses system folders, hidden folders, links and Genesis' own data by itself, because the console is not trusted with the host's files. `/signal/{secret}` is the one address without a session: the console stores the secret's hash and limits how often it may be used.
+`wakeups.py` starts agents on a file or a signal, for a task only the owner can write. `folders.py` runs in the host helper, looks at the owner's folders, and hands over only new or changed documents and pictures through the console. It refuses system folders, hidden folders, links and Resonance's own data by itself, because the console is not trusted with the host's files. `/signal/{secret}` is the one address without a session: the console stores the secret's hash and limits how often it may be used.
 
 `handbook.py` serves one public text, `handbook.md`, to the owner's page and to a read-only lookup tool in every worker and on its `/mcp` address. It holds no installation data.
 

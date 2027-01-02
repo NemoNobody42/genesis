@@ -1,0 +1,71 @@
+/* Agents talking to each other, beside the owner's chat. */
+.exchange {
+  margin: 4px 0 18px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--sub);
+}
+.exchange > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 44px;
+  padding: 6px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.exchange > summary::-webkit-details-marker {
+  display: none;
+}
+.exchange .pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.exchange .pair svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.exchange .gist {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.exchange[open] .gist {
+  visibility: hidden;
+}
+.exchange > div {
+  padding: 0 14px 6px;
+}
+.exchange .bubble,
+.exchange .bubble.user {
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+}
+@media (max-width: 800px) {
+  .exchange > summary {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px 14px;
+  }
+  .exchange[open] .gist {
+    display: none;
+  }
+}
+/* The chat beside the page is always narrow. */
+.talk-feed .exchange > summary {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 10px 14px;
+}
+.talk-feed .exchange[open] .gist {
+  display: none;
+}

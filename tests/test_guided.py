@@ -1,4 +1,4 @@
-"""Guided setup: the overseer drafts, the owner confirms, and Genesis creates in recorded steps."""
+"""Guided setup: the overseer drafts, the owner confirms, and Resonance creates in recorded steps."""
 
 import asyncio
 import json
@@ -7,12 +7,16 @@ import unittest
 
 import httpx
 
+from unittest.mock import AsyncMock
+
 from test_boundary import CSRF, KEYS, ServerCase, WorkerCase, fake_http
 
+import engines
 import native_tools
 
 FULL = dict(
-    role=dict(name="Scout", instructions="Watch the lamp"),
+    role=dict(name="Scout", title="Lookout", instructions="Watch the lamp"),
+    personality=dict(persona="", voice=""),
     engine=dict(engine="genesis", endpoint=""),
     internet=dict(fetch=True, search=False),
     tools=dict(tools=["remember"]),
@@ -106,7 +110,7 @@ class Guided(ServerCase):
         self.assertEqual([c for c in self.calls if c[1] not in ("own-tools", "connections")], [])
 
     async def test_starts_on_the_chosen_engine(self):
-        for engine in ("genesis", "openclaw", "hermes", "antigravity"):
+        for engine in ("genesis", *engines.CATALOG):
             got = await self.post(action="start", engine=engine)
             self.assertEqual((got["plan"]["engine"], got["confirmed"]), (engine, []))
             self.assertEqual(got["plan"]["tools"], native_tools.usual(engine))
@@ -222,6 +226,7 @@ class Guided(ServerCase):
             self.assertEqual(draft["confirmed"], [])
             key = draft["id"]
             await self.post(action="confirm", id=key, page="role", values=FULL["role"])
+            await self.post(action="confirm", id=key, page="personality", values=FULL["personality"])
             await self.post(400, action="confirm", id=key, page="engine", values=dict(engine="hermes"))
             await self.confirm(key, engine=dict(engine="openclaw", endpoint=""), tools=dict(tools=["session_status"]))
             self.fails = [False, True]  # the engine installs, then copying fails
@@ -263,12 +268,13 @@ class Guided(ServerCase):
         slot, action, sent = self.calls[-1]
         self.assertEqual((slot, action, sent["text"]), ("0", "chat", "What goes here?"))
         self.assertIn(key, sent["about"])
+        self.assertIn("finished agent", sent["about"])
         self.assertIn('"Scout"', sent["about"])
         await self.confirm(key)
         self.guided.find(key)["key"] = "secret-key"
         await self.post(action="ask", id=key, page="internet", text="Is this safe?", values=dict(fetch=True, search=False))
         self.assertNotIn("secret-key", json.dumps(self.calls[-1][2]))
-        self.assertEqual(len(self.guided.find(key)["confirmed"]), 7)  # a question changes nothing
+        self.assertEqual(len(self.guided.find(key)["confirmed"]), 8)  # a question changes nothing
         await self.overseer("setup-draft", dict(draft_id=key, repeat_at="07:00", repeat_task="Look"))
         item = self.guided.find(key)
         self.assertEqual((item["plan"]["at"], "schedule" in item["confirmed"], "role" in item["confirmed"]), ("07:00", False, True))
@@ -282,6 +288,86 @@ class Guided(ServerCase):
         await self.post(409, action="ask", text="hi")
         self.server.team_state.store(None)
         await self.post(409, action="ask", text="hi")
+
+    async def test_overseer_knows_the_models_and_the_room(self):
+        from unittest import mock
+
+        router, add = self.server.router, lambda **b: self.http.post("/api/endpoints", headers=CSRF, json=dict(action="save", **b))
+        router.data["endpoints"].clear()
+        for name, url in (("Lab", "http://gpu.tail1.ts.net:11434/v1"), ("Paid", "https://api.example.com/v1")):
+            self.assertEqual((await add(name=name, url=url, model=name + "-model", token="fake-secret")).status_code, 200)
+        near = [dict(url="http://host.docker.internal:1234/v1", status="Connected", models=["small"])]
+        for b in self.bots.values():
+            b["name"] = b["name"] or "Taken"
+        online = {**self.server.engine_state.state(), "online": True}
+        with mock.patch.object(router, "discover", mock.AsyncMock(return_value=near)), mock.patch.object(self.guided.engines, "state", lambda: online):
+            seen = await self.overseer("setup-options", {})
+            lab, paid = seen["models"]["set_up"]
+            self.assertEqual((lab["name"], lab["runs_on"], "Lead" in lab["answers_for"]), ("Lab", "the owner's own network", True))
+            self.assertEqual((paid["runs_on"], paid["answers_for"]), ("an outside service", []))
+            self.assertEqual(seen["models"]["found_but_not_set_up"], [dict(name="LM Studio", runs_on="this computer", models=["small"])])
+            self.assertTrue(seen["room_for_another_agent"].startswith("Yes"))  # every slot is taken, but one more can be added
+            self.assertNotIn("free_slots", seen)
+            await self.post(action="ask", text="I want a finance helper")
+            about = self.calls[-1][2]["about"]
+            self.assertIn('"Lab"', about)
+            self.assertIn("finished agent", about)
+            for hidden in ("fake-secret", "ts.net", "example.com"):
+                self.assertNotIn(hidden, json.dumps(seen) + about)
+        got = await self.overseer("setup-draft", dict(name="Penny", instructions="Explain", model="lab"))
+        item = self.guided.find(got["id"])
+        self.assertEqual(item["plan"]["endpoint"], router.data["endpoints"][0]["id"])
+        item["confirmed"] = ["role", "engine"]
+        got = await self.overseer("setup-draft", dict(draft_id=item["id"], model="Gone"))
+        self.assertIn("model: Gone", got["left_out"][0])
+        await self.overseer("setup-draft", dict(draft_id=item["id"], model="automatic"))
+        self.assertEqual((item["plan"]["endpoint"], item["confirmed"]), ("", ["role"]))
+
+    async def test_a_personality_and_a_voice_reach_the_agent(self):
+        self.guided.voices.voices = AsyncMock(return_value=["af_sky", "am_adam"])
+        self.assertEqual((await self.overseer("setup-options", {}))["voices"], ["af_sky", "am_adam"])
+        got = await self.overseer("setup-draft", dict(name="Scout", instructions="Look around.", personality="Scout is dry and brief.", voice="AF_Sky"))
+        plan = self.guided.find(got["id"])["plan"]
+        self.assertEqual((plan["persona"], plan["voice"]), ("Scout is dry and brief.", "af_sky"))
+        got = await self.overseer("setup-draft", dict(draft_id=got["id"], name="Nora", voice="nobody"))
+        self.assertIn("voice", got["left_out"][0])
+        await self.post(action="confirm", id=got["id"], page="role", values=FULL["role"])
+        await self.post(400, action="confirm", id=got["id"], page="personality", values=dict(persona="x" * 1201, voice=""))
+        await self.confirm(got["id"], personality=dict(persona="Dry and brief.", voice="am_adam"))
+        await self.post(action="create", id=got["id"])
+        item = await self.finish()
+        self.assertEqual(next(b for _, a, b in self.calls if a == "save")["persona"], "Dry and brief.")
+        self.assertEqual(self.guided.voices.now["agents"][item["slot"]], dict(voice="am_adam"))
+
+    async def test_a_new_name_reaches_the_whole_draft(self):
+        got = await self.overseer("setup-draft", dict(
+            name="Scout", instructions="You are Scout, a researcher. Scout never buys. Keep Scouting reports short.", internet="search",
+            repeat_minutes=10080, repeat_task="You are Scout. Scan the market", reasons=dict(role="It does one job")))
+        self.assertIn("Internet page", got["result"])
+        item = self.guided.find(got["id"])
+        await self.overseer("setup-draft", dict(draft_id=item["id"], name="Nora"))
+        self.assertEqual(item["plan"]["instructions"], "You are Nora, a researcher. Nora never buys. Keep Scouting reports short.")
+        self.assertEqual((item["plan"]["task"], item["notes"]["role"]), ("You are Nora. Scan the market", "It does one job"))
+        # New instructions that still use the old name.
+        await self.overseer("setup-draft", dict(draft_id=item["id"], name="Ada", instructions="You are Nora. Be brief."))
+        self.assertEqual((item["plan"]["instructions"], "role" in item["notes"]), ("You are Ada. Be brief.", False))
+        # The owner changes only the name on the page.
+        await self.post(action="confirm", id=item["id"], page="role", values=dict(name="Zoë", instructions="You are Ada. Be brief."))
+        self.assertEqual(item["plan"]["instructions"], "You are Zoë. Be brief.")
+        got = await self.overseer("setup-draft", dict(draft_id=item["id"], name="Max", instructions="Ask Zoë first."))
+        self.assertIn("still say Zoë", got["result"])
+        import guided
+        self.assertEqual(guided.renamed("Scout is a helper. Ask Scout.", "Scout", "Nora"), "Nora is a helper. Ask Nora.")
+        # An ordinary word is left alone.
+        self.assertEqual(guided.renamed("Research the web. Research daily.", "Research", "Nora"), "Research the web. Research daily.")
+
+    def test_where_a_model_runs(self):
+        import routing
+
+        for url, place in (("http://host.docker.internal:1/v1", "this computer"), ("http://192.168.1.5/v1", "the owner's own network"),
+                           ("http://100.101.2.3/v1", "the owner's own network"), ("http://ailab:80/v1", "the owner's own network"),
+                           ("https://8.8.8.8/v1", "an outside service"), ("https://ts.net.evil.com/v1", "an outside service")):
+            self.assertEqual(routing.where(url), place, url)
 
     async def test_a_new_overseer_takes_over_and_an_unnamed_draft_is_found(self):
         key = (await self.post(action="start"))["id"]
@@ -314,6 +400,9 @@ class Guided(ServerCase):
         )
         got = await self.overseer("setup-draft", ask)
         self.assertEqual(len(got["left_out"]), 4)
+        self.assertIn("every single day at 07:00", got["schedule"])
+        for minutes, words in ((0, "only when asked"), (43200, "every 30 days"), (120, "every 2 hours"), (45, "every 45 minutes")):
+            self.assertIn(words, self.guided.rhythm(dict(interval=minutes, at="")))
         item = self.guided.find(got["id"])
         self.assertEqual((item["state"], item["confirmed"], item["source"]), ("draft", [], "0"))
         self.assertEqual((item["plan"]["connections"][0]["policy"], item["plan"]["connections"][0]["scope"]), ("ask", ["light.desk"]))
@@ -322,11 +411,11 @@ class Guided(ServerCase):
         self.assertEqual(item["notes"], {"tools": "Runs a script"})
         self.assertEqual({a for _, a, _ in self.calls} - {"connections", "own-tools"}, set())
         # A revision keeps what the owner confirmed, unless it changed.
-        for page in ("role", "engine"):
+        for page in ("role", "personality", "engine"):
             await self.post(action="confirm", id=got["id"], page=page, values=dict(FULL[page], engine="openclaw", name="Scout", instructions="Watch"))
         again = await self.overseer("setup-draft", dict(ask, instructions="Watch closely"))
         self.assertEqual(again["id"], got["id"])
-        self.assertEqual(self.guided.find(got["id"])["confirmed"], ["engine"])
+        self.assertEqual(self.guided.find(got["id"])["confirmed"], ["personality", "engine"])
         # Under a new name, with only what changes. The rest stays.
         (open_,) = (await self.overseer("setup-options", {}))["open_drafts"]
         await self.overseer("setup-draft", dict(draft_id=open_["draft_id"], name="Scout Two", internet="read", repeat_at="08:15"))

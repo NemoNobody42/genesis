@@ -3,7 +3,7 @@
 The top half is rules without side effects, used by the console and again by the
 host helper, which trusts nothing the console sends. Every setting belongs to one
 area. Anything not listed is "other", which counts as powerful. Locked settings
-hold keys, security, or the engine's link to Genesis. They are never shown or changed.
+hold keys, security, or the engine's link to Resonance. They are never shown or changed.
 
 The bottom half runs on the host. Secrets are removed there, before anything is
 sent to the console. Each change is tried on a copy with the engine's own check,
@@ -166,10 +166,10 @@ def fault(engine, change):
     if not _plain(value) or (isinstance(value, dict) and value):
         return f"{name} has a value that cannot be used"
     if area(engine, change["path"], value) == LOCKED:
-        return f"{name} is locked. It holds a key, security, or the link to Genesis"
+        return f"{name} is locked. It holds a key, security, or the link to Resonance"
     if secret_value(value):
         return f"{name} would hold something that looks like a key. The owner enters keys in the engine's own panel"
-    # Without these, the engine loses its Genesis tools, or an empty list means every tool.
+    # Without these, the engine loses its Resonance tools, or an empty list means every tool.
     if "value" in change and engine == "openclaw" and change["path"] == ["tools", "allow"] and (not isinstance(value, list) or "genesis__*" not in value):
         return "tools.allow must keep genesis__*"
     if "value" in change and engine == "hermes" and change["path"][0] == "platform_toolsets" and (

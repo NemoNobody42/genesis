@@ -17,8 +17,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "0.5.0"
-REPO = "NemoNobody42/genesis"
+VERSION = "0.6.0"
+REPO = "NemoNobody42/genesis"  # never change this: signatures name it, and GitHub forwards it to the current name
 ROOT = Path(__file__).resolve().parent
 KEY = ROOT / "publisher.pem"
 WINDOWS = os.name == "nt"
@@ -36,6 +36,7 @@ def asset(value):
 
 
 def signed_bytes(repo, tag, data):
+    # The old name stays: installed copies check exactly this text.
     return (
         f"Genesis release\n{repo}\n{tag}\n{hashlib.sha256(data).hexdigest()}\n".encode()
     )
@@ -199,11 +200,11 @@ class Publisher:
 def blocked():
     """Why this copy cannot update itself, or nothing."""
     if (ROOT / ".git").exists():
-        return "This copy came from git. Update it with git pull, then start Genesis again."
+        return "This copy came from git. Update it with git pull, then start Resonance again."
     if not KEY.exists():
         return "This version has no update key, so download and install new versions by hand."
     if not os.access(ROOT, os.W_OK) or not os.access(ROOT.parent, os.W_OK):
-        return "The Genesis folder cannot be changed by this user, so install new versions by hand."
+        return "The Resonance folder cannot be changed by this user, so install new versions by hand."
     return ""
 
 
@@ -227,7 +228,7 @@ def keygen(private):
 
     if private.exists() or KEY.exists():
         sys.exit(f"A key already exists. Look at {private} and {KEY}.")
-    print("This makes the key that signs Genesis releases. Choose a password for it and keep both safe.")
+    print("This makes the key that signs Resonance releases. Choose a password for it and keep both safe.")
     secret = getpass.getpass("New password (12 characters or more): ")
     if len(secret) < 12 or secret != getpass.getpass("Same password again: "):
         sys.exit("The passwords differ or are too short. Nothing was created.")
@@ -237,7 +238,7 @@ def keygen(private):
         file.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                      serialization.BestAvailableEncryption(secret.encode())))
     KEY.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
-    print(f"Private key: {private}\nBack it up somewhere safe and never share it.\nPublic key: {KEY}\nThis one ships with Genesis.")
+    print(f"Private key: {private}\nBack it up somewhere safe and never share it.\nPublic key: {KEY}\nThis one ships with Resonance.")
 
 
 def sign(private, tag, file):

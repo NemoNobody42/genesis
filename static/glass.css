@@ -188,8 +188,8 @@ body.light {
     animation: none;
   }
 }
-/* Limit motion, in Settings. A new connection's highlight only fades, so it stays. */
-.still :not(.link),
+/* Limit motion, in Settings. */
+.still *,
 .still ::before,
 .still ::after {
   animation: none !important;

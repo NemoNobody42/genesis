@@ -1,4 +1,4 @@
-"""Backups of everything Genesis keeps: chats, memory, settings, keys and what the engines remember.
+"""Backups of everything Resonance keeps: chats, memory, settings, keys and what the engines remember.
 
 Modeled on Noesis. The host helper makes them, beside Docker, so no agent can reach or change a copy. The console
 only stores where and when. Databases are copied with SQLite's own backup, so a copy made during work is whole.
@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 NAME = re.compile(r"genesis-backup-\d{8}-\d{6}\.zip")
-SETTINGS = (".env", ".keys", ".password", ".engines", ".browser", "compose.yaml")
+SETTINGS = (".env", ".keys", ".password", ".engines", ".browser", ".kokoro", "compose.yaml")
 DEFAULT = dict(on=False, folder="", at="03:30", keep=7, asked="")
 RETRY = 3600
 SPARE = 2_000_000_000  # bytes that stay free on the drive
@@ -136,7 +136,7 @@ def make(folder, data, project, image, hidden, version="", say=lambda text: None
     place = folder.resolve()
     for own in {data, Path(__file__).resolve().parent}:
         if place == own or own in place.parents:
-            raise Failed("Choose a folder outside Genesis itself.")
+            raise Failed("Choose a folder outside Resonance itself.")
     try:
         folder.mkdir(exist_ok=True)
     except OSError:
@@ -160,11 +160,11 @@ def make(folder, data, project, image, hidden, version="", say=lambda text: None
                     manifest["settings/" + name] = hashlib.sha256(raw).hexdigest()
             found = volumes(project, hidden)
             if "console" not in found:
-                raise Failed("Genesis' data was not found in Docker.")
+                raise Failed("Resonance's data was not found in Docker.")
             for name, volume in sorted(found.items()):
                 say("Copying " + name)
-                # Antigravity fetches its own program again when it is missing, all 360 MB of it.
-                proc, seen = pack(volume, *(["bin"] if name.startswith("antigravity") else [])), hashlib.sha256()
+                # These fetch their own program again when it is missing, hundreds of MB each.
+                proc, seen = pack(volume, *(["bin"] if name.startswith("antigravity-") else [])), hashlib.sha256()
                 with proc, box.open(f"volumes/{name}.tar", "w", force_zip64=True) as to:
                     while block := proc.stdout.read(1 << 20):
                         seen.update(block)
@@ -202,7 +202,7 @@ def check(path):
                     raise Failed(f"This backup is damaged: {name}")
             return manifest
     except (OSError, EOFError, KeyError, TypeError, ValueError, zipfile.BadZipFile, zlib.error) as exc:
-        raise exc if isinstance(exc, Failed) else Failed("This is not a Genesis backup, or it is damaged.") from None
+        raise exc if isinstance(exc, Failed) else Failed("This is not a Resonance backup, or it is damaged.") from None
 
 
 def listed(folder):
@@ -261,7 +261,7 @@ def restore(path, say=print):
 
     path = Path(path).resolve()
     manifest = check(path)
-    say(f"This backup is whole. It was made on {datetime.fromtimestamp(manifest['made']):%Y-%m-%d %H:%M} by Genesis {manifest['version']}.")
+    say(f"This backup is whole. It was made on {datetime.fromtimestamp(manifest['made']):%Y-%m-%d %H:%M} by Resonance {manifest['version']}.")
     host.main("stop")
     held = host.lock()
     options = dict(cwd=host.DATA, check=True, stdin=subprocess.DEVNULL, **host.HIDDEN)
@@ -301,7 +301,7 @@ def restore(path, say=print):
                     raise Failed(f"The data of {short} could not be written." + (f" Restore {kept} to go back." if kept else ""))
     finally:
         held.close()
-    say("Everything is back. Start Genesis now." + (f" What was there before is in {kept}." if kept else ""))
+    say("Everything is back. Start Resonance now." + (f" What was there before is in {kept}." if kept else ""))
 
 
 def install(app, path):
@@ -329,7 +329,7 @@ def install(app, path):
         s = {**DEFAULT, **load(path)}
         if body.get("action") == "now":
             if not state()["online"]:
-                raise HTTPException(409, "The Genesis helper is not running. Run Start Genesis, or python3 engine_host.py start on Linux.")
+                raise HTTPException(409, "The Resonance helper is not running. Run Start Resonance, or python3 engine_host.py start on Linux.")
             s["asked"] = uuid.uuid4().hex
         elif body.get("action") == "save":
             s.update({k: body.get(k) for k in ("on", "folder", "at", "keep")})
@@ -337,7 +337,7 @@ def install(app, path):
         else:
             raise HTTPException(400, "Unknown action.")
         if not valid(s):
-            raise HTTPException(400, "Give a folder on a drive of this computer, such as D:\\Genesis backups. To use a network folder, give it a drive letter first."
+            raise HTTPException(400, "Give a folder on a drive of this computer, such as D:\\Resonance backups. To use a network folder, give it a drive letter first."
                 if not isinstance(s["folder"], str) or not folder_ok(s["folder"]) else "Check the time and how many to keep.")
         save(path, s)
         return state()
@@ -351,7 +351,7 @@ if __name__ == "__main__":
     try:
         if sys.argv[1] == "check":
             about = check(sys.argv[2])
-            print(f"Whole. Made on {datetime.fromtimestamp(about['made']):%Y-%m-%d %H:%M} by Genesis {about['version']}, {len(about['files'])} parts." + "".join("\nNot copied whole: " + p for p in about["problems"]))
+            print(f"Whole. Made on {datetime.fromtimestamp(about['made']):%Y-%m-%d %H:%M} by Resonance {about['version']}, {len(about['files'])} parts." + "".join("\nNot copied whole: " + p for p in about["problems"]))
         elif input("This replaces all chats, memory and settings with the backup. What is there now is backed up first. Type RESTORE to go on: ") == "RESTORE":
             restore(sys.argv[2])
     except (Failed, OSError, subprocess.SubprocessError) as err:

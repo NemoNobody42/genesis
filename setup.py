@@ -28,7 +28,7 @@ def wizard():
         for row in rows
         if row and not row.startswith("#") and "=" in row
     )
-    print("Genesis setup | Linux\nPress Enter to accept the value in brackets.")
+    print("Resonance setup | Linux\nPress Enter to accept the value in brackets.")
     cfg["AGENTS"] = (
         "1"
         if confirm(

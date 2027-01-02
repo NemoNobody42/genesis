@@ -1,7 +1,7 @@
 """Opens an engine's own settings panel for an agent.
 
 Each panel has its own web address, so its code never runs on the page that
-controls Genesis. Genesis asks for no second password: it hands the signed-in
+controls Resonance. Resonance asks for no second password: it hands the signed-in
 owner a single-use ticket, and adds the engine's key to each request itself, so
 the key never reaches the browser. Access ends when the owner signs out.
 """
@@ -27,13 +27,13 @@ HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
     "trailer", "transfer-encoding", "upgrade",
 }
-# Never passed on from a browser: they are how an engine recognises Genesis.
+# Never passed on from a browser: they are how an engine recognises Resonance.
 PRIVATE = re.compile(r"x-occ-|x-openclaw-|x-forwarded-|x-real-ip|forwarded$|authorization$|cookie$|host$|origin$|referer$|x-genesis|x-hermes-")
 MAX_BODY = 60_000_000
 
 
 def slot_of(host):
-    """Which agent's panel an address belongs to, or None for Genesis itself."""
+    """Which agent's panel an address belongs to, or None for Resonance itself."""
     found = re.fullmatch(r"agent-([1-9]\d?)\.localhost(?::\d+)?", host)
     if found:
         return str(int(found[1]) - 1)
@@ -44,7 +44,7 @@ def slot_of(host):
 
 
 def address(slot, host, secure):
-    """The panel's address, reached the same way the owner reached Genesis."""
+    """The panel's address, reached the same way the owner reached Resonance."""
     local = re.fullmatch(r"(?:localhost|127\.0\.0\.1)(:\d{1,5})?", host)
     if local:
         port = local[1] or ""
@@ -87,7 +87,7 @@ def reconnect(slot, request, secure):
 def page(text, status):
     return HTMLResponse(
         "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-        "<title>Genesis</title><body style='font:17px/1.6 system-ui;max-width:34em;margin:18vh auto;padding:0 20px'>"
+        "<title>Resonance</title><body style='font:17px/1.6 system-ui;max-width:34em;margin:18vh auto;padding:0 20px'>"
         f"<p>{text}</p>",
         status,
         headers={"cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'"},
@@ -175,7 +175,7 @@ class State:
         if request.url.path == "/genesis-open":
             found = self.tickets.pop((parse_qs(request.url.query).get("ticket") or [""])[0], None)
             if not found or found[0] != slot or found[2] < time.time() or not self.alive(found[1]):
-                return reconnect(slot, request, secure) or page("This link has expired. Open the panel again from the agent in Genesis.", 403)
+                return reconnect(slot, request, secure) or page("This link has expired. Open the panel again from the agent in Resonance.", 403)
             key = secrets.token_urlsafe(32)
             self.open[key] = {"slot": slot, "owner": found[1]}
             # A page, not a redirect: the strict cookie is only sent from this site.
@@ -188,7 +188,7 @@ class State:
                 response.set_cookie("panel-source", "local" if found[4] else "ip", httponly=True, samesite="strict")
             return response
         if not self.session(slot, request.cookies):
-            return reconnect(slot, request, secure) or page("Sign in to Genesis, open the agent and choose its settings button.", 401)
+            return reconnect(slot, request, secure) or page("Sign in to Resonance, open the agent and choose its settings button.", 401)
         if request.method not in ("GET", "HEAD") and request.headers.get("origin", "").lower() != here:
             return page("Request refused.", 403)
         try:
@@ -310,7 +310,7 @@ def install(app, keys, sessions, forward):
             raise HTTPException(400, "Choose an agent")
         base = address(slot, req.headers.get("host", "").lower(), req.headers.get("x-forwarded-proto") == "https")
         if not base:
-            raise HTTPException(409, "Open Genesis at 127.0.0.1 or https://genesis.local to use engine settings")
+            raise HTTPException(409, "Open Resonance at 127.0.0.1 or https://genesis.local to use engine settings")
         localhost = req.headers["host"].lower().split(":")[0] == "localhost"
         return {"url": await state.ticket(slot, req.cookies.get("genesis"), base, localhost)}
 

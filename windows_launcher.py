@@ -9,6 +9,7 @@ import urllib.request
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent
+# The old name stays, so an update finds its settings.
 DATA = Path(os.environ["LOCALAPPDATA"]) / "Genesis"
 DATA.mkdir(exist_ok=True)
 # The two overrides let a test copy run beside the real installation.
@@ -66,8 +67,8 @@ def main(action):
     for _ in range(60):
         try:
             with client.open(url,timeout=2) as r:
-                if b"Genesis" in r.read(4096):
-                    print("Genesis is available at "+url)
+                if b"Resonance" in r.read(4096):
+                    print("Resonance is available at "+url)
                     run(sys.executable, str(ROOT/"engine_host.py"), "start")
                     if action!="quiet":
                         webbrowser.open(url)

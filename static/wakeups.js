@@ -17,7 +17,7 @@ async function loadWakeups(slot) {
 function wakeEditor() {
   modal.classList.remove("wide", "full");
   modal.innerHTML = `<form id="wake-form"><h2>New wake-up</h2><label>Name<input name="name" required maxlength="80" placeholder="Scanned letters"></label><label>Start when<select name="kind"><option value="folder">A file arrives in a folder</option><option value="signal">Another program sends a signal</option></select></label>
- <div data-wake-for="folder"><label>Folder on the computer that runs Genesis<input name="folder" required spellcheck="false" autocomplete="off" placeholder="C:\\Users\\you\\Documents\\Scans"></label><p>The agent gets each new or changed document and picture, up to 10 MB. What is in the folder now does not count, and folders inside it are not looked at.</p></div>
+ <div data-wake-for="folder">${folderField("required", "C:\\Users\\you\\Documents\\Scans")}<p>This is a folder on the computer that runs Resonance. The agent gets each new or changed document and picture, up to 10 MB. What is in the folder now does not count, and folders inside it are not looked at.</p></div>
  <div data-wake-for="signal" hidden><p>After saving you get a secret address. Any program that can send a web request (POST) to it starts this agent, such as Home Assistant or GitHub. Whatever it sends along is given to the agent as information, never as an instruction.</p></div>
  <label>What should the agent do?<textarea name="task" rows="4" required maxlength="4000" placeholder="Read it, and tell me in two sentences what it is about and whether I must reply."></textarea></label><div class="row finish">${btn("close", "Cancel")}<button class="primary">Save wake-up</button></div></form>`;
   if (!modal.open) modal.showModal();
@@ -26,7 +26,7 @@ function wakeAddress(secret) {
   const at = `${location.origin}/signal/${secret}`;
   modal.classList.remove("wide", "full");
   modal.innerHTML = `<div class="row between"><h2>Address of this signal</h2>${btn("close", "Done")}</div><p>Copy it now. It is shown only this once, and whoever has it can start this agent.</p><label>Address<input readonly value="${esc(at)}"></label><div class="row"><button type="button" class="primary" data-wake-copy="${esc(at)}">Copy address</button></div>
- <details><summary>Try it</summary><p>In a terminal on a computer that reaches Genesis:</p><pre>curl -X POST -d "It works" ${esc(at)}</pre></details>${/^(127\.|localhost)/.test(location.hostname) ? `<p>This address works on this computer only. For other devices, open Genesis at its shared address and make a new one there.</p>` : ""}`;
+ <details><summary>Try it</summary><p>In a terminal on a computer that reaches Resonance:</p><pre>curl -X POST -d "It works" ${esc(at)}</pre></details>${/^(127\.|localhost)/.test(location.hostname) ? `<p>This address works on this computer only. For other devices, open Resonance at its shared address and make a new one there.</p>` : ""}`;
   if (!modal.open) modal.showModal();
 }
 document.addEventListener("click", async (e) => {

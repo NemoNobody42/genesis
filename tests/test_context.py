@@ -192,6 +192,24 @@ class Rolling(WorkerCase):
             self.worker.db.execute("SELECT count(*) FROM history").fetchone()[0], 136
         )
 
+    async def test_agents_talking_leaves_room_for_the_owner(self):
+        self.worker.put("window", 16384)
+        say = self.worker.message
+        say("user", "My cat is Juno " + "a " * 400, origin="chat")
+        say("assistant", "Noted " + "b " * 400)
+        for i in range(10):
+            say("user", f"Message from Ada {i} " + "word " * 900, origin="reply" if i % 2 else "agent", sender="Agent · Ada")
+            say("assistant", f"answer {i} " + "fact " * 900, sender="to Ada")
+        say("assistant", "Report for the owner " + "c " * 400)
+        say("user", "and now?", origin="chat")
+        view = self.worker.rolling()
+        sizes = [len(m["content"]) for m in view]
+        self.assertEqual(len(view), 24)  # nothing left out, and no note of older turns needed
+        self.assertTrue("Juno" in view[0]["content"] and sizes[0] > 800 and sizes[1] > 800 and sizes[22] > 800)
+        self.assertTrue(all(s < 600 for s in sizes[2:18]))
+        self.assertTrue(all(s > 1500 for s in sizes[18:22]))
+        self.assertIn("fact fact", self.worker.db.execute("SELECT text FROM history WHERE text LIKE 'answer 0%'").fetchone()[0][3000:])
+
     async def test_old_details_can_be_looked_up(self):
         self.worker.message("user", "The gate code is 4417")
         self.fill(60)

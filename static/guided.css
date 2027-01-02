@@ -67,10 +67,51 @@
   margin-bottom: 4px;
   font-size: 13px;
 }
+/* Each choice is one button. Two in a row at most, so none is left alone. */
 .guide .choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 4px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(300px, 34%)), 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.guide .choices .check {
+  position: relative;
+  align-items: flex-start;
+  padding: 14px 48px 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--pane-raised);
+  font-weight: 600;
+  cursor: pointer;
+}
+.guide .choices .check small {
+  margin-top: 4px;
+  font-weight: 400;
+}
+.guide .choices .check input {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  cursor: inherit;
+}
+.guide .choices .check:hover {
+  background: var(--pane-hover);
+}
+.guide .choices .check:has(:checked) {
+  border-color: var(--accent);
+  background: var(--pane-hover);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.guide .choices .check:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.guide .choices .check:has(:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .setup-fields fieldset {
   min-width: 0;
@@ -183,7 +224,7 @@
     padding-left: 0;
   }
 }
-[data-setup-look] {
+.row:has(> [data-setup-look]) {
   margin-top: 14px;
 }
 .guide .inline {

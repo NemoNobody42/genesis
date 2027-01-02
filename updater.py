@@ -1,4 +1,4 @@
-"""Looks for new Genesis releases. It can ask the host helper to install one, never do it itself.
+"""Looks for new Resonance releases. It can ask the host helper to install one, never do it itself.
 
 Modeled on Noesis: the first check runs a minute after starting, then every few
 hours. A failed check is recorded and never disturbs anything else.
@@ -34,7 +34,8 @@ def save(path, data):
 
 async def latest():
     try:
-        async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
+        # GitHub sends askers on when a repository has a new name. What is installed is still checked by its signature.
+        async with httpx.AsyncClient(timeout=15, trust_env=False, follow_redirects=True) as client:
             response = await client.get(
                 f"https://api.github.com/repos/{REPO}/releases/latest",
                 headers={"Accept": "application/vnd.github+json"},
@@ -82,9 +83,9 @@ class Updates:
         pending = bool(job and job["expires"] > time.time() and job["id"] != host.get("done"))
         fresh = pending and not host.get("busy")  # what the helper last said is about an earlier update
         if not online:
-            blocked = "The Genesis helper is not running. Run Start Genesis, or python3 engine_host.py start on Linux."
+            blocked = "The Resonance helper is not running. Run Start Resonance, or python3 engine_host.py start on Linux."
         elif host.get("blocked", True):
-            blocked = host.get("blocked") or "Restart the Genesis helper first."
+            blocked = host.get("blocked") or "Restart the Resonance helper first."
         else:
             blocked = "" if release.get("packaged") else "This release is not signed, so download and install it by hand."
         return dict(

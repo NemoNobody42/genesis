@@ -150,7 +150,7 @@ async def _get(url, key=None):
             pinned = str(addr) if addr.version == 4 else f"[{addr}]"
             headers = {
                 "Host": host,
-                "User-Agent": "Genesis/1.0",
+                "User-Agent": "Resonance/1.0",
                 "Accept-Encoding": "gzip",
                 "Accept": "application/json"
                 if key

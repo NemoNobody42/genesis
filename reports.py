@@ -70,11 +70,11 @@ def install(app, reports, state, keys, forward):
             raise HTTPException(400, "Invalid report")
         replies = await asyncio.gather(*(forward(i, "status", {}) for i in keys))
         agents = [d for d in (json.loads(r.body) for r in replies if r.status_code == 200) if d.get("name")]
-        engines = collections.Counter(CATALOG.get(a.get("engine"), {}).get("title", "Genesis") for a in agents)
+        engines = collections.Counter(CATALOG.get(a.get("engine"), {}).get("title", "Resonance") for a in agents)
         host = read("updater-status.json")
         online = host.get("seen", 0) > time.time() - 90
         lines = [
-            f"Genesis {VERSION}",
+            f"Resonance {VERSION}",
             f"Computer: {host.get('system') or 'unknown'}, helper {'running' if online else 'not running'}",
             f"Browser: {browser[:160] or 'unknown'}",
             f"Agents: {', '.join(f'{n} on {e}' for e, n in engines.items()) or 'none'}"

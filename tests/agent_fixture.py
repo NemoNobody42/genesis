@@ -19,7 +19,7 @@ def props():
 @app.post("/v1/chat/completions")
 async def completion(body: dict):
     base = dict(id="chatcmpl-genesis", created=int(time.time()), model=body["model"])
-    result = dict(role="assistant", content="Genesis integration confirmed.")
+    result = dict(role="assistant", content="Resonance integration confirmed.")
     if body.get("stream"):
 
         def chunks():

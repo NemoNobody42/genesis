@@ -1,4 +1,4 @@
-"""The overseer changes only what the owner opened, never a key or the link to Genesis, and asks unless told otherwise."""
+"""The overseer changes only what the owner opened, never a key or the link to Resonance, and asks unless told otherwise."""
 
 import asyncio
 import io
@@ -69,7 +69,7 @@ class Rules(unittest.TestCase):
         for path in ("__proto__.x", "ui.constructor", "ui.$include", "", "a..b"):
             self.assertFalse(ok(path, value=1), path)
         self.assertFalse(ok("plugins.entries", value=[{"apiKey": "x"}]))
-        # Losing these would cut the agent off from Genesis, or switch every tool on.
+        # Losing these would cut the agent off from Resonance, or switch every tool on.
         self.assertFalse(ok("tools.allow", value=[]))
         self.assertFalse(ok("tools.allow", value=["exec"]))
         self.assertTrue(ok("tools.allow", value=["exec", "genesis__*"]))
@@ -171,7 +171,7 @@ class Access(ServerCase):
             return JSONResponse(self.bots[slot])
 
         self.engines, self.notes = Engines(), []
-        self.team = mock.Mock(overseer="0")
+        self.team = mock.Mock(overseer="0", addressed=lambda slot: slot == "7")
         self.path = self.server.password.parent / "control.json"
         app = self.server.app
         app.router.routes[:] = [r for r in app.router.routes if getattr(r, "path", "") != "/api/control"]
@@ -209,7 +209,7 @@ class Access(ServerCase):
         self.assertIn("has not let you", await self.ask())
         self.assertIn("has not let you", (await self.control.look("0", dict(slot="1")))["status"])
         self.assertEqual(self.engines.sent, [])
-        for slot, why in (("2", "runs on Genesis"), ("3", "another machine"), ("0", "different"), ("9", "different")):
+        for slot, why in (("2", "runs on Resonance"), ("3", "another machine"), ("0", "different"), ("9", "different")):
             self.assertIn(why, await self.ask(slot=slot))
 
         self.assertEqual((await self.post(action="access", slot="1", access="partial", areas=["replies"])).status_code, 200)
@@ -287,6 +287,15 @@ class Access(ServerCase):
         self.assertIn("locked", await self.ask("gateway.port", 1))
         await self.post(action="access", slot="1", access="none")
         self.assertIn("has not let you", await self.ask())
+
+    async def test_an_overseer_elsewhere_always_waits(self):
+        await self.login()
+        await self.post(action="access", slot="1", access="full")
+        await self.post(action="mode", mode="all", confirm=True)
+        self.team.overseer = "7"
+        got = await self.control.propose("7", dict(slot="1", reason="Because", changes=[dict(setting="messages.ackReaction", value="hi")]))
+        self.assertIn("owner decides", got["status"])
+        self.assertIn("outside Resonance", self.control.waiting()[0]["careful"])
 
     async def test_problems_reach_the_overseer(self):
         await self.login()

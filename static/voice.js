@@ -132,7 +132,7 @@ function hush() {
   playing?.();
   playing = null;
 }
-async function speak(text, slot) {
+async function speak(text, slot, chosen) {
   await voiceReady();
   hush();
   let over = false,
@@ -147,7 +147,7 @@ async function speak(text, slot) {
   try {
     const list = pieces(speakable(text));
     if (voice.speak.mode === "browser") {
-      const named = voice.agents[slot]?.voice || voice.speak.voice;
+      const named = chosen || voice.agents[slot]?.voice || voice.speak.voice;
       for (const part of list) {
         if (over) break;
         await new Promise((done) => {
@@ -162,7 +162,7 @@ async function speak(text, slot) {
       }
     } else {
       const make = async (part) => {
-        const r = await fetch("/api/voice/speak", { method: "POST", headers: { "x-genesis": "1", "content-type": "application/json" }, body: JSON.stringify({ text: part, slot }) });
+        const r = await fetch("/api/voice/speak", { method: "POST", headers: { "x-genesis": "1", "content-type": "application/json" }, body: JSON.stringify({ text: part, slot, voice: chosen }) });
         if (!r.ok) throw Error((await r.json().catch(() => ({}))).detail || "The voice server did not answer.");
         return r.blob();
       };
@@ -308,6 +308,13 @@ document.addEventListener("click", async (e) => {
     else if (act === "hush") hush();
     else if (act === "turn") playing ? hush() : ear?.finish();
     else if (act === "settings") await voiceEditor();
+    else if (act === "inline") {
+      if (b.form?.dataset.dirty !== "yes" || confirm("Leave without saving your changes?")) await voiceEditor();
+    } else if (act === "sample") {
+      const f = b.form.elements,
+        name = (f.botname || f.name)?.value?.trim() || b.form.dataset.named;
+      await speak(`Hello${name ? `, I am ${name}` : ""}. This is how I sound.`, "", f.voice.value);
+    }
     else if (act === "read") {
       await voiceReady();
       if (voice.speak.mode === "off") return voiceEditor();
@@ -344,11 +351,50 @@ async function showVoice() {
   if (!node) return;
   voice = await api("voice");
   if (!node.isConnected) return;
-  const how = { off: "off", browser: "this browser", server: "your server" };
+  const how = { off: "off", browser: "this browser", server: "your server", kokoro: voice.kokoro.installed ? "Kokoro" : "Kokoro, not ready yet" };
   node.innerHTML = `<h2>Voice</h2><div class="setting"><div><h3>Talk with your agents</h3><p>Listening: ${how[voice.listen.mode]}. Speaking: ${how[voice.speak.mode]}.</p></div><button type="button" data-voice="settings">${icon("mic")}Set up voice</button></div>`;
 }
+// Kokoro's names say where a voice is from: af_heart is an American woman.
+const ACCENTS = { a: "American", b: "British", e: "Spanish", f: "French", h: "Hindi", i: "Italian", j: "Japanese", p: "Brazilian", z: "Chinese" };
+function voiceTitle(name) {
+  const [, from, who, own] = name.match(/^([abefhijpz])([fm])_([a-z0-9_]+)$/) || [];
+  return own ? `${own[0].toUpperCase()}${own.slice(1).replaceAll("_", " ")}, ${ACCENTS[from]} ${who === "f" ? "woman" : "man"}` : name;
+}
+function kokoroNote() {
+  const k = voice.kokoro;
+  if (k.pending) return `<p role="status">${esc(k.message || "Getting ready")}. You can close this window. Resonance restarts for a few seconds at the end.</p>`;
+  if (k.installed) return `<div class="row between"><p>Installed on this computer.</p><button type="button" class="plain" data-kokoro="remove">Uninstall</button></div>`;
+  return `${k.failed ? `<p class="warn">${esc(k.message)}</p>` : ""}<p>A free download of about 1.6 GB, which needs about 5 GB on the disk and 1.6 GB of memory. No graphics card needed. What is read stays on this computer. Resonance restarts for a few seconds at the end, so wait until no agent is working.</p><button type="button" class="primary" data-kokoro="install">Install Kokoro</button>`;
+}
+async function watchKokoro() {
+  const box = $("#kokoro");
+  if (!box || !modal.open) return;
+  try {
+    voice.kokoro = (await api("voice")).kokoro;
+  } catch {
+    if ($("#login")) return; // restarted: api() already showed the sign-in screen
+  }
+  if (!box.isConnected) return;
+  box.innerHTML = kokoroNote();
+  voiceModes();
+  if (voice.kokoro.pending) setTimeout(watchKokoro, 3000);
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-kokoro]");
+  if (!b) return;
+  const install = b.dataset.kokoro === "install";
+  if (!install && b.textContent === "Uninstall") return void (b.textContent = "Uninstall and restart Resonance?");
+  b.disabled = true;
+  try {
+    voice = { ...voice, ...(await api("voice/kokoro", { install })) };
+    watchKokoro();
+  } catch (err) {
+    b.disabled = false;
+    notice(err.message);
+  }
+});
 const modeChoice = (side, now, about) =>
-  `<fieldset class="choices tall"><legend class="sr-only">${side}</legend>${[["off", "Off", ""], ["browser", "This browser", about], ["server", "A server of yours", "Any with OpenAI's audio addresses."]].map(([k, name, more]) => `<label class="check"><input type="radio" name="${side}-mode" value="${k}" ${k === now ? "checked" : ""}><span>${name}${more ? `<small>${more}</small>` : ""}</span></label>`).join("")}</fieldset>`;
+  `<fieldset class="choices tall"><legend class="sr-only">${side}</legend>${[["off", "Off", ""], ["browser", "This browser", about], ...(side === "speak" ? [["kokoro", "Kokoro", "Natural voices, made on this computer."]] : []), ["server", "A server of yours", "Any with OpenAI's audio addresses."]].map(([k, name, more]) => `<label class="check"><input type="radio" name="${side}-mode" value="${k}" ${k === now ? "checked" : ""}><span>${name}${more ? `<small>${more}</small>` : ""}</span></label>`).join("")}</fieldset>`;
 async function voiceEditor() {
   voice = await api("voice");
   const { listen: l, speak: s } = voice,
@@ -362,19 +408,22 @@ async function voiceEditor() {
  <section><h3>${icon("wave")}Think</h3><p>Your agent answers with its own model, tools and permissions. Actions that need your approval still wait for a click.</p>${btn("endpoints", "Choose models")}</section>
  <section><h3>${icon("sound")}Speak</h3><p>Reads answers aloud.</p>${modeChoice("speak", s.mode, "Free. The voices of this device.")}
  <div data-mode="speak server"><label>Address<input name="speak-url" type="url" placeholder="http://localhost:8880/v1" value="${esc(s.url)}"></label><div class="voice-pair"><label>Model<input name="speak-model" value="${esc(s.model)}"></label><label>Key<input name="speak-token" type="password" autocomplete="off" placeholder="If it needs one" value="${esc(s.token)}"></label></div></div>
- <div data-mode="speak browser server"><label>Voice<input name="voice" list="voices" placeholder="Default" value="${esc(s.voice)}"></label><label>Speed <output id="pace">${s.speed}</output><input name="speed" type="range" min="0.5" max="2" step="0.05" value="${s.speed}"></label><label class="check"><input type="checkbox" name="aloud" ${voice.aloud ? "checked" : ""}><span>Read every new answer aloud<small>In the chat you have open.</small></span></label><button type="button" data-voice="try">Test speaking</button></div></section></div>
+ <div data-mode="speak kokoro" id="kokoro">${kokoroNote()}</div>
+ <div data-mode="speak browser kokoro server"><label>Voice<input name="voice" list="voices" placeholder="Default" value="${esc(s.voice)}"></label><label>Speed <output id="pace">${s.speed}</output><input name="speed" type="range" min="0.5" max="2" step="0.05" value="${s.speed}"></label><label class="check"><input type="checkbox" name="aloud" ${voice.aloud ? "checked" : ""}><span>Read every new answer aloud<small>In the chat you have open.</small></span></label><button type="button" data-voice="try">Test speaking</button></div></section></div>
  <datalist id="voices"></datalist>
- ${named.length ? `<div data-mode="speak browser server"><h3>A voice for each agent</h3><div class="voice-agents">${named.map((b) => `<label>${esc(b.name)}<input name="agent-${b.id}" list="voices" placeholder="Same as above" value="${esc(voice.agents[b.id]?.voice || "")}"></label>`).join("")}</div></div>` : ""}
+ ${named.length ? `<div data-mode="speak browser kokoro server"><h3>A voice for each agent</h3><div class="voice-agents">${named.map((b) => `<label>${esc(b.name)}<input name="agent-${b.id}" list="voices" placeholder="Same as above" value="${esc(voice.agents[b.id]?.voice || "")}"></label>`).join("")}</div></div>` : ""}
  <div class="row finish"><button class="primary">Save voice</button></div></form>`;
   if (!modal.open) modal.showModal();
   voiceModes();
+  if (voice.kokoro.pending) setTimeout(watchKokoro, 3000);
 }
 function voiceModes() {
   const f = $("#voice-form"),
     v = f.elements;
   for (const el of f.querySelectorAll("[data-mode]")) {
     const [side, ...modes] = el.dataset.mode.split(" ");
-    el.hidden = !modes.includes(v[side + "-mode"].value);
+    const mode = v[side + "-mode"].value;
+    el.hidden = !modes.includes(mode) || (mode === "kokoro" && el.id !== "kokoro" && !voice.kokoro.installed);
   }
   for (const side of ["listen", "speak"]) v[side + "-url"].required = v[side + "-model"].required = v[side + "-mode"].value === "server";
   listVoices().catch(() => {});
@@ -383,13 +432,13 @@ async function listVoices() {
   const mode = $("#voice-form").elements["speak-mode"].value;
   const draw = (names) => {
     const list = $("#voices");
-    if (list) list.innerHTML = names.map((n) => `<option value="${esc(n)}">`).join("");
+    if (list) list.innerHTML = names.map((n) => `<option value="${esc(n)}" label="${esc(voiceTitle(n))}">`).join("");
   };
   if (mode === "browser" && window.speechSynthesis) {
     const now = () => draw(speechSynthesis.getVoices().map((v) => v.name));
     speechSynthesis.onvoiceschanged = now; // they arrive late the first time
     now();
-  } else if (mode === "server" && voice.speak.mode === "server") draw(await api("voice/voices"));
+  } else if (mode === voice.speak.mode && (mode === "server" || (mode === "kokoro" && voice.kokoro.installed))) draw(await api("voice/voices"));
 }
 function voiceBody(f) {
   const v = f.elements;
@@ -412,6 +461,7 @@ document.addEventListener("submit", async (e) => {
     voice = await api("voice", voiceBody(e.target));
     modal.close();
     notice("Voice saved");
+    if (current === "guided") drawGuided(); // its voice choices depend on this
     showVoice().catch(() => {});
   } catch (err) {
     notice(err.message);

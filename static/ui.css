@@ -8,7 +8,7 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 body {
-  /* Violet is Genesis. Green runs, amber needs you, red failed. */
+  /* Violet is Resonance. Green runs, amber needs you, red failed. */
   --bg: #0a0d14;
   --rail: #0d1119cc;
   --panel: #131924;
@@ -327,7 +327,6 @@ dialog,
 .lamp.busy {
   background: var(--green);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 28%, transparent);
-  animation: working 1.6s ease-in-out infinite;
 }
 .lamp.ask {
   background: var(--amber);
@@ -347,7 +346,6 @@ dialog,
 }
 .lamp.own.busy {
   --halo: var(--green);
-  animation: glowing 1.6s ease-in-out infinite;
 }
 .lamp.own.ask {
   --halo: var(--amber);
@@ -355,11 +353,6 @@ dialog,
 .lamp.own.busy,
 .lamp.own.ask {
   box-shadow: 0 0 0 2px var(--bg), 0 0 9px 6px var(--halo);
-}
-@keyframes glowing {
-  50% {
-    box-shadow: 0 0 0 2px var(--bg), 0 0 4px 3px color-mix(in srgb, var(--halo) 40%, transparent);
-  }
 }
 .own-name {
   color: var(--tint);
@@ -372,14 +365,7 @@ aside .agent-link small {
 aside .agent-link small:empty {
   display: none;
 }
-@keyframes working {
-  50% {
-    box-shadow: 0 0 0 7px transparent;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .lamp.busy,
-  .lamp.own.busy,
   .point.busy .halo {
     animation: none;
   }
@@ -927,19 +913,6 @@ nav button.selected {
   display: block;
   margin: 8px 0;
 }
-.link.new {
-  animation: new-link 15s ease-out;
-}
-@keyframes new-link {
-  0%,
-  60% {
-    background: var(--glow);
-    box-shadow: 0 0 0 7px var(--glow), 0 0 26px 7px var(--glow);
-    outline: 1px solid var(--accent);
-    outline-offset: 7px;
-    border-radius: 4px;
-  }
-}
 /* One line until the message needs more. */
 .composer {
   display: flex;
@@ -1444,35 +1417,197 @@ summary {
     display: none;
   }
 }
-/* Communications */
-.link {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 190px auto;
-  gap: 8px 14px;
+/* Which version an engine is, under the buttons of its account window. */
+.engine-version {
+  display: block;
+  margin-top: 16px;
+}
+/* A code to carry to a sign-in page. */
+.sign-code {
+  padding: 6px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+/* An agent's title, next to its name. */
+small.title {
+  display: inline-block;
+  padding: 1px 9px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+/* What an agent runs on */
+.origin {
+  display: inline-flex;
   align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  gap: 5px;
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  vertical-align: middle;
 }
-.link select,
-#link select {
-  margin: 0;
+.origin svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
-#link {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto;
-  gap: 14px;
-  align-items: end;
-  margin-top: 20px;
+.who .origin {
+  margin-left: 4px;
 }
-#link .both {
+@media (max-width: 800px) {
+  .who .origin {
+    margin-left: 0;
+  }
+}
+.with-origin {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
+  gap: 7px;
 }
-#link .both input {
-  margin: 0;
+/* Communications */
+.grants {
+  margin: 14px 0;
+  overflow-x: auto;
+  container-type: inline-size;
+}
+.grants table {
+  width: 100%;
+  min-width: calc(70px + var(--n) * 46px);
+  border-spacing: 6px;
+  border-collapse: separate;
+  table-layout: fixed;
+}
+.grants th,
+.grants td {
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+  text-align: center;
+}
+.grants th:first-child {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  width: clamp(70px, 19cqi, 190px);
+  text-align: left;
+}
+.grants thead small {
+  display: block;
+  font-weight: 400;
+}
+.grants .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 4px 6px;
+}
+.grants .who span:not(.lamp) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grants .lamp {
+  flex: none;
+  margin: 0 0 0 4px;
+}
+.grants.many th:first-child {
+  background: var(--pane-thick);
+  border-radius: 8px;
+}
+.grant,
+.grants .self {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 4px;
+  border-radius: 10px;
+}
+.grants .self {
+  background: color-mix(in oklab, var(--ink) 4%, transparent);
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 400;
+}
+.allow {
+  --how: var(--green);
+}
+.ask {
+  --how: var(--amber);
+}
+.off {
+  --how: var(--sub);
+}
+.grant {
+  border: 1px solid color-mix(in oklab, var(--how) 45%, transparent);
+  background: color-mix(in oklab, var(--how) 13%, transparent);
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.grant:hover {
+  border-color: var(--how);
+  background: color-mix(in oklab, var(--how) 24%, transparent);
+}
+.grant svg,
+.grant-key svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--how);
+}
+.grant.off {
+  border-style: dashed;
+  background: none;
+  color: var(--sub);
+  font-weight: 400;
+}
+/* A message is on its way, or its arrow was clicked. */
+.grant.live,
+.grant.found {
+  box-shadow: 0 0 0 2px var(--how), 0 0 18px var(--how);
+}
+.grant-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin-bottom: 8px;
+}
+.grant-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.grants.many .grant span {
+  display: none;
+}
+@container (max-width: 620px) {
+  .grant span {
+    display: none;
+  }
+  .grants table {
+    border-spacing: 4px;
+  }
+  .grants .who {
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 0;
+    font-size: 12px;
+  }
+  .grants tbody .who {
+    flex-direction: row;
+    gap: 7px;
+  }
 }
 .feed-title {
   margin: 32px 0 14px;
@@ -1534,10 +1669,6 @@ summary {
   .side > div {
     padding: 16px;
   }
-  .link,
-  #link {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .mail.answer {
     margin-left: 14px;
   }
@@ -1596,4 +1727,17 @@ summary {
     padding: 6px;
     font-size: 13px;
   }
+}
+
+/* Chats brought along from elsewhere */
+.chat-start {
+  margin: 22px 0 6px;
+  text-align: center;
+}
+#past-chats {
+  margin-top: 16px;
+}
+#past-chats progress {
+  width: 100%;
+  accent-color: var(--accent);
 }

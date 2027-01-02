@@ -1,6 +1,6 @@
-# Genesis terminal plugin
+# Resonance terminal plugin
 
-An optional MCP service that lets one agent run a few approved, read-only diagnostics. It has no shell, and no tool accepts arguments. Each command is a separate tool, so Genesis's allowed-tools field approves commands one at a time.
+An optional MCP service that lets one agent run a few approved, read-only diagnostics. It has no shell, and no tool accepts arguments. Each command is a separate tool, so Resonance's allowed-tools field approves commands one at a time.
 
 | Tool | Runs | Shows |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Run from the project root, after `deploy.py` has created `compose.yaml` with at 
    ./genesis up -d --build terminal bot1
    ```
 
-3. In Genesis, edit that agent and add a connector:
+3. In Resonance, edit that agent and add a connector:
    - Type: MCP · Streamable HTTP
    - URL: `http://terminal:8000/mcp`
    - Bearer token: the value after `TERMINAL_TOKEN=` in `terminal/.env`
@@ -40,7 +40,7 @@ To use another agent, change both occurrences of `bot1` under `services` in `com
 
 ## Remove
 
-Remove the connector in Genesis, then:
+Remove the connector in Resonance, then:
 
 ```sh
 ./genesis rm -sf terminal

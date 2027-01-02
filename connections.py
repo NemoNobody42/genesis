@@ -1,9 +1,9 @@
 """The owner's connections, set up once and given to agents one by one.
 
 The library is the source of truth. Each agent's worker gets a copy of only the
-connections it was given. Genesis agents use them directly. OpenClaw and Hermes
+connections it was given. Resonance agents use them directly. OpenClaw and Hermes
 reach them through the worker's /mcp address, so permissions, approvals and
-stored credentials stay in Genesis whatever an agent runs on.
+stored credentials stay in Resonance whatever an agent runs on.
 """
 
 import asyncio
@@ -52,6 +52,7 @@ class Library:
         self.cloud = None  # sign-ins, see cloud.py
         self.logins = None  # and mcp_login.py
         self.browser = None  # see browser.py
+        self.replies = None  # and replies.py
 
     def save(self):
         temp = self.path.with_suffix(".tmp")
@@ -60,7 +61,7 @@ class Library:
         temp.replace(self.path)
 
     def public(self):
-        return [{**i, "token": HIDDEN if i["token"] else "", **({"account": self.desk(i).about(i)} if self.desk(i) else {}), **({"browser": self.browser.about()} if i["kind"] == browser.KIND and self.browser else {})} for i in self.items]
+        return [{**i, "token": HIDDEN if i["token"] else "", **({"account": self.desk(i).about(i)} if self.desk(i) else {}), **({"browser": self.browser.about()} if i["kind"] == browser.KIND and self.browser else {}), **({"trouble": self.replies.about(i)} if self.replies and self.replies.listening(i) else {})} for i in self.items]
 
     def desk(self, item):
         """Who keeps the sign-in of this connection, if it has one."""
@@ -105,6 +106,7 @@ class Library:
                 "description": str(body.get("description") or "")[:500],
                 "write": body.get("write") is True,
                 "login": body.get("login") is True and body["kind"] == "mcp",
+                "listen": str(body.get("listen") or "") if body["kind"] == "telegram" and body.get("action") == "save" else "",
             }
             if item["kind"] in channels.CHANNELS:
                 channels.tidy(item)  # settles the address before it is compared below
@@ -124,6 +126,8 @@ class Library:
             if len(item["allow"]) > MOST:
                 raise HTTPException(400, f"Choose at most {MOST} items. An agent reads the whole list with every message.")
             integrations.validate(item)
+            if item["listen"] and (item["listen"] not in item["allow"] or not channels.address(item["listen"]).isdigit()):
+                raise ValueError  # one person, and never a group
             if "?" in item["url"]:
                 raise ValueError
         except (KeyError, TypeError, ValueError, AttributeError):
@@ -133,7 +137,7 @@ class Library:
     async def discover(self, body):
         """What a service offers, so the owner can tick items instead of typing them."""
         if body.get("kind") in cloud.KINDS:
-            return cloud.menu()
+            return cloud.menu(body["kind"])
         if body.get("kind") == browser.KIND:
             return browser.menu()
         item, old = self.build({**body, "allow": []})
@@ -154,6 +158,10 @@ class Library:
                     states = [e for e in r.json() if re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", e["entity_id"])][:2000]
                     return sorting.home(states, await self.apps(client, item["url"]))
             if item["kind"] == "telegram":
+                if old and self.replies and self.replies.listening(old) and old["token"] == item["token"]:
+                    met = self.replies.people(old)
+                    return met + [dict(id=p, name=p.split(" <")[0], short=p.split(" <")[0], now="", group="People" if channels.address(p).isdigit() else "Groups and channels", detail=False, suggest=False)
+                                  for p in old["allow"] if p not in {m["id"] for m in met}]
                 async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
                     return await channels.people(client, item)
             if item["kind"] == "mcp":
@@ -164,7 +172,7 @@ class Library:
             if error.response.status_code == 404:
                 raise HTTPException(400, "The service is there, but not at this address. Check the part after the port number.")
             if item["kind"] == "telegram" and error.response.status_code == 409:
-                raise HTTPException(400, "Another program already reads this bot's messages. Make a separate bot for Genesis.")
+                raise HTTPException(400, "Another program already reads this bot's messages. Make a separate bot for Resonance.")
             raise HTTPException(400, f"The service answered with error {error.response.status_code}")
         except cloud.Fault as fault:
             raise HTTPException(400, str(fault))
@@ -266,7 +274,7 @@ class Library:
             item = self.find(body.get("id"))
             if item["kind"] not in channels.CHANNELS:
                 raise HTTPException(400, "Only messaging can be tested this way")
-            args = dict(text="Test from Genesis. This channel works.", subject="Test from Genesis")
+            args = dict(text="Test from Resonance. This channel works.", subject="Test from Resonance")
             if item["kind"] in channels.PEOPLE:
                 args["to"] = body.get("to")
             try:

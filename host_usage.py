@@ -121,7 +121,7 @@ def size(text):
 
 
 def containers(text, services, cores):
-    """Add an agent's engine to its worker. Everything else counts as Genesis."""
+    """Add an agent's engine to its worker. Everything else counts as Resonance."""
     from engines import CATALOG, LEGACY
 
     owner = {e: s for s, e in LEGACY.items()}

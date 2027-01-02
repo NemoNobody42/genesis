@@ -7,19 +7,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = r"""
 const fs = require("fs"); eval(fs.readFileSync("static/layout.js", "utf8") + ";globalThis.arrange=arrange");
-const side = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-const names = (n) => [...Array(n).keys()].map(String), all = (n) => names(n).flatMap((a, i) => names(n).slice(i + 1).map((b) => [a, b]));
-const star = (n) => names(n).slice(1).map((b) => ["0", b]);
 const out = {};
-for (const [kind, make] of [["all", all], ["star", star]]) for (const n of [1, 2, 3, 4, 5, 6]) for (const [w, h] of [[1280, 390], [420, 300]]) {
-  const p = arrange(names(n), make(n), w, h), again = JSON.stringify(arrange(names(n), make(n), w, h)) === JSON.stringify(p);
+for (const n of [1, 2, 3, 4, 5, 6, 8, 12, 20]) for (const lead of ["0", String(n - 1), "none"]) for (const [w, h] of [[1280, 390], [420, 300], [1280, 520]]) {
+  if (n > 8 && w < 500) continue;
+  const names = [...Array(n).keys()].map(String), p = arrange(names, w, h, lead);
   for (const k in p) (p[k].x *= w), (p[k].y *= h);
-  let cross = 0, close = 1e9, inside = true;
-  make(n).forEach(([a, b], i) => make(n).slice(i + 1).forEach(([c, d]) => {
-    if (new Set([a, b, c, d]).size === 4 && side(p[a], p[b], p[c]) * side(p[a], p[b], p[d]) < 0 && side(p[c], p[d], p[a]) * side(p[c], p[d], p[b]) < 0) cross++; }));
-  for (const [a, b] of all(n)) close = Math.min(close, Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y));
-  for (const k in p) inside = inside && p[k].x >= 40 && p[k].x <= w - 40 && p[k].y >= 40 && p[k].y <= h - 40;
-  out[[kind, n, w]] = { cross, close, inside, again };
+  let close = 1e9, lopsided = 0;
+  names.forEach((a, i) => names.slice(i + 1).forEach((b) => (close = Math.min(close, Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y)))));
+  const others = names.filter((k) => k !== lead);
+  if (others.length > 1) lopsided = Math.abs(others.reduce((sum, k) => sum + p[k].x - w / 2, 0));
+  const inside = names.every((k) => p[k].x >= 40 && p[k].x <= w - 40 && p[k].y >= 40 && p[k].y <= h - 40);
+  out[[n, lead, w, h]] = { close, inside, lopsided, head: p[lead] && [p[lead].x - w / 2, p[lead].y - h / 2] };
 }
 console.log(JSON.stringify(out));
 """
@@ -27,16 +25,15 @@ console.log(JSON.stringify(out));
 
 @unittest.skipUnless(shutil.which("node"), "needs Node")
 class Layout(unittest.TestCase):
-    def test_lines_stay_apart(self):
+    def test_the_overseer_is_in_the_middle_of_an_even_circle(self):
         run = subprocess.run(["node", "-e", CHECK], cwd=ROOT, capture_output=True, text=True, check=True, timeout=60)
         for key, got in json.loads(run.stdout).items():
-            kind, n, width = key.split(",")
-            # With five or six agents that all talk to each other, some crossings cannot be avoided.
-            least = {"5": 1, "6": 3}.get(n, 0) if kind == "all" else 0
             with self.subTest(key):
-                self.assertEqual(least, got["cross"])
-                self.assertTrue(got["inside"] and got["again"])
-                self.assertGreater(got["close"], 60)
+                self.assertTrue(got["inside"])
+                self.assertGreater(got["close"], 30 if int(key.split(",")[0]) > 8 else 60)
+                self.assertLess(got["lopsided"], 0.01)
+                if got.get("head"):
+                    self.assertEqual(got["head"], [0, 0])
 
 
 if __name__ == "__main__":

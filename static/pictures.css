@@ -186,3 +186,30 @@
 .choose small {
   flex-basis: 100%;
 }
+
+/* A document beside the chat */
+#doc-pane {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  width: clamp(380px, 40vw, 720px);
+  height: calc(100dvh / var(--scale));
+  padding: 16px 22px 30px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  background: color-mix(in oklab, var(--panel) 92%, var(--bg));
+}
+#doc-pane .reader > .row {
+  position: sticky;
+  z-index: 1;
+  top: -16px;
+  margin: -16px -22px 0;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--border);
+  background: inherit;
+  background: color-mix(in oklab, var(--panel) 92%, var(--bg));
+}
+body.reading #app {
+  padding-right: clamp(380px, 40vw, 720px);
+}

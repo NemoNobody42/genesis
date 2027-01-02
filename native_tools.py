@@ -1,6 +1,6 @@
 """The built-in tools of each engine, by the names the pinned images use.
 
-Only these ids can be switched from Genesis. Update the lists when an image is
+Only these ids can be switched from Resonance. Update the lists when an image is
 updated. A third entry in a row is the description, a fourth says why the tool
 cannot work here, which makes it visible but not switchable.
 """
@@ -41,7 +41,7 @@ _OPENCLAW = {
         ("transcripts", "Meeting transcripts", "Reads and manages recorded meetings."),
     ],
     "Schedules and tasks": [
-        ("automations", "Schedule its own jobs", "Runs by itself later. Genesis does not list these jobs."),
+        ("automations", "Schedule its own jobs", "Runs by itself later. Resonance does not list these jobs."),
         ("create_goal", "Set a goal", "Starts a goal for the conversation."),
         ("get_goal", "Check its goal", "Reads the current goal."),
         ("update_goal", "Update its goal", "Completes, pauses or resumes the goal."),
@@ -116,7 +116,7 @@ _HERMES = {
         ("skills", "Skills", "Uses, writes and changes its skills."),
         ("clarify", "Ask you a question", "Asks for details before it goes on."),
         ("delegation", "Start helpers", "Starts sub-agents, which use more tokens."),
-        ("cronjob", "Schedule its own jobs", "Runs by itself later. Genesis does not list these jobs."),
+        ("cronjob", "Schedule its own jobs", "Runs by itself later. Resonance does not list these jobs."),
         ("kanban", "Task board", "Uses Hermes' own task board."),
     ],
     "Media": [
@@ -127,13 +127,14 @@ _HERMES = {
         ("tts", "Speak text aloud", "Turns text into an audio file."),
     ],
     "Accounts": [
-        ("connections", "Hermes connections", "Links outside accounts to Hermes. These skip Genesis approvals."),
+        ("connections", "Hermes connections", "Links outside accounts to Hermes. These skip Resonance approvals."),
     ],
 }
 _GENESIS = {
     "Help": [
         ("ask_owner", "Ask you to choose", "Stops and asks you something, with answers to click."),
-        ("handbook", "Look things up in the handbook", "Reads how Genesis works, so it can help you set things up."),
+        ("react", "React with an emoji", "Puts a reaction on a message that stands out. You can react to its messages too."),
+        ("handbook", "Look things up in the handbook", "Reads how Resonance works, so it can help you set things up."),
     ],
     "Memory": [
         ("remember", "Save facts", "Adds facts about you and your work to its memory."),
@@ -167,6 +168,7 @@ _GENESIS = {
     "Overseer": [
         ("list_agents", "See your other agents", "Only used while this agent is the overseer."),
         ("delegate_task", "Give work to other agents", "Only used while this agent is the overseer."),
+        ("read_messages", "Read messages with other agents", "Only used while this agent is the overseer."),
         ("draft_agent_setup", "Plan new agents with you", "Drafts a setup for you to check. It cannot create agents."),
         ("request_agent_deletion", "Ask to delete an agent", "Only asks. You always confirm twice before anything is deleted."),
     ],

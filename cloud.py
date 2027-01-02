@@ -1,4 +1,4 @@
-"""Google and Microsoft accounts for agents: mail, calendar, files and tasks.
+"""Google, Microsoft and Slack accounts for agents: mail, calendar, files, tasks and channels.
 
 The owner registers their own app with Google or Microsoft and signs in there.
 Only the console keeps the resulting tokens. A worker sends the name of a tool
@@ -10,6 +10,7 @@ import base64
 import hashlib
 import html
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -24,10 +25,12 @@ from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 import attachments
+import slack
 from internet import _plain
 
 TLS = httpx.create_ssl_context()
-KINDS = {"google": ("Google", "https://www.googleapis.com/"), "microsoft": ("Microsoft 365 or Outlook", "https://graph.microsoft.com/")}
+KINDS = {"google": ("Google", "https://www.googleapis.com/"), "microsoft": ("Microsoft 365 or Outlook", "https://graph.microsoft.com/"),
+         "workspace": ("Slack workspace", slack.API)}
 GOOGLE = "https://www.googleapis.com/auth/"
 GMAIL, CALENDAR = "https://gmail.googleapis.com/gmail/v1/users/me", "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 DRIVE, TASKS = "https://www.googleapis.com/drive/v3/files", "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks"
@@ -53,12 +56,26 @@ TOOLS = {
     "calendar_create": ("Add calendar entries", "Calendar", False, "Add an entry to the owner's own calendar. Nobody is invited", dict(title=text("Title"), start=text(WHEN), end=text(WHEN), place=text("Place"), notes=text("Notes")), ["title", "start", "end"], "calendar.events", "Calendars.ReadWrite"),
     "file_search": ("Search files", "Files", True, "Find files in the owner's online storage by name or content", dict(query=text("Words to look for")), ["query"], "drive.readonly", "Files.Read"),
     "file_read": ("Read a file", "Files", True, "Read the text of one file", dict(id=text("From file_search")), ["id"], "drive.readonly", "Files.Read"),
+    "file_save": ("Save new files", "Files", False, "Save a new file in the owner's online storage. Give either text, or document for one you made or were given in this chat. It never replaces a file", dict(name=text("File name with its ending, such as plan.md"), text=text("What it says, for a text file"), document=dict(type="integer", description="Id from find_documents, to save that document as it is")), ["name"], "drive.file", "Files.ReadWrite"),
     "task_list": ("See tasks", "Tasks", True, "List the owner's open tasks", {}, [], "tasks.readonly", "Tasks.Read"),
     "task_add": ("Add tasks", "Tasks", False, "Add a task to the owner's list", dict(title=text("What to do"), due=text("Date, such as 2026-05-04"), notes=text("Notes")), ["title"], "tasks", "Tasks.ReadWrite"),
+    # Slack has tools of its own, so these have no Google or Microsoft permission.
+    "slack_channels": ("See channels", "Slack", True, "List the workspace's channels with their ids", dict(query=text("Part of the name. Empty for all")), [], "", "", "channels:read"),
+    "slack_search": ("Search messages", "Slack", True, "Find messages in the owner's Slack channels, newest first. Not direct messages", dict(query=text("Words to look for. Also from:@name, in:#channel, after:2026-05-04"), limit=dict(type="integer", minimum=1, maximum=50)), ["query"], "", "", "search:read"),
+    "slack_read": ("Read channels", "Slack", True, "Read the newest messages in a channel, or one thread in it", dict(channel=text("Id from slack_channels"), thread=text("Number of a thread, from slack_read. Leave out for the channel"), limit=dict(type="integer", minimum=1, maximum=100)), ["channel"], "", "", "channels:history"),
+    "slack_send": ("Write in channels", "Slack", False, "Post a message in a channel. It appears under the owner's own name", dict(channel=text("Id from slack_channels"), text=text("The message"), thread=text("Number of a thread to answer in")), ["channel", "text"], "", "", "chat:write"),
 }
+PLACE = {"google": 6, "microsoft": 7, "workspace": 8}  # where a tool names the permission it needs
+
+
+def fits(kind, tool):
+    """Slack has its own tools, and the other two share theirs."""
+    return tool in TOOLS and len(TOOLS[tool]) > PLACE[kind] and bool(TOOLS[tool][PLACE[kind]])
+
+
 # A wider permission includes the narrower one.
 WIDER = {"gmail.readonly": {"gmail.modify"}, "gmail.send": {"gmail.compose"}, "calendar.events.readonly": {"calendar.events"}, "tasks.readonly": {"tasks"},
-         "Mail.Read": {"Mail.ReadWrite"}, "Calendars.Read": {"Calendars.ReadWrite"}, "Tasks.Read": {"Tasks.ReadWrite"}}
+         "Mail.Read": {"Mail.ReadWrite"}, "Files.Read": {"Files.ReadWrite"}, "Calendars.Read": {"Calendars.ReadWrite"}, "Tasks.Read": {"Tasks.ReadWrite"}}
 
 
 class Fault(RuntimeError):
@@ -66,7 +83,7 @@ class Fault(RuntimeError):
 
 
 def validate(c):
-    if c.get("url") != KINDS[c["kind"]][1] or any(x not in TOOLS for x in c["allow"]):
+    if c.get("url") != KINDS[c["kind"]][1] or any(not fits(c["kind"], x) for x in c["allow"]):
         raise ValueError("Invalid account connection")
 
 
@@ -74,8 +91,8 @@ def reads(name):
     return name in TOOLS and TOOLS[name][2]
 
 
-def menu():
-    return [dict(id=k, name=v[0], group="", now=v[3] + ".", suggest=v[2]) for k, v in TOOLS.items()]
+def menu(kind):
+    return [dict(id=k, name=v[0], group="", now=v[3] + ".", suggest=v[2]) for k, v in TOOLS.items() if fits(kind, k)]
 
 
 def specs(c):
@@ -89,12 +106,18 @@ def specs(c):
 
 
 zone = lambda: "UTC"  # the worker puts the agent's own time zone here
+document = lambda ident: None  # and here how to get a document of this chat, as its bytes
 
 
 async def ask(c, name, args):
     """Hand the call to the console, which holds the sign-in."""
     if name not in c["allow"]:
         raise PermissionError
+    if name == "file_save" and args.get("document") is not None:
+        raw = document(args["document"])
+        if raw is None:
+            raise Fault("There is no such document. Use find_documents for the ids.")
+        args = {**{k: v for k, v in args.items() if k not in ("document", "text")}, "data": base64.b64encode(raw).decode()}
     async with httpx.AsyncClient(timeout=60, trust_env=False, verify=TLS) as client:
         r = await client.post(f"http://console:8000/cloud/{os.environ['SLOT']}/{quote(c['ref'], safe='')}", json=dict(tool=name, args=args, zone=zone()),
                               headers={"x-key": os.environ["KEY"], "x-genesis": "1"})
@@ -121,7 +144,7 @@ def scopes(kind, tools):
 
 def missing(kind, tools, granted):
     have = {s.rsplit("/", 1)[-1] for s in granted}
-    need = lambda t: TOOLS[t][6 if kind == "google" else 7]
+    need = lambda t: TOOLS[t][PLACE[kind]]
     return [t for t in tools if need(t) not in have and not WIDER.get(need(t), set()) & have]
 
 
@@ -153,6 +176,10 @@ class Cloud:
     @staticmethod
     def check(kind, body):
         app, extra = str(body.get("app") or "").strip(), str(body.get("extra") or "").strip()
+        if kind == "workspace":
+            if extra != "********" and not re.fullmatch(slack.TOKEN, extra):
+                raise HTTPException(400, "The token starts with xoxp-. Copy it from your Slack app, under OAuth and Permissions.")
+            return
         if kind == "google" and not re.fullmatch(r"[\w.-]{10,200}\.apps\.googleusercontent\.com", app):
             raise HTTPException(400, "The client ID ends in .apps.googleusercontent.com. Copy it from your Google project.")
         if kind == "google" and not re.fullmatch(r"[!-~]{0,200}", extra):
@@ -168,7 +195,7 @@ class Cloud:
         wait = self.waiting.get(item["id"])
         if wait and wait["expires"] < time.time():
             wait = self.waiting.pop(item["id"]) and None
-        return dict(app=a.get("app", ""), extra="********" if a.get("extra") and item["kind"] == "google" else a.get("extra", ""), signed=signed, account=a.get("account", ""),
+        return dict(app=a.get("app", ""), extra="********" if a.get("extra") and item["kind"] != "microsoft" else a.get("extra", ""), signed=signed, account=a.get("account", ""),
                     missing=[TOOLS[t][0] for t in missing(item["kind"], item["allow"], a.get("scope", []))] if signed else [],
                     waiting={k: wait[k] for k in ("link", "code") if k in wait} if wait else None, problem=a.get("problem", ""))
 
@@ -195,6 +222,17 @@ class Cloud:
         if poll := self.polls.pop(item["id"], None):
             poll.cancel()
         a.pop("problem", None)
+        if item["kind"] == "workspace":  # nothing to visit: the token is here, so it is only checked
+            try:
+                async with httpx.AsyncClient(timeout=30, trust_env=False, verify=TLS, headers={"Authorization": "Bearer " + a["extra"]}) as c:
+                    a["account"], a["scope"] = await slack.who(c)
+                a["refresh"] = "token"  # marks it as signed in
+            except slack.Wrong as why:
+                a.pop("refresh", None)
+                a["problem"] = str(why)
+            except (httpx.HTTPError, ValueError):
+                raise HTTPException(400, "Slack could not be reached. Try again.")
+            return self.save()
         if item["kind"] == "google":
             here = urlsplit("//" + host)
             # Google sends people back to this computer only. From another device the owner pastes the address.
@@ -264,7 +302,7 @@ class Cloud:
         """Google sent the owner back. The state is used once, and ties the answer to the owner's own click."""
         key = next((k for k, w in self.waiting.items() if w.get("state") and state.isascii() and secrets.compare_digest(w["state"], state) and w["expires"] > time.time()), None)
         if not key:
-            raise HTTPException(400, "This sign-in is no longer waiting. Start again in Genesis.")
+            raise HTTPException(400, "This sign-in is no longer waiting. Start again in Resonance.")
         wait, a = self.waiting.pop(key), self.saved[key]
         if error or not code:
             a["problem"] = self.explain(dict(error=error))
@@ -305,6 +343,8 @@ class Cloud:
         a = self.saved.get(item["id"], {})
         if not a.get("refresh"):
             raise Fault("The owner has not signed in to this account yet. They can do that under Settings, Connections.")
+        if item["kind"] == "workspace":
+            return a["extra"]
         async with self.locks.setdefault(item["id"], asyncio.Lock()):
             if a.get("expires", 0) > time.time():
                 return a["access"]
@@ -342,9 +382,9 @@ class Cloud:
             if missing(item["kind"], [tool], self.saved[key].get("scope", [])):
                 raise Fault("The owner's sign-in does not cover this. Ask them to sign in again under Settings, Connections.")
             async with httpx.AsyncClient(timeout=40, trust_env=False, verify=TLS, headers={"Authorization": "Bearer " + access}) as c:
-                out = await getattr(Google if item["kind"] == "google" else Microsoft, tool)(c, args)
+                out = await getattr(dict(google=Google, microsoft=Microsoft, workspace=slack.Slack)[item["kind"]], tool)(c, args)
             return out if isinstance(out, dict) else dict(text=out)
-        except Fault as fault:
+        except (Fault, slack.Wrong) as fault:
             raise HTTPException(400, str(fault))
         except httpx.HTTPStatusError as error:
             raise HTTPException(400, refusal(error.response))
@@ -400,6 +440,17 @@ def lines(rows, none):
 def clip(value, most=MOST):
     value = re.sub(r"\n{3,}", "\n\n", value.replace("\r", "")).strip()
     return value[:most] + ("\n[Shortened]" if len(value) > most else "")
+
+
+def parcel(args):
+    """A new file's name and bytes."""
+    name = re.sub(r'[\x00-\x1f<>:"|?*/\\]', "", str(args["name"])).strip(" .")[:150]
+    data = base64.b64decode(args["data"], validate=True) if isinstance(args.get("data"), str) else str(args.get("text") or "").encode()
+    if not name or not data:
+        raise Fault("Give a file name, and either text or the id of a document.")
+    if len(data) > FILE:
+        raise Fault("This file is larger than 10 MB, so it cannot be saved there.")
+    return name, data, mimetypes.guess_type(name)[0] or ("text/plain" if "data" not in args else "application/octet-stream")
 
 
 async def raw(client, url, name, headers=None):
@@ -523,6 +574,13 @@ class Google:
         return await raw(c, where + "?alt=media", f["name"])
 
     @staticmethod
+    async def file_save(c, a):
+        name, data, kind = parcel(a)
+        made = await got(c.post("https://www.googleapis.com/upload/drive/v3/files", params=dict(uploadType="multipart", fields="name,webViewLink"),
+            files=[("metadata", (None, json.dumps(dict(name=name)), "application/json; charset=UTF-8")), ("file", (name, data, kind))]))
+        return f"Saved {name} in Google Drive. {str(made.get('webViewLink') or '')[:300]}".strip()
+
+    @staticmethod
     async def task_list(c, a):
         found = await got(c.get(TASKS, params=dict(showCompleted="false", maxResults=100)))
         return lines([f"{t['title'][:200]}" + (f" | due {t['due'][:10]}" if t.get("due") else "") + (f" | {t['notes'][:160]}" if t.get("notes") else "") for t in found.get("items", []) if t.get("title")], "No open tasks.")
@@ -611,6 +669,12 @@ class Microsoft:
         return await raw(c, where + "/content", f["name"])
 
     @staticmethod
+    async def file_save(c, a):
+        name, data, kind = parcel(a)
+        made = await got(c.put(f"{GRAPH}/drive/root:/{quote(name, safe='')}:/content", params={"@microsoft.graph.conflictBehavior": "rename"}, content=data, headers={"Content-Type": kind}))
+        return f"Saved {str(made.get('name') or name)[:160]} in OneDrive. {str(made.get('webUrl') or '')[:400]}".strip()
+
+    @staticmethod
     async def tasks(c):
         for t in (await got(c.get(GRAPH + "/todo/lists"))).get("value", []):
             if t.get("wellknownListName") == "defaultList":
@@ -649,7 +713,7 @@ def install(app, path, keys, library):
 
     @app.get("/api/cloud")
     async def read():
-        return dict(menu=menu(), accounts={i["id"]: desk.about(i) for i in library.items if (desk := library.desk(i))})
+        return dict(accounts={i["id"]: desk.about(i) for i in library.items if (desk := library.desk(i))})
 
     @app.post("/api/cloud")
     async def change(body: dict, req: Request):
@@ -688,10 +752,10 @@ def install(app, path, keys, library):
     async def back(state: str = "", code: str = "", error: str = "", iss: str = ""):
         try:
             await finish(state[:200], code[:4000], error[:100], iss[:500])
-            title, more = "You are signed in", "Close this tab and go back to Genesis."
+            title, more = "You are signed in", "Close this tab and go back to Resonance."
         except HTTPException as fault:
             title, more = "Not signed in", str(fault.detail)
-        return HTMLResponse(f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Genesis</title><body style='font:16px/1.6 system-ui;max-width:30em;margin:15vh auto;padding:0 20px;background:#14111d;color:#f0edf8'><h1>{html.escape(title)}</h1><p>{html.escape(more)}</p>")
+        return HTMLResponse(f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Resonance</title><body style='font:16px/1.6 system-ui;max-width:30em;margin:15vh auto;padding:0 20px;background:#14111d;color:#f0edf8'><h1>{html.escape(title)}</h1><p>{html.escape(more)}</p>")
 
     @app.post("/cloud/{slot}/{ref}")
     async def use(slot: str, ref: str, req: Request):
@@ -699,6 +763,12 @@ def install(app, path, keys, library):
         if slot not in keys or not given.isascii() or not secrets.compare_digest(given, keys[slot]):
             raise HTTPException(403)
         body = await req.json()
+        if isinstance(body.get("wrote"), dict):
+            item = library.find(ref)
+            if slot not in item["agents"]:
+                raise HTTPException(403, "The owner has not allowed this")
+            library.replies.wrote(slot, item, body["wrote"].get("chat"), body["wrote"].get("message"))
+            return dict(ok=True)
         if body.get("browse"):
             try:
                 return await library.browser.use(slot, library.find(ref), str(body["browse"]), body.get("args") or {}, body.get("first") is True)

@@ -65,7 +65,7 @@ class WebWorker(WorkerCase):
         self.assertTrue((await self.settings({"test": "fetch"}))["result"])
         self.internet.fetch.assert_awaited_once_with(URL)
         self.assertTrue((await self.settings({"test": "search"}))["result"])
-        self.internet.search.assert_awaited_once_with("Genesis", TOKEN)
+        self.internet.search.assert_awaited_once_with("Resonance", TOKEN)
         self.internet.search.side_effect = RuntimeError(TOKEN)
         await self.settings({"test": "search"}, 502)
         await self.run_action("pause")

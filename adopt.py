@@ -173,7 +173,7 @@ def containers(hidden):
     for row in rows:
         env = dict(e.split("=", 1) for e in row["Config"].get("Env") or [] if "=" in e)
         if any(k.startswith("GENESIS_") for k in env):
-            continue  # Genesis runs this one already
+            continue  # Resonance runs this one already
         text = f"{row['Name']} {row['Config'].get('Image')}".lower()
         name = row["Name"].lstrip("/")
         if "openclaw" in text or "OPENCLAW_CONFIG_PATH" in env or "OPENCLAW_STATE_DIR" in env:

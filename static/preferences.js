@@ -39,7 +39,7 @@ document.addEventListener("click", (e) => {
   $("#" + name).value = setDial(name);
   keepLook();
 });
-// How Genesis looks follows the owner to every device. The browser keeps a copy, so a page starts in the right colors.
+// How Resonance looks follows the owner to every device. The browser keeps a copy, so a page starts in the right colors.
 const LOOKS = ["theme", "hue", "vivid", "motion"];
 let lookWaits = null;
 const ownLook = () => Object.fromEntries(LOOKS.map((k) => [k, localStorage[k] === undefined ? null : k in DIALS ? Number(localStorage[k]) : localStorage[k]]));
@@ -105,7 +105,7 @@ function editProfile(setup) {
     <p>Your name appears in chats and is shared with the agents you message.</p>
     <label>Name · Required<input name="name" required maxlength="80" autocomplete="name" value="${esc(profile.name)}"></label>
     <details ${setup ? "" : "open"}><summary>Contact details · Optional</summary>
-      <p>Saved locally. Genesis doesn't use these for password recovery.</p>
+      <p>Saved locally. Resonance doesn't use these for password recovery.</p>
       <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" value="${esc(profile.email)}"></label>
       <label>Phone<input name="phone" type="tel" autocomplete="tel" maxlength="40" value="${esc(profile.phone)}"></label>
       <label>Location<input name="location" maxlength="160" autocomplete="address-level2" value="${esc(profile.location)}"></label>
@@ -140,12 +140,13 @@ function renderSettings() {
  <section class="box" aria-labelledby="set-inference"><h2 id="set-inference">Inference</h2>
  ${row("Endpoints", list.length ? `${connected} of ${list.length} connected. Set servers, keys, priority and assignments.` : "Add a model server so your agents can respond.", btn("endpoints", "Manage endpoints", "web"))}
  </section>
+ <section class="box" id="set-search" aria-labelledby="set-web"></section>
  <section class="box" id="set-safety"></section>
  <section class="box" id="set-push"></section>
  <section class="box" id="set-voice"></section>
  <section class="box" id="set-links" aria-labelledby="set-connections"></section>
  <section class="box" id="set-stations" aria-labelledby="set-machines"></section>
- <section class="box" aria-labelledby="set-agents"><h2 id="set-agents">Agents</h2>
+ <section class="box" aria-labelledby="set-agents"><h2 id="set-agents">Agents</h2>${row("Agent slots", `${bots.length - bots.filter((b) => b.name === null).length} of ${bots.length} in use. Up to ${engineState.max_slots || 20}.`, `<button type="button" data-slots="open">${icon("add")}Add slots</button>`)}
  ${
    agents
      .map((b) =>

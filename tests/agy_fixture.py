@@ -58,7 +58,7 @@ for line in sys.stdin:
         heard.append(text)
         if "HANG" in text:
             continue
-        reply = f"{model}: {mode}: {text[-60:]}"
+        reply = f"{model}: {mode}: {text if "WHOLE" in text else text[-60:]}"
         if "RUN" in text:
             send(id=900, method="session/request_permission", params=dict(sessionId="s", toolCall=dict(toolCallId="t", title="Run ls", kind="execute", rawInput=dict(command="ls -la")),
                  options=[dict(optionId="a", kind="allow_always"), dict(optionId="y", kind="allow_once"), dict(optionId="n", kind="reject_once")]))

@@ -129,6 +129,17 @@ class Coordination(ServerCase):
         self.assertEqual(self.server.team_state.removals, [])
         self.assertEqual(self.deleted(), [])
 
+    async def test_the_owner_sorts_the_agents(self):
+        put = lambda order: self.http.post("/api/team/order", json={"order": order}, headers=CSRF)
+        self.assertEqual((await put(["1", "0"])).status_code, 401)
+        await self.login()
+        for bad in (None, "10", ["9"], ["0", "0"], [1]):
+            self.assertEqual((await put(bad)).status_code, 400)
+        self.assertEqual((await put(["1", "0"])).json()["order"], ["1", "0"])
+        await self.assign("0")
+        self.assertEqual((await self.http.get("/api/team")).json(), {"overseer": "0", "order": ["1", "0"]})
+        self.assertEqual(json.loads(self.server.team_state.path.read_text())["order"], ["1", "0"])
+
     async def test_owner_and_worker_boundaries(self):
         self.assertEqual((await self.http.get("/api/team")).status_code, 401)
         self.assertEqual((await self.assign("0")).status_code, 401)
@@ -139,7 +150,7 @@ class Coordination(ServerCase):
         self.status["1"]["name"] = ""
         self.assertEqual((await self.assign("1")).status_code, 400)
         self.assertEqual((await self.assign("0")).status_code, 200)
-        self.assertEqual((await self.http.get("/api/team")).json(), {"overseer": "0"})
+        self.assertEqual((await self.http.get("/api/team")).json(), {"overseer": "0", "order": []})
         self.assertEqual(await team.team_tools("1", KEYS["1"]), [])
         self.assertEqual(await team.team_tools("0", KEYS["1"]), [])
         response = await self.http.post(
@@ -157,7 +168,7 @@ class Coordination(ServerCase):
         tools = await team.team_tools("0", KEYS["0"])
         self.assertEqual(
             [t["function"]["name"] for t in tools],
-            ["list_agents", "delegate_task", "request_agent_deletion", "check_for_updates", "engine_docs", "read_engine_settings", "change_engine_settings", "setup_options", "draft_agent_setup"],
+            ["list_agents", "delegate_task", "read_messages", "request_agent_deletion", "check_for_updates", "engine_docs", "read_engine_settings", "change_engine_settings", "setup_options", "draft_agent_setup"],
         )
         roster = await team.team_call("0", KEYS["0"], "list_agents", {})
         self.assertNotIn("private", roster)

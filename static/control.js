@@ -41,7 +41,7 @@ function reachAgent(a) {
   const level = (id, title) => `<option value="${id}" ${a.access === id ? "selected" : ""}>${title}</option>`;
   return `<article class="box"><div class="row between"><div><h3>${esc(a.name)}${twin(a.slot) ? `, slot ${a.slot}` : ""}</h3><small>${esc(a.engine === "outside" ? runsOn(a.slot) : engineTitle(a.engine))}</small></div>
  ${a.can ? `<label>Access<select data-reach="level" data-slot="${a.slot}">${level("none", "No access")}${level("partial", "Partial")}${level("full", "Full")}</select></label>` : ""}</div>
- ${!a.can ? `<p>${a.engine === "genesis" ? "Runs on Genesis, so it has no engine settings. Change it with its own Settings." : "Its settings stay on its own machine. The overseer can only read the documentation."}</p>` : a.access === "partial" ? `<fieldset><legend>${a.areas.length ? "It may see and change" : "Choose what it may see and change"}</legend>${reachTicks("area", a.areas, a.slot)}</fieldset>` : `<p>${a.access === "full" ? "It may see and change every setting that is not locked." : "It cannot see or change any engine settings."}</p>`}</article>`;
+ ${!a.can ? `<p>${a.engine === "genesis" ? "Runs on Resonance, so it has no engine settings. Change it with its own Settings." : "Its settings stay on its own machine. The overseer can only read the documentation."}</p>` : a.access === "partial" ? `<fieldset><legend>${a.areas.length ? "It may see and change" : "Choose what it may see and change"}</legend>${reachTicks("area", a.areas, a.slot)}</fieldset>` : `<p>${a.access === "full" ? "It may see and change every setting that is not locked." : "It cannot see or change any engine settings."}</p>`}</article>`;
 }
 const reachStates = { asked: "Waiting for you", approved: "Waiting for the agent", applying: "Changing it now", done: "Changed", failed: "Not changed", denied: "Denied", undone: "Undone" };
 function reachLog() {
@@ -70,8 +70,8 @@ function drawControl() {
     ["all", "Allow all", "Everything you opened below changes without asking."],
   ];
   const open = [...document.querySelectorAll("#reach-log details[open]")].map((d) => d.dataset.request);
-  $("section").innerHTML = `<h1>Overseer access</h1><p>${lead ? `${esc(lead.name)} can look up each engine’s documentation and change other agents’ OpenClaw and Hermes settings, as far as you allow here.` : "Choose an overseer in Settings first. These choices apply to it."} Keys, security and the link to Genesis are always locked.</p>
- ${reach.online ? "" : `<p class="warn">The Genesis helper is not running, so engine settings cannot be read or changed. Start Genesis again to start it.</p>`}
+  $("section").innerHTML = `<h1>Overseer access</h1><p>${lead ? `${esc(lead.name)} can look up each engine’s documentation and change other agents’ OpenClaw and Hermes settings, as far as you allow here.` : "Choose an overseer in Settings first. These choices apply to it."} Keys, security and the link to Resonance are always locked.</p>
+ ${reach.online ? "" : `<p class="warn">The Resonance helper is not running, so engine settings cannot be read or changed. Start Resonance again to start it.</p>`}
  <div class="box"><h2 id="reach-how">When it wants to change something</h2><div class="reach-modes" role="radiogroup" aria-labelledby="reach-how">${modes.map(([id, title, about]) => `<label class="check"><input type="radio" name="reach-mode" data-reach="mode" value="${id}" ${reach.mode === id ? "checked" : ""}><span>${title}<small>${about}</small></span></label>`).join("")}</div>
  ${reach.mode === "list" ? `<fieldset><legend>May change without asking</legend>${reachTicks("allow", reach.allow)}</fieldset>` : ""}
  <p><small>If the overseer read something suspicious, its change waits for you whatever you choose here.</small></p></div>

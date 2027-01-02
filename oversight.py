@@ -26,13 +26,14 @@ DEEDS = {
     "control.mode": "Changed how the overseer's setting changes are approved", "control.access": "Changed which engine settings the overseer may change",
     "control.decide": "Decided on the overseer's change to engine settings", "control.undo": "Undid a change to engine settings", "control.docs": "Downloaded engine documentation",
     "safety": "Changed safety settings", "cloud.start": "Started signing in to an outside account", "cloud.forget": "Signed out of an outside account", "voice": "Changed voice settings",
-    "updates.install": "Installed an update", "templates.save": "Saved a template", "templates.delete": "Deleted a template", "access": "Changed an agent's tools or internet access", "access.apply": "Changed an agent's built-in tools",
+    "updates.install": "Installed an update", "templates.save": "Saved a template", "templates.delete": "Deleted a template", "search-key": "Changed the shared Brave Search key", "access": "Changed an agent's tools or internet access", "access.apply": "Changed an agent's built-in tools",
     "machines.invite": "Made a code to add a machine", "machines.disconnect": "Disconnected a machine", "machines.add": "Saved an outside agent's address", "machines.remove": "Removed an outside agent's address",
-    "machines.use": "Chose an outside agent", "machines.permit": "Decided on an outside agent's request", "machines.uninstall": "Removed an outside agent from its machine",
+    "machines.use": "Chose an outside agent", "machines.key": "Made a tools key for an outside agent", "machines.keyless": "Stopped an outside agent's tools key", "machines.permit": "Decided on an outside agent's request", "machines.uninstall": "Removed an outside agent from its machine",
     "engines.install": "Installed an engine", "engines.remove": "Removed an engine",
     "*/save": "Changed agent settings", "*/delete": "Deleted an agent", "*/pause": "Paused an agent", "*/resume": "Resumed an agent", "*/stop": "Stopped an agent's work",
     "*/goal": "Changed a goal", "*/protocol": "Changed or ran a protocol",
 }
+OWN = "Its own account"  # what an agent outside Resonance's model route used
 
 
 class Oversight:
@@ -68,7 +69,8 @@ CREATE TABLE IF NOT EXISTS deeds(id INTEGER PRIMARY KEY, t INTEGER, slot TEXT, t
             pass  # a full disk must not stop an agent's reply
 
     def spent(self, slot):
-        return self.db.execute("SELECT coalesce(sum(input+output),0) FROM calls WHERE slot=? AND t>?", (slot, time.time() - DAY)).fetchone()[0]
+        # A limit can only stop what goes through Resonance, so an agent's own account does not count toward it.
+        return self.db.execute("SELECT coalesce(sum(input+output),0) FROM calls WHERE slot=? AND t>? AND server<>?", (slot, time.time() - DAY, OWN)).fetchone()[0]
 
     def check(self, slot):
         limit = self.limits.get(slot)
@@ -89,7 +91,7 @@ CREATE TABLE IF NOT EXISTS deeds(id INTEGER PRIMARY KEY, t INTEGER, slot TEXT, t
         name = "*/" + "/".join(parts[1:]) if slot else "/".join(parts)
         action = body.get("action") if isinstance(body, dict) else None
         text = DEEDS.get((name, status)) or (DEEDS.get(f"{name}.{action}") if isinstance(action, str) else None) or (DEEDS.get(name) if not isinstance(action, str) else None)
-        if name == "access" and "test" in body:
+        if name in ("access", "search-key") and "test" in body:
             return
         if name == "*/decision" and isinstance(body, dict):
             text = "Approved a request" if body.get("approve") is True else "Denied a request"
@@ -127,7 +129,7 @@ CREATE TABLE IF NOT EXISTS deeds(id INTEGER PRIMARY KEY, t INTEGER, slot TEXT, t
             "SELECT model,server,count(*) AS calls,sum(input) AS input,sum(output) AS output,avg(ms) AS ms,sum(cost) AS cost,sum(1-counted) AS silent"
             " FROM calls WHERE t>=? GROUP BY 1,2 ORDER BY sum(input+output) DESC,3 DESC LIMIT 20", (since,))]
         agents = {r["slot"]: dict(r) for r in self.db.execute(
-            "SELECT slot,count(*) AS calls,sum(input) AS input,sum(output) AS output,avg(ms) AS ms,sum(cost) AS cost FROM calls WHERE t>=? GROUP BY 1", (since,))}
+            "SELECT slot,count(*) AS calls,sum(input) AS input,sum(output) AS output,avg(ms) AS ms,sum(cost) AS cost,sum(1-counted) AS silent FROM calls WHERE t>=? GROUP BY 1", (since,))}
         work = await self.ask("insights", {"since": since})
         return dict(
             buckets=[(first + n) * step - shift for n in range(last - first + 1)], series=series, models=models,

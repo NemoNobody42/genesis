@@ -1,8 +1,9 @@
-"""The tool server an OpenClaw or Hermes agent sees. One per worker.
+"""The tool server an agent that does not run on Resonance itself sees. One per worker.
 
 The tools never change, because engines remember a tool list for a whole
 session. What they may do is looked up on every call, so the owner's changes
-apply at once.
+apply at once. Only an overseer at an address of its own gets more of them, and
+every use of those is checked again by the console.
 """
 
 import json
@@ -18,7 +19,7 @@ VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 
 HANDBOOK = (
-    "Look up how Genesis, the app you run in, works: setting up agents, engines, tools, internet access, connections,"
+    "Look up how Resonance, the app you run in, works: setting up agents, engines, tools, internet access, connections,"
     " Home Assistant, approvals, schedules, models and fixing problems. Read it before you explain or advise on any of"
     " these, and name the handbook page for the owner."
 )
@@ -64,7 +65,13 @@ DOCS_FIELDS = {
 }
 
 
-def install(app, key, ready, listing, use, docs=None, shelf=None):
+async def nothing():
+    return []
+
+
+def install(app, key, ready, listing, use, docs=None, shelf=None, lead=(nothing, None)):
+    leading, command = lead
+
     @app.post("/send/{code}")
     async def send(code: str, req: Request):
         """A file from the engine's workspace. The address was given for this one file, and works once."""
@@ -110,7 +117,8 @@ def install(app, key, ready, listing, use, docs=None, shelf=None):
         if method == "ping":
             return answer({})
         if method == "tools/list":
-            return answer(dict(tools=TOOLS + ([spec("engine_docs", DOCS + " Leave out engine for your own.", DOCS_FIELDS, [])] if docs else [])))
+            return answer(dict(tools=TOOLS + ([spec("engine_docs", DOCS + " Leave out engine for your own.", DOCS_FIELDS, [])] if docs else [])
+                               + [dict(name=t["name"], description=t["description"], inputSchema=t["parameters"]) for t in await leading()]))
         if method != "tools/call":
             return JSONResponse(
                 dict(jsonrpc="2.0", id=body["id"], error=dict(code=-32601, message="Method not found"))
@@ -134,6 +142,8 @@ def install(app, key, ready, listing, use, docs=None, shelf=None):
                 # Some models put the item's own arguments beside its name.
                 inner = {**{k: v for k, v in args.items() if k not in ("name", "arguments")}, **inner}
                 text = await use(args["name"], inner)
+            elif any(t["name"] == params.get("name") for t in await leading()):
+                text = await command(params["name"], params.get("arguments") or {})
             else:
                 raise PermissionError
         except firewall.Refused as why:

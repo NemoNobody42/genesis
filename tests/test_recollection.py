@@ -41,6 +41,15 @@ class GraphTests(unittest.IsolatedAsyncioTestCase):
         await self.book.use("0", dict(undo=OLD))
         self.assertTrue(any("DELETE r" in q and 'c="2019"' in q for q in self.asked))
 
+    async def test_facts_from_old_chats(self):
+        self.assertEqual(await self.book.use("0", dict(learn=NEW, t=5)), dict(new=True))
+        self.assertIn("t=5", self.asked[-1])
+        await self.book.use("0", dict(unlearn=[NEW]))
+        self.assertTrue(any("DELETE r" in q and 'c="2019"' in q for q in self.asked))
+        self.book.ask = mock.AsyncMock(return_value=[[1]])  # known, or forgotten on purpose
+        self.assertEqual(await self.book.use("0", dict(learn=NEW, t=5)), dict(new=False))
+        self.assertEqual(self.book.ask.await_count, 1)
+
     async def test_values_stay_values(self):
         await self.book.use("0", dict(a='x"}) DETACH DELETE n //', b="b", c="c"))
         self.assertTrue(self.asked[-1].startswith('CYPHER a="x\\"}) DETACH DELETE n //" b="b"'))

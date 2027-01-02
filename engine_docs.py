@@ -1,10 +1,10 @@
 """The makers' own documentation for each engine, so agents look settings up instead of guessing.
 
 Downloaded from the maker on first use and searched here. OpenClaw and Hermes
-come from the exact version Genesis installs. The others are refreshed when they
+come from the exact version Resonance installs. The others are refreshed when they
 are used and a week old. Every address is fixed: nobody can name another one.
 
-Every agent Genesis offers needs an entry here, so no model works from old knowledge.
+Every agent Resonance offers needs an entry here, so no model works from old knowledge.
 """
 
 import asyncio
@@ -162,7 +162,7 @@ def _linked(client, source, base, index):
 
 
 def _pages(source):
-    with httpx.Client(timeout=httpx.Timeout(30, read=60), follow_redirects=True, headers={"user-agent": "Genesis"}) as client:
+    with httpx.Client(timeout=httpx.Timeout(30, read=60), follow_redirects=True, headers={"user-agent": "Resonance"}) as client:
         with client.stream("GET", source["url"]) as reply:
             reply.raise_for_status()
             stream = _Stream(reply.iter_bytes(262144))
@@ -291,7 +291,7 @@ class Docs:
             else:
                 await asyncio.wait([job], timeout=15)
         if not self.about(engine):
-            return self.failed.get(engine) or "Genesis is still downloading this documentation. Try again in a minute."
+            return self.failed.get(engine) or "Resonance is still downloading this documentation. Try again in a minute."
         part = body.get("part")
         return await asyncio.to_thread(
             search, self.file(engine), SOURCES[engine]["title"], str(body.get("topic") or "")[:300], str(body.get("page") or "")[:200], part if type(part) is int else 1)

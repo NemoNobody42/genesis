@@ -42,7 +42,7 @@ url='http://127.0.0.1:'+port
 for _ in range(60):
     try:
         if urllib.request.urlopen(url,timeout=2).status==200:
-            print('Genesis is listening at '+url)
+            print('Resonance is listening at '+url)
             break
     except OSError:
         pass

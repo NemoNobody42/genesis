@@ -139,8 +139,8 @@ class Service(ServiceCase):
                 self.assertTrue((await session.call_tool(name, {})).isError, name)
 
 
-@unittest.skipUnless((pathlib.Path(__file__).parents[1] / 'integrations.py').exists(), 'Genesis source not present')
-class GenesisCompatibility(ServiceCase):
+@unittest.skipUnless((pathlib.Path(__file__).parents[1] / 'integrations.py').exists(), 'Resonance source not present')
+class ResonanceCompatibility(ServiceCase):
     async def test_genesis_connector_lists_and_runs_approved_commands(self):
         source = pathlib.Path(__file__).parents[1] / 'integrations.py'
         spec = importlib.util.spec_from_file_location('genesis_integrations', source)

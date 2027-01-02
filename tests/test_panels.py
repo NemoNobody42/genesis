@@ -125,7 +125,7 @@ class Panel(ServerCase):
             self.assertEqual(r.status_code, 403)
         r = await self.http.post("/save", content="hi", headers={**good, "origin": "http://agent-1.localhost"})
         self.assertEqual(r.json()["body"], "hi")
-        # The panel's address never reaches Genesis' own API.
+        # The panel's address never reaches Resonance's own API.
         self.assertEqual((await self.http.get("/api/bots", headers=good)).json()["path"], "api/bots")
         self.server.sessions.clear()
         self.assertEqual((await self.http.get("/", headers=good)).status_code, 401)

@@ -44,6 +44,9 @@ def package(extra="README.md"):
     return buf.getvalue()
 
 
+LATEST = updater.latest
+
+
 class HostTests(unittest.TestCase):
     def test_verification(self):
         key = Ed25519PrivateKey.generate()
@@ -204,6 +207,21 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
     def helper(self, **values):
         updater.save(self.path.with_name("updater-status.json"), {"seen": time.time(), "blocked": "", **values})
+
+    async def test_a_renamed_repository_is_still_found(self):
+        self.latest.side_effect = None
+        name = updater.asset("9.0.0")
+        found = dict(tag_name="v9.0.0", draft=False, prerelease=False, body="Better", assets=[dict(name=n, state="uploaded") for n in (name, name + ".sig")])
+
+        def github(request):
+            if "/repos/" in request.url.path:
+                return httpx.Response(301, headers={"location": "https://api.github.com/repositories/1/releases/latest"})
+            return httpx.Response(200, json=found)
+
+        real = httpx.AsyncClient
+        with patch.object(updater.httpx, "AsyncClient", lambda **kw: real(**kw, transport=httpx.MockTransport(github))):
+            got = await LATEST()
+        self.assertEqual((got["version"], got["packaged"]), ("9.0.0", True))
 
     async def test_owner_installs(self):
         state = (await self.post("check")).json()

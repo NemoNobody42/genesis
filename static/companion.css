@@ -279,3 +279,188 @@ body.beside #app {
     background: var(--panel) !important;
   }
 }
+
+/* Narrow phones: the name alone keeps the logo, this button and Menu on one row. Screen readers still hear it all. */
+@media (max-width: 480px) {
+  .ask-side .ask-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Both sidebars fold away with the same button, each on its own side. */
+.fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--sub);
+}
+.fold:hover {
+  color: var(--ink);
+}
+.fold svg {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+#side-rail {
+  display: none;
+}
+@media (min-width: 801px) {
+  aside .ask-side {
+    display: none;
+  }
+  aside > .fold {
+    position: absolute;
+    top: 12px;
+    right: 8px;
+    justify-content: center;
+    padding: 0;
+  }
+  #side-rail:not([hidden]) {
+    position: fixed;
+    z-index: 19;
+    top: 4px;
+    right: 2px;
+    display: flex;
+  }
+  #side-rail .fold {
+    gap: 8px;
+    width: auto;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 7px;
+    border: 1px solid var(--border);
+    background: color-mix(in oklab, var(--panel) 80%, transparent);
+    backdrop-filter: blur(12px);
+  }
+  /* The bar stays at the top while scrolling, where that button is. */
+  body.tucked .agent-bar > .row {
+    padding-right: max(0px, 84px - var(--gutter));
+  }
+  body.slim #app:has(> aside) {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  body.slim aside {
+    align-items: center;
+    width: 60px;
+    padding-inline: 8px;
+  }
+  body.slim aside .brand {
+    padding: 6px;
+    font-size: 0;
+    gap: 0;
+  }
+  body.slim aside > .fold {
+    position: static;
+  }
+  body.slim .rail button {
+    position: relative;
+    justify-content: center;
+    width: 42px;
+    padding: 7px;
+    gap: 0;
+    font-size: 0;
+  }
+  body.slim .rail button > span:not(.lamp, .avatar),
+  body.slim .rail-group > small,
+  body.slim .rail .agent-config {
+    display: none;
+  }
+  body.slim .rail .lamp {
+    margin: 4px;
+  }
+  body.slim .rail .agent-link,
+  body.slim .rail-foot {
+    grid-template-columns: auto;
+    justify-items: center;
+  }
+  /* A count becomes a dot. The button's name still says it. */
+  body.slim .rail b {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 8px;
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    background: currentColor;
+    font-size: 0;
+  }
+}
+/* The overseer's label beside its name. It opens the list of its team. */
+.switch.team {
+  flex: none;
+}
+.switch.team summary {
+  gap: 4px;
+  padding: 2px 6px 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  color: var(--sub);
+  font: 400 12px/1.5 var(--face);
+  cursor: pointer;
+}
+.switch.team > div {
+  z-index: 6; /* above the tabs */
+  width: min(270px, 80vw);
+}
+.switch.team > div button span:not(.lamp, .tag) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* On a phone the list hangs under the whole heading, so it stays on the screen. */
+@media (max-width: 800px) {
+  .agent-who:has(.team) {
+    position: relative;
+  }
+  .switch.team {
+    position: static;
+  }
+}
+/* The handle that moves an agent in the list. It sits in the margin of its row. */
+.channel {
+  position: relative;
+}
+.grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -20px;
+  width: 22px;
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--sub);
+  opacity: 0.45;
+  cursor: grab;
+  touch-action: none;
+}
+.grip svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.channel:hover .grip,
+.grip:focus-visible {
+  opacity: 1;
+}
+.channel.moving {
+  z-index: 1;
+  border-radius: 12px;
+  background: var(--pane-raised);
+  cursor: grabbing;
+}

@@ -20,15 +20,15 @@ async function pickEngine(slot) {
   if (!b?.name) return;
   const own = {
     id: "genesis",
-    title: "Genesis",
+    title: "Resonance",
     about:
       "Built in. The only engine with graph memory and file reviews.",
   };
   modal.innerHTML = `<div class="row between"><h2>What should ${esc(b.name)} run on?</h2>${btn("close", "Close", "", "plain")}</div>
  <p>Chat history and connections stay with the agent.</p>
- ${b.engine!=="genesis"&&b.engine===b.gateway&&!hasAccount(b.engine)?`<div class="setting"><div><h3>Sync from Genesis</h3><p>Restore the default model route and Genesis tool connection. This restarts only this engine. Native tools, channels and skills stay as configured.</p></div><div class="row"><button type="button" data-sync-review="${b.id}">Review engine settings</button><button type="button" data-sync-engine="${b.id}" ${engineState.can_sync&&!engineState.pending&&!b.busy?"":"disabled"}>Sync settings</button></div></div>`:""}
+ ${b.engine!=="genesis"&&b.engine===b.gateway&&!hasAccount(b.engine)?`<div class="setting"><div><h3>Sync from Resonance</h3><p>Restore the default model route and Resonance tool connection. This restarts only this engine. Native tools, channels and skills stay as configured.</p></div><div class="row"><button type="button" data-sync-review="${b.id}">Review engine settings</button><button type="button" data-sync-engine="${b.id}" ${engineState.can_sync&&!engineState.pending&&!b.busy?"":"disabled"}>Sync settings</button></div></div>`:""}
  ${[own, ...engineState.catalog].map((e) => engineOption(b, e)).join("")}
- ${engineState.online ? "" : '<p class="warn">The Genesis helper is not running, so nothing new can be installed. On Windows, run Start Genesis. On Linux, run <b>python3 engine_host.py start</b> in the Genesis folder.</p>'}
+ ${engineState.online ? "" : '<p class="warn">The Resonance helper is not running, so nothing new can be installed. On Windows, run Start Resonance. On Linux, run <b>python3 engine_host.py start</b> in the Resonance folder.</p>'}
  ${outsideChoices(b)}`;
   if (!modal.open) modal.showModal();
 }
@@ -67,7 +67,7 @@ async function openPanel(slot) {
   const tab = window.open("about:blank");
   try {
     const { url } = await api("panel", { slot });
-    if (!tab) return notice("Allow pop-ups for Genesis to open this panel");
+    if (!tab) return notice("Allow pop-ups for Resonance to open this panel");
     trackPanel(slot, tab);
     tab.opener = null;
     tab.location.replace(url);
@@ -84,7 +84,7 @@ document.addEventListener("click", async (e) => {
     if (b.dataset.syncEngine) {
       const slot = b.dataset.syncEngine;
       const engine = bots.find(x=>x.id===slot).engine;
-      if(!confirm("Replace this engine’s default model and Genesis tool connection, then restart the engine? A backup will be kept."))return;
+      if(!confirm("Replace this engine’s default model and Resonance tool connection, then restart the engine? A backup will be kept."))return;
       engineState = await api("engines",{slot,engine,sync:true});
       modal.close();
       tab="Chat";

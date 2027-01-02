@@ -41,8 +41,10 @@ const glowText = (b) =>
   b.pausing ? "Pausing" : { ask: "Needs you", busy: "Working", on: "Running", off: "Paused" }[glow(b)];
 // Agents may share a name. Then their slot tells them apart, as agents also call it.
 const twin = (id) => bots.some((b) => b.name && b.id !== id && b.name === bots.find((x) => x.id === id)?.name);
+// What it is called next to its name: the overseer, its own title, or both.
+const titles = (b) => [b.id === teamState.overseer && "Overseer", b.title].filter(Boolean).join(", ");
 const quietText = (b) => // running needs no words
-  [b.id === teamState.overseer && "Overseer", twin(b.id) && "Slot " + b.id, (glow(b) !== "on" || b.pausing) && glowText(b)].filter(Boolean).join(", ");
+  [titles(b), twin(b.id) && "Slot " + b.id, (glow(b) !== "on" || b.pausing) && glowText(b)].filter(Boolean).join(", ");
 function paintLink(b) {
   const link = $(`aside [data-act="bot:${b.id}"]`);
   if (!link) return;
@@ -206,15 +208,16 @@ function channel(b) {
           ? esc(plain(b.activity)) +
             (b.activity_t ? ", " + ago(b.activity_t) : "")
           : "Ready";
-  return `<li class="channel"><button class="who" data-act="bot:${b.id}">${lamp(b)}<span><strong>${esc(b.name)}</strong><small>${twin(b.id) ? `Slot ${b.id}, ${engineTitle(b.engine)}. ` : ""}${line}</small></span></button>
+  const grip = b.id === teamState.overseer ? "" : `<button type="button" class="grip" data-grip="${b.id}" title="Drag to move" aria-label="Move ${esc(b.name)}. Use the up and down arrow keys">${icon("grip")}</button>`;
+  return `<li class="channel" data-place="${b.id}">${grip}<button class="who" data-act="bot:${b.id}">${lamp(b)}<span><strong>${esc(b.name)}${titles(b) ? ` <small class="title">${esc(titles(b))}</small>` : ""} ${originMark(b)}</strong><small>${twin(b.id) ? `Slot ${b.id}, ${engineTitle(b.engine)}. ` : ""}${line}</small></span></button>
  ${trace(b)}
  <div class="controls">${agentConfig(b)}<small>${next && b.active ? `Next: ${esc(next.name)} ${soon(next.t)}` : ""}</small><div class="row">${b.busy ? stopButton(`data-stop="${b.id}"`, `Stop ${esc(b.name)}`) : ""}<button type="button" data-power="${b.id}">${powerLabel(b)}<span class="sr-only"> ${esc(b.name)}</span></button></div></div></li>`;
 }
 function rack(active, free, lost) {
   return `<div class="axis" aria-hidden="true"><span></span><div><span style="left:0">12 h ago</span><span style="left:33.3%">6 h ago</span><span class="now" style="left:66.7%">Now</span><span class="end">In 6 h</span></div><span></span></div>
  <ul>${active.map(channel).join("")}</ul>
- ${lost ? `<p class="warn">${lost === 1 ? "One agent slot is" : lost + " agent slots are"} not responding. Restart Genesis if this continues.</p>` : ""}
- <div class="rack-foot">${btn("new", "Deploy agent", "add", "plain")}<small>${free ? `${free} of ${bots.length} slots free` : "All slots in use"}</small></div>`;
+ ${lost ? `<p class="warn">${lost === 1 ? "One agent slot is" : lost + " agent slots are"} not responding. Restart Resonance if this continues.</p>` : ""}
+ <div class="rack-foot">${btn("new", "Deploy agent", "add", "plain")}<small>${free ? `${free} of ${bots.length} slots free` : bots.length < engineState.max_slots ? "Room is added when you need it" : "All slots in use"}</small></div>`;
 }
 function modelList() {
   const list = endpoints.endpoints.filter((e) => e.enabled);
@@ -270,8 +273,17 @@ function put(selector, html) {
   node.dataset.html = html;
   if (key) node.querySelector(key)?.focus({ preventScroll: true });
 }
+// Agents in the owner's order. The overseer always comes first, new ones last.
+function inOrder(list) {
+  const place = (b) => {
+    const at = (teamState.order || []).indexOf(b.id);
+    return b.id === teamState.overseer ? -1 : at < 0 ? 1000 + Number(b.id) : at;
+  };
+  return [...list].sort((a, b) => place(a) - place(b));
+}
 function paintHome() {
-  const active = bots.filter((b) => b.name);
+  if (moving) return;
+  const active = inOrder(bots.filter((b) => b.name));
   put("#headline", headline(active));
   paintOrbit(active);
   put(
@@ -343,7 +355,7 @@ function usageView(active) {
         ? meter("GPU", s.gpu.percent, s.gpu.percent + "%") +
           share("GPU memory", s.gpu)
         : "")
-    : `<p>${usage.online ? "Measuring this computer." : "The Genesis helper is not running, so only tokens are shown. Run Start Genesis, or <b>python3 engine_host.py start</b> on Linux."}</p>`;
+    : `<p>${usage.online ? "Measuring this computer." : "The Resonance helper is not running, so only tokens are shown. Run Start Resonance, or <b>python3 engine_host.py start</b> on Linux."}</p>`;
   let silent = 0;
   const row = (name, u, tokens, hint) =>
     `<tr><th scope="row">${name}</th><td>${u?.cpu === undefined ? "–" : u.cpu.toFixed(1) + "%"}</td><td>${u?.memory === undefined ? "–" : bytes(u.memory)}</td><td${hint ? ` title="${hint}"` : ""}>${tokens}</td></tr>`;
@@ -360,7 +372,7 @@ function usageView(active) {
       );
     })
     .join("");
-  return `${meters}<table class="usage"><thead><tr><th scope="col">Agent</th><th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Tokens, 24 h</th></tr></thead><tbody>${rows}${usage.other ? row("Genesis itself", usage.other, "") : ""}</tbody></table>${silent ? `<p><small>${silent} ${silent === 1 ? "reply" : "replies"} came without a token count from the model server.</small></p>` : ""}`;
+  return `${meters}<table class="usage"><thead><tr><th scope="col">Agent</th><th scope="col">CPU</th><th scope="col">Memory</th><th scope="col">Tokens, 24 h</th></tr></thead><tbody>${rows}${usage.other ? row("Resonance itself", usage.other, "") : ""}</tbody></table>${silent ? `<p><small>${silent} ${silent === 1 ? "reply" : "replies"} came without a token count from the model server.</small></p>` : ""}`;
 }
 async function readWaiting() {
   waiting = Object.fromEntries(
@@ -468,4 +480,89 @@ document.addEventListener("submit", async (e) => {
   } finally {
     button.disabled = false;
   }
+});
+// The glow beside each agent is right on every page. Overview reads the list itself, and an open agent its own state.
+let glowing = false;
+setInterval(async () => {
+  if (glowing || current === null || current === "login" || document.hidden || !$("aside [data-act^='bot:']")) return;
+  glowing = true;
+  try {
+    const next = await api("bots");
+    if (current === null || current === "login") return;
+    for (const b of next) {
+      const known = bots.find((x) => x.id === b.id);
+      if (!known?.name || known.name !== b.name) continue;
+      Object.assign(known, { busy: b.busy, active: b.active, pausing: b.pausing, pending: b.pending, away: b.away, title: b.title });
+      if (b.id !== current) paintLink(known);
+    }
+  } catch {
+    // Resonance is restarting. The next round tries again.
+  } finally {
+    glowing = false;
+  }
+}, 4000);
+// Move an agent in the list, by dragging its handle or with the arrow keys.
+let moving = null;
+const movable = (li) => li?.matches(".channel") && li.querySelector("[data-grip]");
+async function keepOrder(focus) {
+  const before = teamState.order;
+  const rack = $("#rack");
+  teamState.order = [...rack.querySelectorAll("[data-place]")].map((li) => li.dataset.place);
+  delete rack.dataset.html;
+  const rail = (ids) => {
+    for (const id of ids) {
+      const link = $(`aside [data-act="bot:${id}"]`)?.closest(".agent-link");
+      link?.parentElement.insertBefore(link, $('aside [data-act="new"]'));
+    }
+  };
+  rail(teamState.order);
+  try {
+    Object.assign(teamState, await api("team/order", { order: teamState.order }));
+  } catch (err) {
+    teamState.order = before;
+    notice(err.message);
+    rail(inOrder(bots.filter((b) => b.name)).map((b) => b.id));
+  }
+  if (current !== null) return;
+  paintHome();
+  if (focus) $(`[data-grip="${focus}"]`)?.focus();
+}
+document.addEventListener("pointerdown", (e) => {
+  const grip = e.target.closest("[data-grip]");
+  if (!grip || e.button) return;
+  e.preventDefault();
+  moving = { li: grip.closest("li"), id: e.pointerId, changed: false };
+  moving.li.classList.add("moving");
+});
+document.addEventListener("pointermove", (e) => {
+  if (!moving || e.pointerId !== moving.id) return;
+  const { li } = moving,
+    middle = (x) => x.getBoundingClientRect().top + x.offsetHeight / 2,
+    up = li.previousElementSibling,
+    down = li.nextElementSibling;
+  if (movable(up) && e.clientY < middle(up)) up.before(li);
+  else if (down && e.clientY > middle(down)) down.after(li);
+  else return;
+  moving.changed = true;
+});
+function letGo(e) {
+  if (!moving || e.pointerId !== moving.id) return;
+  const { li, changed } = moving;
+  moving = null;
+  li.classList.remove("moving");
+  if (changed) keepOrder();
+}
+document.addEventListener("pointerup", letGo);
+document.addEventListener("pointercancel", letGo);
+document.addEventListener("keydown", (e) => {
+  const grip = e.target.closest?.("[data-grip]");
+  if (!grip || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+  e.preventDefault();
+  const li = grip.closest("li"),
+    up = e.key === "ArrowUp",
+    next = up ? li.previousElementSibling : li.nextElementSibling;
+  if (!movable(next)) return;
+  if (up) next.before(li);
+  else next.after(li);
+  keepOrder(grip.dataset.grip);
 });

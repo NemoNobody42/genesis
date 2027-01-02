@@ -1,10 +1,10 @@
 """OpenClaw gateway for one agent, with private state and its own settings panel.
 
-Only the settings Genesis needs to reach the gateway are written at each start.
+Only the settings Resonance needs to reach the gateway are written at each start.
 Everything else is a default for the first start and belongs to the owner, who
 can change it in the panel. The gateway only accepts the console and the agent's
 worker, which prove themselves with the key file. The panel is reached through
-panels.py after the owner signs in to Genesis.
+panels.py after the owner signs in to Resonance.
 """
 
 import json
@@ -61,7 +61,7 @@ def service(network, token, model_url, model, model_key, tools=None):
                 },
             },
             # Docker assigns addresses. The key, not the address, is the proof.
-            "trustedProxies": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+            "trustedProxies": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "198.19.0.0/16"],
             "controlUi": {"enabled": True, "allowedOrigins": [ORIGIN]},
             "http": {
                 "endpoints": {
@@ -75,7 +75,7 @@ def service(network, token, model_url, model, model_key, tools=None):
                     "baseUrl": model_url,
                     "apiKey": model_key or "local",
                     "api": "openai-completions",
-                    # A shared model server can be slow. Longer than Genesis itself waits, see context.py.
+                    # A shared model server can be slow. Longer than Resonance itself waits, see context.py.
                     "timeoutSeconds": 960,
                     "models": [
                         {
@@ -90,7 +90,7 @@ def service(network, token, model_url, model, model_key, tools=None):
                 }
             }
         },
-        # The owner's connections, with Genesis' permissions. See engine_tools.py.
+        # The owner's connections, with Resonance's permissions. See engine_tools.py.
         "mcp": {
             "servers": {
                 "genesis": {

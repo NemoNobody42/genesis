@@ -55,7 +55,7 @@ class Report(ServerCase):
         await self.http.post("/api/0/chat", headers=CSRF, json={"text": "private words", "mode": "chat"})
         r = await self.http.post("/api/report", headers=CSRF, json=body)
         text = r.json()["details"]
-        self.assertIn(f"{len(KEYS)} on Genesis, 1 paused", text)
+        self.assertIn(f"{len(KEYS)} on Resonance, 1 paused", text)
         self.assertIn("1 of 2 connected", text)
         self.assertIn("POST /api/0/chat: 500", text)
         for secret in ("Smith", "10.1.1.1", "private"):

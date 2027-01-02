@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import os
@@ -20,6 +21,7 @@ ID = "0123456789abcdef"
 
 class HostTests(unittest.TestCase):
     def setUp(self):
+        (ROOT / ".work").mkdir(exist_ok=True)
         home = tempfile.TemporaryDirectory(dir=ROOT / ".work", prefix="wake-", ignore_cleanup_errors=True)
         self.addCleanup(home.cleanup)
         self.top = Path(home.name)
@@ -82,7 +84,7 @@ class HostTests(unittest.TestCase):
     def test_folders_it_refuses(self):
         self.assertIn("cannot be opened", self.look(self.top / "gone")[0])
         self.assertIn("cannot be watched", self.look(self.own)[0])
-        self.assertIn("cannot be watched", self.look(self.top)[0])  # Genesis' own data is inside
+        self.assertIn("cannot be watched", self.look(self.top)[0])  # Resonance's own data is inside
         self.assertEqual(({}, []), self.watcher.look([dict(id="../x", folder=str(self.inbox)), dict(id=ID, folder="closed"), 5]))
         self.assertEqual(({}, []), self.watcher.look(None))
 
@@ -96,6 +98,61 @@ class HostTests(unittest.TestCase):
             self.skipTest("links need more rights here")
         self.look()
         self.assertEqual([], self.look()[1])
+
+
+class BrowseTests(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory(dir=ROOT / "tests", prefix="browse-", ignore_cleanup_errors=True)
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name).resolve()
+
+    def test_looks_and_creates(self):
+        for name in ("b", "A", ".hidden", "AppData"):
+            (self.home / name).mkdir()
+        (self.home / "secret.txt").write_text("x")
+        got = folders.browse(str(self.home))
+        self.assertEqual(["A", "b"], [f["name"] for f in got["folders"]])  # no files, nothing a program keeps for itself
+        self.assertEqual((str(self.home), str(self.home.parent), True), (got["path"], got["parent"], got["usable"]))
+        made = folders.browse(str(self.home), " My backups ")
+        self.assertEqual((str(self.home / "My backups"), []), (made["path"], made["folders"]))
+        self.assertTrue((self.home / "My backups").is_dir())
+        for bad in ("My backups", "..", ".", "a/b", "a\\b", "C:x", "nul", "con.txt", ".ssh", "end.", "AppData", "x" * 81, " "):
+            with self.assertRaises(ValueError, msg=bad):
+                folders.browse(str(self.home), bad)
+        self.assertEqual(5, len([p for p in self.home.iterdir() if p.is_dir()]))
+
+    def test_where_it_does_not_go(self):
+        for bad in ("\\\\nas\\share", "//nas/share", "..", "relative", "C:\\Windows", "C:\\Users\\me\\.ssh", "/etc", str(self.home / ".."), str(self.home / "gone")):
+            with self.assertRaises(ValueError, msg=bad):
+                folders.browse(bad)
+        with self.assertRaises(ValueError):
+            folders.browse("", "here")
+        (self.home / "real").mkdir()
+        try:
+            (self.home / "link").symlink_to(self.home / "real", target_is_directory=True)
+        except OSError:
+            if os.name != "nt":
+                raise
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(self.home / "link"), str(self.home / "real")], check=True, capture_output=True)
+        self.assertEqual(["real"], [f["name"] for f in folders.browse(str(self.home))["folders"]])
+        with self.assertRaises(ValueError):
+            folders.browse(str(self.home / "link"))
+
+    def test_begins_at_the_drives(self):
+        got = folders.browse("")
+        self.assertTrue(got["folders"])
+        self.assertFalse(got["usable"])
+        root = folders.browse("C:\\" if os.name == "nt" else "/")
+        self.assertEqual(("", False), (root["parent"], root["usable"]))
+
+    def test_requests_are_checked_and_cannot_hang_the_helper(self):
+        now = int(time.time())
+        good = dict(id="a" * 32, path="", make="", expires=now + 20)
+        self.assertTrue(folders.wanted(good, now))
+        for bad in (None, {}, dict(good, expires=now), dict(good, expires=now + 999), dict(good, id="x"), dict(good, path=None), dict(good, make="x" * 81), dict(good, more=1)):
+            self.assertFalse(folders.wanted(bad, now))
+        with mock.patch.object(folders, "browse", side_effect=lambda *_: time.sleep(1)):
+            self.assertIn("too long", folders.shown(good, 0.05)["problem"])
 
 
 class PathTests(unittest.TestCase):
@@ -141,6 +198,29 @@ class ConsoleTests(ServerCase):
         await self.act("toggle", id=item["id"])
         self.assertEqual(404, (await self.http.post("/signal/" + new, content="")).status_code)
         self.assertEqual(403, (await self.http.post("/api/0/wake", json={}, headers=CSRF)).status_code)
+
+    async def test_choosing_a_folder(self):
+        state, ask = self.wakeups.path.parent, lambda **b: self.http.post("/api/folders", json=b, headers=CSRF)
+        for bad in (dict(path=3), dict(path="x" * 241), dict(path="C:\\", make=" "), dict(path="", make=["a"])):
+            self.assertEqual(400, (await ask(**bad)).status_code)
+        self.assertEqual(409, (await ask(path="")).status_code)  # no helper
+
+        async def helper(answer):
+            while True:
+                await asyncio.sleep(0.02)
+                if (state / "browse.json").exists():
+                    want = json.loads((state / "browse.json").read_text())
+                    self.assertTrue(folders.wanted(want, time.time()))
+                    return (state / "engines-status.json").write_text(json.dumps(dict(seen=int(time.time()), can_browse=True, browse=dict(id=want["id"], **answer))))
+
+        for answer, code in ((dict(path="D:\\", parent="", folders=[], more=False, usable=False), 200), (dict(problem="Not there"), 400)):
+            (state / "engines-status.json").write_text(json.dumps(dict(seen=int(time.time()), can_browse=True)))
+            (state / "browse.json").unlink(missing_ok=True)
+            got, _ = await asyncio.gather(ask(path="D:\\"), helper(answer))
+            self.assertEqual(code, got.status_code, got.text)
+            self.assertEqual(answer if code == 200 else dict(detail="Not there"), got.json())
+        self.http.cookies.clear()
+        self.assertEqual(401, (await ask(path="")).status_code)
 
     async def test_folder(self):
         for wrong in ("", "C:\\Users\\me\\.ssh", "\\\\nas\\x"):

@@ -28,6 +28,7 @@ else:
         push_state.wake()
         vitals_state.wake()
         wakeups_state.wake()
+        replies_state.wake()
         browser_state.wake()
         yield
 
@@ -160,7 +161,7 @@ else:
             50500000
             if upload
             else 40000000 if linked
-            else (12000000 if req.scope["path"].endswith("/chat") else 2000000 if req.scope["path"].startswith(("/outside/", "/machine/event")) else 128000)
+            else (12000000 if req.scope["path"].endswith(("/chat", "/past")) else 2000000 if req.scope["path"].startswith(("/outside/", "/machine/event")) else 14000000 if req.scope["path"].startswith("/cloud/") and req.headers.get("x-key") in keys.values() else 128000)
         )
         length = req.headers.get("content-length", "0")
         if not length.isdecimal() or len(length) > 12:
@@ -329,7 +330,7 @@ else:
         profile.update(values)
         return profile
 
-    # How Genesis looks: the same on every device the owner signs in on.
+    # How Resonance looks: the same on every device the owner signs in on.
     look_file = Path("/state/look.json")
 
     @app.get("/api/look")
@@ -360,11 +361,11 @@ else:
         if i not in keys:
             raise HTTPException(404)
         try:
-            async with httpx.AsyncClient(timeout=context.TASK + 10 if action in ("delegate","inbox") else 35, trust_env=False, verify=comms.TLS) as client:
+            async with httpx.AsyncClient(timeout=context.TASK + 10 if action == "delegate" else context.TASK + 60 + comms.RULES["wait"][2] if action == "inbox" else context.PATIENCE + 10 if action == "blend" else 35, trust_env=False, verify=comms.TLS) as client:
                 r = await client.post(
                     f"http://bot{i}:8000/run/" + action,
                     json=body,
-                    headers={"x-key": keys[i], "x-genesis-shield": oversight_state.level, **(owner_headers() if action == "chat" else {})},
+                    headers={"x-key": keys[i], "x-genesis-shield": oversight_state.level, **(owner_headers() if action in ("chat", "past") else {})},
                 )
                 return JSONResponse(r.json(), r.status_code)
         except Exception:
@@ -381,6 +382,8 @@ else:
     team_state.updates=updates_state
     import backups
     backup_state=backups.install(app,Path("/state/backups.json"))
+    import folders
+    folders.install(app,Path("/state/browse.json"))
     reports.install(app,problems,Path("/state"),keys,forward)
     import engines
     import usage
@@ -397,6 +400,7 @@ else:
     import cloud
     import voice
     voice_state=voice.install(app,Path("/state/voice.json"),keys)
+    voice_state.engines=engine_state
     cloud.install(app,Path("/state/cloud.json"),keys,library_state)
     comms_state=comms.install(app,Path("/state/comms.db"),keys,forward,team_state)
     team_state.record=comms_state.record
@@ -404,11 +408,17 @@ else:
     handbook.install(app)
     guided_state=guided.install(app,Path("/state/guided.json"),keys,forward,engines=engine_state,access=access_state,
         connections=library_state,comms=comms_state,team=team_state,router=router)
+    guided_state.voices=voice_state
     team_state.guided=guided_state
 
     import machines
     machine_state=machines.install(app,Path("/state/machines.json"),keys,forward,team_state,lambda i,req: inference(i,req))
-    guided_state.machines=machine_state
+    def own_usage(slot, title, tokens, ms):
+        router.meter.add(slot, tokens)
+        oversight_state.call(slot, dict(model=title, name=oversight.OWN), tokens, ms)
+    machine_state.spent = own_usage
+    guided_state.machines=team_state.machines=machine_state
+    team_state.feed=comms_state.feed
     import control,engine_docs
     control_state=control.install(app,Path("/state/control.json"),keys,forward,engine_state,team_state,engine_docs.Docs(Path("/state/docs")),oversight_state.write)
     team_state.control=control_state
@@ -429,7 +439,7 @@ else:
                 data = {**data, "outside": where, "pending": (data.get("pending") or 0) + len(where["permits"])}
             elif data.get("name") and (asked := machine_state.waiting(i)):
                 data = {**data, "permits": asked, "pending": (data.get("pending") or 0) + len(asked)}
-            result.append(dict(id=i, **data))
+            result.append(dict(id=i, **data, trust=machine_state.data["trust"].get(i, "ask")))
         return result
 
     import push
@@ -443,6 +453,9 @@ else:
 
     import browser
     browser_state = library_state.browser = browser.install(app, Path("/state"), keys, library_state, engine_state)
+    import replies
+    replies_state = library_state.replies = replies.Replies(Path("/state/replies.json"), library_state, forward, bots, team_state,
+                                                            lambda i: len(machine_state.waiting(i)))
     import wakeups
     wakeups_state = wakeups.install(app, Path("/state"), keys, forward)
 
@@ -498,7 +511,7 @@ else:
 
     @app.post("/api/{i}/{action}")
     async def proxy(i: str, action: str, req: Request):
-        if action in ("wake","delegate","engine","inbox","panel","connections","sync-name","web-settings","own-tools"):
+        if action in ("wake","delegate","engine","inbox","panel","connections","sync-name","web-settings","own-tools","hand","reacted"):
             raise HTTPException(403)
         if action == "upload":
             if i not in keys:
@@ -527,6 +540,7 @@ else:
         if result.status_code==200 and action=="delete":
             engine_state.wipe(i)
             machine_state.clear(i)
+            await machine_state.act(dict(action="trust", slot=i, trust="ask"))
             control_state.clear(i)
             guided_state.clear(i)
             reviews.clear(i)

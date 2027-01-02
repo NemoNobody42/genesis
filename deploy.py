@@ -1,8 +1,8 @@
 """Generate a Compose project with isolated, reusable bot slots."""
 
-import importlib, json, os, pathlib, secrets, sys
+import hashlib, importlib, ipaddress, json, os, pathlib, secrets, sys
 
-from engines import CATALOG, assignments, names
+from engines import CATALOG, KOKORO, assignments, names
 
 P = pathlib.Path
 os.umask(0o077)
@@ -179,6 +179,24 @@ if P(".browser").exists():
         pids_limit=512,
         mem_limit="1536m",
     )
+if P(".kokoro").exists():
+    # Voices that read answers aloud. Like the browser, it can reach nothing but the console. See voice.py.
+    networks["voice"] = {"internal": True}
+    services["console"]["networks"].append("voice")
+    services["kokoro"] = dict(
+        image=KOKORO,
+        restart="unless-stopped",
+        networks=["voice"],
+        read_only=True,
+        tmpfs=["/tmp:size=512m,mode=1777,exec"],  # it loads its pronunciation library from there
+        cap_drop=["ALL"],
+        security_opt=["no-new-privileges:true"],
+        pids_limit=512,
+        mem_limit="3g",
+        # An agent's text is only ever read, never followed as a command to the voice server.
+        environment=dict(DOWNLOAD_MODEL="false", HF_HUB_OFFLINE="1", HOME="/tmp", TEMP_FILE_DIR="/tmp/voice", ENABLE_WEB_PLAYER="false",
+                         CORS_ENABLED="false", ENABLE_VOICE_TAGS="false", ENABLE_SSML="false", ENABLE_WEBSOCKET_TTS="false", MAX_INPUT_LENGTH="5000"),
+    )
 for slot, engine in chosen.items():
     entry = CATALOG[engine]
     name = names(slot, engine)
@@ -205,8 +223,6 @@ for slot, engine in chosen.items():
 keyfile.write_text(json.dumps(keys))
 lan = setting("LAN_IP", "")
 if lan:
-    import ipaddress
-
     address = ipaddress.IPv4Address(lan)
     if not any(
         address in ipaddress.ip_network(net)
@@ -228,6 +244,16 @@ if lan:
         volumes=["tls:/data", "./Caddyfile:/etc/caddy/Caddyfile:ro"],
         security_opt=["no-new-privileges:true"],
     )
+# Addresses of their own, in a range set aside for tests that no home or office network uses. Docker would pick ranges as
+# large as 192.168.16.0/20, and agents then lose the devices at home that have the same addresses.
+block = hashlib.sha256(str(P.cwd().resolve()).encode()).digest()[0] % 64 * 1024
+home = ipaddress.ip_network("198.19.0.0/16")
+for i, n in enumerate(["memory", "browser", "voice", "edge", *(f"bot{i}" for i in range(32))]):
+    if n in networks:
+        networks[n]["ipam"] = {"config": [{"subnet": f"{home[block + i * 16]}/28"}]}
+for service in services.values():
+    # Compose moves a network but forgets the containers' names on it, unless the containers are made anew too.
+    service.setdefault("labels", {})["resonance.network"] = str(home[block])
 P("compose.yaml").write_text(
     json.dumps(dict(services=services, volumes=volumes, networks=networks), indent=2)
 )

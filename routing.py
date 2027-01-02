@@ -78,6 +78,24 @@ def base_url(value):
     return value
 
 
+OWN = ("localhost", "host.docker.internal", "127.0.0.1", "::1")
+SHARED = ipaddress.ip_network("100.64.0.0/10")  # Tailscale hands these out
+NEARBY = {11434: "Ollama", 1234: "LM Studio", 8080: "llama.cpp", 8000: "Model server", 3900: "Model server", 11435: "Ollama"}
+
+
+def where(url):
+    """Who sees what is sent to this model server, in the owner's words."""
+    host = (urlsplit(url).hostname or "").rstrip(".").lower()
+    if host in OWN:
+        return "this computer"
+    try:
+        address = ipaddress.ip_address(host)
+        near = address.is_private or address.version == 4 and address in SHARED
+    except ValueError:
+        near = "." not in host or host.endswith((".local", ".lan", ".internal", ".home.arpa", ".ts.net"))
+    return "the owner's own network" if near else "an outside service"
+
+
 def price(value):
     """What a million tokens cost, in the owner's currency. Nothing for a local model."""
     return value if type(value) in (int, float) and 0 < value <= 10000 else None
@@ -146,6 +164,7 @@ class Router:
         self.slots = slots
         self.health = {}
         self.cooldown = {}
+        self.near, self.seen, self.looking = [], 0, None  # see survey()
         self.last = {}
         self.windows = context.Windows()
         self.meter = Meter(path.with_name("usage.json"))
@@ -182,6 +201,7 @@ class Router:
                 {
                     **{k: v for k, v in e.items() if k != "token"},
                     "has_key": bool(e["token"]),
+                    "where": where(e["url"]),
                     **self.health.get(e["id"], {}),
                 }
                 for e in self.data["endpoints"]
@@ -221,6 +241,60 @@ class Router:
             enabled=b.get("enabled", True) is True,
         )
 
+    async def discover(self):
+        options = [dict(url=f"http://host.docker.internal:{p}/v1", token="") for p in NEARBY]
+        probes = await asyncio.gather(*(check(e) for e in options))
+        return [
+            dict(url=e["url"], **r)
+            for e, r in zip(options, probes)
+            if r["status"] in ("Connected", "Key rejected")
+        ]
+
+    async def survey(self, wait=0):
+        """Keep what is known about the model servers fresh. A slow one is not waited for."""
+        if not self.looking and time.monotonic() - self.seen > 120:
+
+            async def look():
+                try:
+                    self.near = (await asyncio.gather(self.discover(), self.update({"action": "check"})))[0]
+                    self.seen = time.monotonic()
+                except Exception as exc:
+                    print("Model survey:", type(exc).__name__, flush=True)
+                finally:
+                    self.looking = None
+
+            self.looking = asyncio.create_task(look())
+        if self.looking and wait:
+            await asyncio.wait([self.looking], timeout=wait)
+
+    def known(self, names):
+        """The model servers for an agent that helps the owner. No addresses or keys."""
+        users = {}
+        for slot, name in names.items():
+            first = next(iter(self.candidates(slot)), None)
+            if first:
+                users.setdefault(first["id"], []).append(name)
+        ours = {e["url"] for e in self.data["endpoints"]}
+        return dict(
+            set_up=[
+                dict(
+                    name=e["name"], model=e["model"], runs_on=where(e["url"]),
+                    state="switched off by the owner" if not e["enabled"]
+                    else self.health.get(e["id"], {}).get("status", "not checked yet"),
+                    answers_for=users.get(e["id"], []),
+                )
+                for e in self.data["endpoints"]
+            ],
+            found_but_not_set_up=[
+                dict(
+                    name=NEARBY.get(urlsplit(n["url"]).port, "Model server"), runs_on="this computer",
+                    models=[m[:80] for m in n["models"] if m.isprintable()][:12],
+                )
+                for n in self.near
+                if n["url"] not in ours
+            ],
+        )
+
     def bind(self, i, key):
         if i not in self.slots:
             raise HTTPException(404)
@@ -244,16 +318,7 @@ class Router:
                     if status["status"] == "Connected":
                         self.cooldown.pop(e["id"], None)
         elif action == "discover":
-            ports = [11434, 1234, 8080, 8000, 3900, 11435]
-            options = [
-                dict(url=f"http://host.docker.internal:{p}/v1", token="") for p in ports
-            ]
-            probes = await asyncio.gather(*(check(e) for e in options))
-            return [
-                dict(url=e["url"], **r)
-                for e, r in zip(options, probes)
-                if r["status"] in ("Connected", "Key rejected")
-            ]
+            return await self.discover()
         elif action in ("save", "test"):
             e = self.parse(body)
             if action == "test":

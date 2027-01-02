@@ -118,22 +118,45 @@ const docBlob = async (slot, id) => {
   const d = await api(slot + "/documents", { command: "get", id });
   return { name: d.name, blob: new Blob([Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0))]) };
 };
+// On a wide screen a document opens beside the chat, so both can be read. On a small one it covers the page.
+const docPane = document.querySelector("#doc-pane");
+let paneAsk = 0;
+function closePane() {
+  paneAsk++;
+  if (docPane.hidden) return;
+  docPane.hidden = true;
+  docPane.replaceChildren();
+  docPane.dispatchEvent(new Event("close"));
+  document.body.classList.remove("reading");
+  showSide();
+}
 async function openDocument(slot, id, from = "") {
   const list = [...state.messages || [], ...older.rows].flatMap((m) => m.documents || []),
     name = (docList.slot === slot && docList.rows.find((r) => r.id === id)?.name) || list.find((d) => d.id === id)?.name || "";
+  const mine = ++paneAsk;
   const play = /^(mp4|m4v|webm|mov|mp3|wav|ogg|m4a|flac)$/.test(docEnding(name)) && (await docBlob(slot, id));
   const d = play ? { name: play.name } : await api(slot + "/documents", { command: "view", id });
-  modal.innerHTML = `<div class="reader"><div class="row between"><h2>${esc(d.name)}</h2><div class="row"><button type="button" data-doc-save="${slot}/${id}">Download</button>${from === "list" ? `<button type="button" class="plain danger" data-doc-delete="${slot}/${id}">Delete document</button>` : ""}${btn("close", "Close", "", "plain")}</div></div><div class="paper">${play ? "" : docBody(d)}</div></div>`;
+  if (mine !== paneAsk) return; // another one was opened meanwhile
+  const beside = sideRoom.matches && !modal.open,
+    place = beside ? docPane : modal;
+  if (beside) docPane.dispatchEvent(new Event("close"));
+  place.innerHTML = `<div class="reader"><div class="row between"><h2>${esc(d.name)}</h2><div class="row"><button type="button" data-doc-save="${slot}/${id}">Download</button>${from === "list" ? `<button type="button" class="plain danger" data-doc-delete="${slot}/${id}">Delete document</button>` : ""}<button type="button" class="plain" data-doc-close>Close</button></div></div><div class="paper">${play ? "" : docBody(d)}</div></div>`;
   if (play) {
     const player = document.createElement(docKind(name) === "Sound" ? "audio" : "video"),
       url = URL.createObjectURL(play.blob);
     player.controls = true;
     player.src = url;
-    modal.querySelector(".paper").append(player);
-    modal.addEventListener("close", () => (player.pause(), URL.revokeObjectURL(url)), { once: true });
+    place.querySelector(".paper").append(player);
+    place.addEventListener("close", () => (player.pause(), URL.revokeObjectURL(url)), { once: true });
   }
-  modal.showModal();
+  if (!beside) return modal.showModal();
+  docPane.hidden = false;
+  docPane.scrollTop = 0;
+  document.body.classList.add("reading");
+  showSide();
+  docPane.focus({ preventScroll: true });
 }
+docPane.addEventListener("keydown", (e) => e.key === "Escape" && closePane());
 
 // Memory: every document, with a search.
 let docList = { slot: null, query: "", rows: [], more: false };
@@ -154,8 +177,9 @@ async function loadDocuments(slot, query = "", before) {
   showDrawings(node);
 }
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest?.("[data-doc],[data-doc-save],[data-doc-delete],[data-doc-more]");
+  const b = e.target.closest?.("[data-doc],[data-doc-save],[data-doc-delete],[data-doc-more],[data-doc-close]");
   if (!b) return;
+  if ("docClose" in b.dataset) return docPane.contains(b) ? closePane() : modal.close();
   try {
     const [slot, id] = (b.dataset.doc || b.dataset.docSave || b.dataset.docDelete || "").split("/");
     if (b.dataset.doc) return await openDocument(slot, +id, b.closest("#documents") ? "list" : "");
@@ -171,6 +195,7 @@ document.addEventListener("click", async (e) => {
       if (!confirm("Delete this document? It also leaves the chat.")) return;
       await api(slot + "/documents", { command: "delete", id: +id });
       modal.close();
+      closePane();
       return await loadDocuments(slot, docList.query);
     }
     await loadDocuments(docList.slot, "", docList.rows.at(-1).id);

@@ -4,7 +4,7 @@ let backupState = null,
 const sized = (n) => (n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + " KB" : n < 1e9 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + " MB" : (n / 1e9).toFixed(1) + " GB");
 function backupText() {
   const b = backupState;
-  if (!b.online) return "The Genesis helper is not running, so no backups are made.";
+  if (!b.online) return "The Resonance helper is not running, so no backups are made.";
   if (b.step) return esc(b.step) + "…";
   if (b.waiting) return "Starting…";
   if (b.failed) return `<strong>${esc(b.message)}</strong>`;
@@ -15,8 +15,8 @@ function paintBackups() {
   const box = $("#backups");
   if (!box || !backupState) return;
   const b = backupState;
-  box.innerHTML = `<h2>Backups</h2><p>A copy of every chat, memory, setting and key. Keep it private, on another drive than Genesis.</p>
- <form id="backup-form"><label>Folder<input name="folder" value="${esc(b.folder)}" maxlength="240" placeholder="D:\\Genesis backups" spellcheck="false" autocomplete="off"></label>
+  box.innerHTML = `<h2>Backups</h2><p>A copy of every chat, memory, setting and key. Keep it private, on another drive than Resonance.</p>
+ <form id="backup-form">${folderField(`value="${esc(b.folder)}"`, "D:\\Resonance backups")}
  <label class="check"><input type="checkbox" name="on" ${b.on ? "checked" : ""}> Back up every day</label>
  <div class="row"><label>At<input type="time" name="at" value="${esc(b.at)}" required></label><label>Keep<input type="number" name="keep" min="1" max="60" value="${b.keep}" required></label></div>
  <div class="row"><button class="primary">Save backups</button><button type="button" data-backup="now" ${b.folder && b.online && !b.waiting && !b.step ? "" : "disabled"}>Back up now</button></div></form>

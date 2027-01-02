@@ -8,6 +8,7 @@ from unittest import mock
 from test_boundary import CSRF, ServerCase, WorkerCase
 
 import handbook
+from engines import CATALOG
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -16,6 +17,11 @@ class Book(unittest.TestCase):
     def test_every_named_control_exists(self):
         ui = " ".join(f.read_text(encoding="utf8") for f in (ROOT / "static").glob("*.js"))
         ui += (ROOT / "native_tools.py").read_text(encoding="utf8")
+        # Two controls carry the name of who the owner signs in to.
+        self.assertIn("Open ${maker}'s sign-in page", ui)
+        self.assertIn("${account} account", ui)
+        self.assertIn("Open ${account} account", ui)
+        ui += " ".join(f"Open {e['maker']}'s sign-in page Open {e['account']} account" for e in CATALOG.values() if "maker" in e)
         named = set(re.findall(r"\*\*(.+?)\*\*", handbook.FILE.read_text(encoding="utf8")))
         self.assertGreater(len(named), 30)
         self.assertEqual([n for n in sorted(named) if n not in ui and not re.fullmatch("(OpenClaw|Hermes) settings", n)], [])

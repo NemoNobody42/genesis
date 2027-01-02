@@ -4,8 +4,8 @@ function drawCommunicationMap(host, initial) {
   const lead = agents.find((b) => b.id === teamState.overseer);
   if (!agents.length) return null;
   const modes = {
-    allow: ["Send freely", "green", []],
-    ask: ["Ask first", "amber", [7, 5]],
+    allow: ["Freely", "green", []],
+    ask: ["You approve", "amber", [7, 5]],
     task: ["Overseer task", "accent", [2, 5]],
   };
   host.innerHTML = `<div class="box" style="margin-bottom:20px">
@@ -22,7 +22,7 @@ function drawCommunicationMap(host, initial) {
       </div>
     </div>
     <canvas style="display:block;width:100%;height:clamp(300px,36vw,${agents.length > 6 ? 520 : 390}px);touch-action:pan-y"
-      role="img" aria-label="Permission map. Arrows point to recipients. An arrow at each end means both ways. Drag from one agent to another to allow messages, or use the form below. Use the selector to inspect each agent."></canvas>
+      role="img" aria-label="Permission map. Each line joins two agents who may message each other. Use the selector to read each agent's permissions as text. The grid below changes them."></canvas>
     <div class="row between">
       <div class="row">
         <select aria-label="Inspect agent" style="width:auto;max-width:min(245px,100%);margin:0">
@@ -30,7 +30,7 @@ function drawCommunicationMap(host, initial) {
         </select>
         <button type="button" data-config>${icon("tune")} Configure</button>
       </div>
-      <div class="row"><small>${agents.length > 1 ? "Drag from one agent to another to let it send messages. Click a line to change it. " : ""}Double ring is the overseer, who can give every agent tasks.</small></div>
+      <div class="row"><small>${agents.length > 1 ? "Select an agent to light up its lines. Click a line to find its square below. " : ""}${lead ? "The double ring is the overseer." : ""}</small></div>
     </div>
     <p data-routes style="overflow-wrap:anywhere;margin-bottom:0"></p>
     <small data-event aria-live="polite"></small>
@@ -51,7 +51,6 @@ function drawCommunicationMap(host, initial) {
   let width,
     height,
     points = [],
-    drag,
     routes = [],
     pulses = [];
   const selected = () => agents.find((b) => b.id === select.value);
@@ -97,19 +96,9 @@ function drawCommunicationMap(host, initial) {
     if (fresh.length) {
       const now = performance.now();
       for (const [i, m] of fresh.slice(-20).entries()) {
-        const task = m.kind === "task" || m.kind === "result";
-        const reply = m.kind === "reply" || m.kind === "result";
-        const route = routes.find(
-          (l) =>
-            l.src === (reply ? m.dst : m.src) &&
-            l.dst === (reply ? m.src : m.dst) &&
-            (l.mode === "task") === task,
-        );
         pulses.push({
           src: m.src,
           dst: m.dst,
-          route,
-          reply,
           start: now + i * 270,
         });
       }
@@ -120,26 +109,33 @@ function drawCommunicationMap(host, initial) {
     inspect();
   }
 
-  // Each pair of agents shares one line. Tasks get their own only where there is no other.
+  // One line for every two agents. `to` says how each of them can be reached by the other, if at all.
+  // The overseer's tasks count only where there is nothing else between the two.
   const pair = (l) => [l.src, l.dst].sort().join();
-  const shown = () => {
-    const direct = new Set(routes.filter((l) => l.mode !== "task").map(pair));
-    return routes.filter((l) => l.mode !== "task" || !direct.has(pair(l)));
-  };
-  // Where everyone stands, worked out by layout.js again when the links or the shape of the map change.
+  function shown() {
+    const all = new Map();
+    for (const l of routes) {
+      const line = all.get(pair(l)) || { a: l.src, b: l.dst, to: {} };
+      if (l.mode !== "task" || !line.to[l.dst]) line.to[l.dst] = l.mode;
+      all.set(pair(l), line);
+    }
+    for (const line of all.values())
+      if (Object.values(line.to).some((m) => m !== "task")) for (const id in line.to) if (line.to[id] === "task") delete line.to[id];
+    return [...all.values()];
+  }
+  // Where everyone stands, worked out by layout.js again when the overseer or the shape of the map change.
   let places = null,
     from = null,
     moved = 0,
     drawnFor = "";
   const MOVE = 600;
   function settle(now) {
-    const pairs = [...new Set(shown().map(pair))].sort(),
-      key = pairs.join(" ") + "|" + Math.round((width / height) * 3);
+    const key = [teamState.overseer, width, height].join();
     if (key === drawnFor) return;
     drawnFor = key;
     from = places && !motion.limited ? standing(now) : null;
     moved = now;
-    places = arrange(agents.map((b) => b.id), pairs.map((p) => p.split(",")), width, height);
+    places = arrange(agents.map((b) => b.id), width, height, teamState.overseer);
   }
   function standing(now) {
     const t = from ? Math.min(1, Math.max(0, (now - moved) / MOVE)) : 1,
@@ -232,100 +228,72 @@ function drawCommunicationMap(host, initial) {
     ctx.fillStyle = ink;
     ctx.fillText(label, p.lx, p.ly + 1);
   }
-  // One straight line for a pair. Each direction owns the half that ends in its arrow.
-  function path(l) {
-    const a = points.find((p) => p.b.id === l.src),
-      b = points.find((p) => p.b.id === l.dst);
-    return { a, b, at: (t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }) };
-  }
-  const answered = (l, lines) => lines.some((o) => o.src === l.dst && o.dst === l.src);
-  function edge(l, _, lines) {
-    const { a, b, at } = path(l);
-    const [, key, dash] = modes[l.mode];
-    const start = at(answered(l, lines) ? 0.5 : 0),
-      turn = Math.atan2(b.y - a.y, b.x - a.x);
-    const tip = { x: b.x - (b.r + (b.b === lead ? 13 : 9)) * cos(turn), y: b.y - (b.r + (b.b === lead ? 13 : 9)) * sin(turn) };
-    ctx.globalAlpha =
-      agents.length <= 3 || [l.src, l.dst].includes(select.value) ? 0.95 : 0.35;
-    ctx.strokeStyle = ctx.fillStyle = color(key);
-    ctx.lineWidth = 1.8;
-    ctx.setLineDash(dash);
-    ctx.beginPath();
-    ctx.moveTo(start.x, start.y);
-    ctx.lineTo(tip.x - 6 * cos(turn), tip.y - 6 * sin(turn));
-    if (l.mode !== "task" && isNew(l)) {
-      // Fades out, with a slow pulse where motion is welcome.
-      const age = (performance.now() - newLinks.get(l.src + "," + l.dst)) / GLOW,
-        beat = motion.limited ? 1 : 0.7 + 0.3 * cos(age * 14 * pi);
-      ctx.globalAlpha = 1;
-      ctx.save();
-      ctx.setLineDash([]);
-      for (const [size, strength] of [[13, 16], [7, 30]]) {
-        ctx.lineWidth = size;
-        ctx.strokeStyle = fade(color(key), strength * beat * Math.min(1, (1 - age) * 3));
-        ctx.stroke();
-      }
-      ctx.restore();
+  // Straight, unless the overseer stands in the way. Then it goes around.
+  function path(from, to) {
+    const a = points.find((p) => p.b.id === from),
+      b = points.find((p) => p.b.id === to),
+      far = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+      c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      hub = points.find((p) => p.b === lead);
+    if (hub && hub !== a && hub !== b && Math.hypot(c.x - hub.x, c.y - hub.y) < hub.r + 30) {
+      const side = from < to ? 1 : -1, // the same way around, whoever sends
+        room = 2 * (hub.r + 44);
+      c.x += ((b.y - a.y) / far) * room * side;
+      c.y -= ((b.x - a.x) / far) * room * side;
     }
+    const at = (t) => ({ x: (1 - t) ** 2 * a.x + 2 * t * (1 - t) * c.x + t * t * b.x, y: (1 - t) ** 2 * a.y + 2 * t * (1 - t) * c.y + t * t * b.y });
+    return { a, b, c, at, mid: at(0.5) };
+  }
+  // The half that ends at an agent shows how it can be reached.
+  const lit = (l) => [l.a, l.b].includes(select.value);
+  function half(from, to, mode, bright) {
+    const { a, b, c, mid } = path(from, to),
+      turn = Math.atan2(b.y - c.y, b.x - c.x),
+      gap = b.r + (b.b === lead ? 13 : 9),
+      tip = { x: b.x - gap * cos(turn), y: b.y - gap * sin(turn) },
+      [, key, dash] = modes[mode] || [, "sub", []];
+    ctx.globalAlpha = bright ? (mode ? 0.95 : 0.45) : 0.17;
+    ctx.strokeStyle = ctx.fillStyle = color(bright ? key : "sub");
+    ctx.lineWidth = bright ? 2 : 1;
+    ctx.setLineDash(bright ? dash : []);
+    ctx.beginPath();
+    ctx.moveTo(mid.x, mid.y);
+    const end = bright && mode ? 7 : 0;
+    ctx.quadraticCurveTo((c.x + b.x) / 2, (c.y + b.y) / 2, tip.x - end * cos(turn), tip.y - end * sin(turn));
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.save();
-    ctx.translate(tip.x, tip.y);
-    ctx.rotate(turn);
-    ctx.beginPath();
-    ctx.moveTo(1, 0);
-    ctx.lineTo(-11, 5.5);
-    ctx.lineTo(-8, 0);
-    ctx.lineTo(-11, -5.5);
-    ctx.fill();
-    ctx.restore();
+    if (end) {
+      ctx.save();
+      ctx.translate(tip.x, tip.y);
+      ctx.rotate(turn);
+      ctx.beginPath();
+      ctx.moveTo(1, 0);
+      ctx.lineTo(-11, 5.5);
+      ctx.lineTo(-8, 0);
+      ctx.lineTo(-11, -5.5);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.globalAlpha = 1;
+  }
+  function edge(l) {
+    half(l.a, l.b, l.to[l.b], lit(l));
+    half(l.b, l.a, l.to[l.a], lit(l));
   }
   function signal(p, now) {
     const elapsed = (now - p.start) / 1400;
     if (elapsed < 0) return;
-    const line = path(p.route || p),
+    const line = path(p.src, p.dst),
       own = color(tint(p.src)); // a message travels in its sender's color
     for (let i = 10; i >= 0; i--) {
       const t = motion.limited ? 0.5 : elapsed - i * 0.009;
       if (t < 0) continue;
-      const pos = line.at(p.reply && p.route ? 1 - t : t);
+      const pos = line.at(t);
       ctx.globalAlpha = 1 - i / 11;
       if (!i) halo(pos.x, pos.y, 19, own);
       disk(pos.x, pos.y, i ? 3 : 5, i ? own : ink);
     }
     ctx.globalAlpha = 1;
-  }
-  // The connection being drawn: dashed and amber, because a new one asks first.
-  function pull() {
-    const a = points.find((p) => p.b === drag.from),
-      b = points.find((p) => p.b === drag.to) || drag.at;
-    const turn = Math.atan2(b.y - a.y, b.x - a.x),
-      back = b.r ? b.r + 7 : 0,
-      x = b.x - back * cos(turn),
-      y = b.y - back * sin(turn);
-    ctx.strokeStyle = ctx.fillStyle = color("amber");
-    ctx.lineWidth = 2;
-    ctx.setLineDash(modes.ask[2]);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(turn);
-    ctx.beginPath();
-    ctx.moveTo(3, 0);
-    ctx.lineTo(-11, 6);
-    ctx.lineTo(-11, -6);
-    ctx.fill();
-    ctx.restore();
-    if (b.r) {
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r + 7, 0, 2 * pi);
-      ctx.stroke();
-    }
   }
   let frame;
   function requestDraw() {
@@ -356,10 +324,9 @@ function drawCommunicationMap(host, initial) {
     settle(now);
     const spots = standing(now);
     points = agents.map((b) => ({ b, x: spots[b.id].x * width, y: spots[b.id].y * height, r: agents.length > 6 ? 13 : 19 }));
-    shown().forEach(edge);
+    shown().sort((a, b) => lit(a) - lit(b)).forEach(edge);
     pulses = pulses.filter((p) => now - p.start < 1400);
     pulses.forEach((p) => signal(p, now));
-    if (drag?.at) pull();
     points.forEach(node);
     // Reserve the selected label first. On narrow screens omit overlapping
     // labels. Every agent remains selectable in the keyboard-friendly menu.
@@ -367,7 +334,7 @@ function drawCommunicationMap(host, initial) {
       .slice()
       .sort((a, b) => Number(b.b === selected()) - Number(a.b === selected()))
       .forEach(drawLabel);
-    if (from || pulses.length || routes.some((l) => l.mode !== "task" && isNew(l))) requestDraw();
+    if (from || pulses.length) requestDraw();
   }
   // Where the pointer is on the map, whatever size the page is drawn at.
   const place = (e) => {
@@ -383,86 +350,49 @@ function drawCommunicationMap(host, initial) {
           Math.hypot(x - p.x, y - p.y) < p.r + 10 ||
           (Math.abs(x - p.lx) <= p.half && Math.abs(y - p.ly) < 15),
       );
-  // The line under the pointer, if it is close enough to mean one.
+  // The line under the pointer, as the direction that ends nearest to it.
   function lineAt({ x, y }) {
     let best = null,
       near = 10;
-    const lines = shown();
-    for (const l of lines) {
-      const { at } = path(l);
-      for (let t = answered(l, lines) ? 0.5 : 0.04; t < 1; t += 0.02) {
+    for (const l of shown()) {
+      const { at } = path(l.a, l.b);
+      for (let t = 0.04; t < 1; t += 0.02) {
         const p = at(t),
-          away = Math.hypot(p.x - x, p.y - y);
-        if (away < near) [near, best] = [away, l];
+          away = Math.hypot(p.x - x, p.y - y) + (lit(l) ? 0 : 3);
+        if (away >= near) continue;
+        const [src, dst] = (t > 0.5 ? l.to[l.b] : !l.to[l.a]) ? [l.a, l.b] : [l.b, l.a];
+        near = away;
+        best = { src, dst, mode: l.to[dst] };
       }
     }
     return best;
   }
-  // Clicking a line leads to its row in the list below.
-  function showRow(l) {
+  // Clicking a line leads to its square in the grid below.
+  function showSquare(l) {
     if (l.mode === "task") return notice("The overseer can always hand out tasks. Choose the overseer in Settings.");
-    newLinks.set(l.src + "," + l.dst, performance.now());
-    requestDraw();
-    const field = document.querySelector(`#links [data-link="${l.src},${l.dst}"]`),
-      row = field?.closest(".link");
-    if (!row) return;
-    row.classList.remove("new");
-    void row.offsetWidth; // starts the glow again
-    row.classList.add("new");
-    row.scrollIntoView({ block: "nearest", behavior: motion.limited ? "auto" : "smooth" });
-    field.focus({ preventScroll: true });
+    const square = document.querySelector(`[data-grant="${l.src},${l.dst}"]`);
+    if (!square) return;
+    square.scrollIntoView({ block: "nearest", behavior: motion.limited ? "auto" : "smooth" });
+    square.focus({ preventScroll: true });
+    square.classList.add("found");
+    setTimeout(() => square.classList.remove("found"), 2500);
   }
-  // Drag from one agent to another to let the first message the second.
-  async function connect(from, to) {
-    if (routes.some((l) => l.src === from.id && l.dst === to.id && l.mode !== "task"))
-      return notice(`${from.name} can already message ${to.name}. Change how under Who can talk.`);
-    try {
-      showBook(await api("comms", { action: "link", from: from.id, to: to.id, mode: "ask" }));
-      notice(`${from.name} can now message ${to.name}, and asks you each time. Change that under Who can talk.`);
-    } catch (err) {
-      notice(err.message);
-    }
-  }
-  canvas.onmousedown = (e) => e.preventDefault(); // keeps the focus where a click puts it
-  canvas.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    const from = hit(place(e));
-    if (!from) {
-      const line = lineAt(place(e));
-      if (line) showRow(line);
-      return;
-    }
-    canvas.setPointerCapture(e.pointerId);
-    drag = { from: from.b, start: place(e) };
-    select.value = from.b.id;
+  canvas.onclick = (e) => {
+    const at = place(e),
+      agent = hit(at),
+      line = !agent && lineAt(at);
+    if (line) showSquare(line);
+    if (!agent) return;
+    select.value = agent.b.id;
     inspect();
   };
-  canvas.onpointermove = (e) => {
-    if (!e.isPrimary) return;
+  canvas.onmousemove = (e) => {
     const at = place(e),
       over = hit(at)?.b,
-      line = !drag && !over && lineAt(at);
-    canvas.style.cursor = drag ? "crosshair" : over || line ? "pointer" : "";
-    canvas.title = line ? "Click to find this permission below" : drag || !over ? "" : `${over.name}. Drag to another agent to let it send messages there.`;
-    if (!drag) return;
-    if (!drag.at && Math.hypot(at.x - drag.start.x, at.y - drag.start.y) < 5) return;
-    drag.at = at;
-    drag.to = over && over !== drag.from ? over : null;
-    requestDraw();
+      line = !over && lineAt(at);
+    canvas.style.cursor = over || line ? "pointer" : "";
+    canvas.title = line ? (line.mode === "task" ? `${known(line.src).name} can give ${known(line.dst).name} tasks` : grantWords(line.src, line.dst, line.mode)) : "";
   };
-  canvas.onpointerup = () => {
-    const done = drag;
-    drag = null;
-    canvas.style.cursor = "";
-    requestDraw();
-    if (done?.at && done.to) connect(done.from, done.to);
-  };
-  canvas.onpointercancel = () => {
-    drag = null;
-    requestDraw();
-  };
-  // On a touch screen a drag that starts on an agent draws a line. Anywhere else it scrolls the page.
-  canvas.addEventListener("touchstart", (e) => hit(place(e.touches[0])) && e.preventDefault(), { passive: false });
   const observer = new ResizeObserver(() => {
     if (host.isConnected) requestDraw();
     else observer.disconnect();

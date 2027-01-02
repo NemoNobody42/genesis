@@ -3,7 +3,7 @@
 Each agent is off limits until the owner opens it, fully or for chosen areas. Every
 change is a request. It waits for the owner unless they chose to let some areas, or
 everything, apply alone. A request made after the overseer read suspicious text
-always waits. Keys, security and the link to Genesis are locked for everyone here.
+always waits. Keys, security and the link to Resonance are locked for everyone here.
 """
 
 import asyncio
@@ -34,7 +34,7 @@ class Control:
         self.requests = saved.get("requests", [])
         for r in self.requests:
             if r["state"] == "applying":
-                r.update(state="failed", error="Genesis restarted while this was being applied. Check the agent’s settings.")
+                r.update(state="failed", error="Resonance restarted while this was being applied. Check the agent’s settings.")
         self.lock, self.runner = asyncio.Lock(), None
 
     def save(self):
@@ -70,7 +70,7 @@ class Control:
     def why_not(bot):
         """Why this agent has no settings to change here."""
         if bot["engine"] == "genesis":
-            return "It runs on Genesis, which has no settings file of its own. The owner changes it in the agent's Settings."
+            return "It runs on Resonance, which has no settings file of its own. The owner changes it in the agent's Settings."
         if bot["engine"] in CATALOG and not adjustable(bot["engine"]):
             return "It has no settings that can be changed from here. The owner chooses its model in the agent's own window. Read its documentation for the rest."
         if bot["engine"] not in CATALOG or bot.get("gateway") != bot["engine"]:
@@ -92,7 +92,7 @@ class Control:
             while True:
                 now = self.engines.state()
                 if not now["online"] or not now.get("can_configure"):
-                    raise HTTPException(409, "The Genesis helper is not running on this computer. The owner can start Genesis again to start it.")
+                    raise HTTPException(409, "The Resonance helper is not running on this computer. The owner can start Resonance again to start it.")
                 if not now["pending"]:
                     break
                 if time.time() > until:
@@ -108,7 +108,7 @@ class Control:
                     if host.get("failed") or not isinstance(result, dict):
                         raise HTTPException(409, "The engine's settings could not be read or changed. Check that it is running.")
                     return result
-            raise HTTPException(409, "The Genesis helper did not answer in time")
+            raise HTTPException(409, "The Resonance helper did not answer in time")
 
     # The overseer's side. Plain words come back, so it can tell the owner.
 
@@ -144,7 +144,7 @@ class Control:
             shown[rules.join(r["path"])] = value
         return dict(
             agent=bot["name"], engine=bot["engine"], settings=shown, areas_you_may_change={a: rules.TITLES[a] for a in mine},
-            note="Only settings that were set are listed. Look up others with engine_docs. Keys, security and the link to Genesis are left out.",
+            note="Only settings that were set are listed. Look up others with engine_docs. Keys, security and the link to Resonance are left out.",
             recent=[dict(settings=[c["name"] for c in r["changes"]], status=r["state"], **({"problem": r["error"]} if r.get("error") else {}))
                     for r in self.requests if r["slot"] == slot][-5:])
 
@@ -187,6 +187,8 @@ class Control:
         # A new request replaces one the owner has not decided on, so a mistake can be put right. Its old button then does nothing.
         self.requests = [r for r in self.requests if r["slot"] != slot or r["state"] != "asked"]
         careful = str(body.get("careful") or "")[:300]
+        if not careful and self.team.addressed(source):
+            careful = "the overseer runs outside Resonance, so its changes always wait for you"
         alone = not careful and (self.mode == "all" or (self.mode == "list" and set(where) <= set(self.allow)))
         item = dict(id=secrets.token_hex(12), source=source, slot=slot, name=bot["name"], engine=bot["engine"], changes=rows, reason=reason.strip(),
                     careful=careful, t=int(time.time()), state="approved" if alone else "asked", alone=alone)

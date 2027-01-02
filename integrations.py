@@ -146,7 +146,7 @@ def tool(name, desc, props, required=None):
 
 
 async def opener(c, refused=""):
-    """What proves that Genesis may use this service. A sign-in is fetched fresh, a saved token goes along as it is."""
+    """What proves that Resonance may use this service. A sign-in is fetched fresh, a saved token goes along as it is."""
     token = await (c["lend"](refused) if c.get("lend") else mcp_login.borrow(c, refused)) if c.get("login") else c.get("token")
     return {"Authorization": "Bearer " + token} if token else {}
 

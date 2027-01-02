@@ -20,7 +20,7 @@ from channels import SINGLE
 from engines import CATALOG, MAX_SLOTS
 from protocols import CLOCK
 
-PAGES = ("role", "engine", "internet", "tools", "connections", "contacts", "schedule")
+PAGES = ("role", "personality", "engine", "internet", "tools", "connections", "contacts", "schedule")
 STEPS = {
     "slot": "Finding room for the agent",
     "save": "Creating the agent",
@@ -33,13 +33,20 @@ STEPS = {
     "tools": "Switching on its tools",
     "start": "Starting the agent",
 }
+MODELS = ("genesis", "openclaw", "hermes")  # engines that use the owner's model servers
+# What the overseer is there for on the setup page, whatever the chat was about before.
+STEER = (
+    " On this page your one job is to get them to a finished agent. Take what they say as being about that agent, even when it is short or vague,"
+    " unless it is clearly about something else. Then help briefly and come back to the setup. Keep leading: every reply ends with the next step,"
+    " which is one question or the page to check next."
+)
 MODES = (None, "ask", "allow")
 DRAFTS = 12
 
 
 def blank():
     return dict(
-        name="", instructions="", engine="genesis", endpoint="", fetch=False, search=False,
+        name="", title="", instructions="", persona="", voice="", engine="genesis", endpoint="", fetch=False, search=False,
         tools=native_tools.usual("genesis"), connections=[], contacts=[], interval=0, at="", task="",
         timezone="UTC",
     )
@@ -51,14 +58,29 @@ def words(value, limit, required=False):
     return value.strip()
 
 
+def renamed(text, old, new):
+    """The agent's new name, wherever a text that introduces it by the old one uses that."""
+    if not old or not new or old == new:
+        return text
+    word = r"(?<!\w)" + re.escape(old) + r"(?!\w)"
+    if not re.search(r"(?i:\b(?:you are|you're|called|named|name is|name:)\s+[\"'*“]*)" + word
+                     + "|" + word + r"[\"'*”]*(?:['’]s\b| (?:is (?:a|an|the|your|my)|never|must|will|should)\b)", text):
+        return text  # the name may be an ordinary word here
+    return re.sub(word, lambda _: new, text)
+
+
 class Guided:
     def __init__(self, path, keys, call, engines, access, connections, comms, team, router):
         self.path, self.keys, self.call = path, keys, call
         self.engines, self.access, self.connections = engines, access, connections
         self.comms, self.team, self.router = comms, team, router
         self.items = json.loads(path.read_text(encoding="utf8")) if path.exists() else []
+        for item in self.items:  # drafts from before an update
+            item["plan"] = {**blank(), **item["plan"]}
+        self.voices = None
         self.jobs = {}
         self.focus = None  # the draft the owner last talked about
+        self.looking = (None, None, 0)  # that draft, the page they were on, and until when that counts
         self.pause = 2
 
     # Storage
@@ -104,11 +126,13 @@ class Guided:
         return {
             **{k: v for k, v in item.items() if k != "key"},
             "has_key": bool(item["key"]),
+            "shared_key": bool(self.access.shared()),
             "steps": [dict(id=s, title=STEPS[s], done=s in item["done"]) for s in self.steps(item)],
         }
 
     async def view(self):
         lead = self.team.overseer
+        await self.router.survey()  # so the overseer already knows the models when it is asked
         status = await self.call(lead, "status", {}, quiet=True) if lead is not None else None
         return dict(
             drafts=[self.public(i) for i in self.items],
@@ -132,7 +156,12 @@ class Guided:
             name = words(get("name"), 48, True)
             if not name.isprintable():
                 raise ValueError
-            return dict(name=name, instructions=words(get("instructions"), 12000, True))
+            title = words(get("title") or "", 40)
+            if not title.isprintable():
+                raise ValueError
+            return dict(name=name, title=title, instructions=words(get("instructions"), 12000, True))
+        if page == "personality":
+            return dict(persona=words(get("persona"), 1200), voice=words(get("voice"), 120))
         if page == "engine":
             engine, endpoint = get("engine"), get("endpoint") or ""
             if not self.offered(engine) or not isinstance(endpoint, str):
@@ -208,9 +237,11 @@ class Guided:
             key = values.get("key", item["key"])
             if not isinstance(key, str) or len(key) > 512 or any(not 33 <= ord(c) <= 126 for c in key):
                 raise HTTPException(400, "Check the Brave Search key")
-            if new["search"] and not key:
+            if new["search"] and not key and not self.access.shared():
                 raise HTTPException(400, "Add a Brave Search key, or turn web search off")
             item["key"] = key if new["search"] else ""
+        if page == "role" and new["instructions"] == plan["instructions"]:
+            new["instructions"] = renamed(new["instructions"], plan["name"], new["name"])[:12000]
         if "tools" in new and page == "engine" and "tools" in item["confirmed"]:
             item["confirmed"].remove("tools")
         plan.update(new)
@@ -225,6 +256,9 @@ class Guided:
             if not self.offered(engine):
                 raise HTTPException(400, "Choose an engine from the list")
             plan = {**blank(), **self.prefill(body.get("template")), "engine": engine, "tools": native_tools.usual(engine)}
+            if engine.startswith("at:") and not body.get("template"):  # it is somebody already
+                plan["name"] = self.machines.offer(engine)["title"][:48]
+                plan["instructions"] = f"You are {plan['name']}. Keep your own character, tools and memory."
             return self.public(self.add(plan))
         if action == "look":
             self.engines.ask(find=True)
@@ -268,7 +302,7 @@ class Guided:
         )
         return self.add(plan, None, dict(
             role="These are its own instructions, from its SOUL.md. Change anything you like. The original stays as it is.",
-            engine=f"It runs on {title} now. The copy gets its own {title}, and your model settings from Genesis.",
+            engine=f"It runs on {title} now. The copy gets its own {title}, and your model settings from Resonance.",
             tools=f"Tool switches are not copied from the original, so turn on what it needs. {seen['memory']} notes and {seen['skills']} skills will be copied.",
             connections="Its passwords, keys and chat accounts are not copied. Give it connections here instead.",
         ))
@@ -301,14 +335,36 @@ class Guided:
             gone = {page} | ({"tools"} if "tools" in new else set())
             item["confirmed"] = [p for p in item["confirmed"] if p not in gone]
 
+    async def facts(self):
+        """What Resonance knows by itself, so nobody has to ask the owner."""
+        await self.router.survey(5)
+        found = [s for s in await asyncio.gather(*(self.team.status(s) for s in self.keys)) if s]
+        ours = {s["slot"]: s["name"] for s in found if (s.get("engine") or "genesis") in MODELS}
+        if len(found) < len(self.keys) or len(self.keys) < MAX_SLOTS and self.engines.state()["online"]:
+            room = "Yes. Resonance makes the room by itself when the owner presses Create agent. Nothing has to be freed or added first."
+        elif len(self.keys) < MAX_SLOTS:
+            room = "Not now. The Resonance helper on this computer is not running, and it is needed to make room. The draft can be made anyway."
+        else:
+            room = f"No. All {MAX_SLOTS} places are in use, so the owner has to remove an agent first. The draft can be made anyway."
+        return dict(
+            models=self.router.known(ours),
+            models_note="Resonance, OpenClaw and Hermes agents use these models. One that already answers for other agents works and can use tools."
+            " Antigravity always uses Google's cloud, on the owner's own plan there. A server that is not set up yet is added by the owner under Settings, Endpoints, Find local servers.",
+            room_for_another_agent=room,
+        )
+
     def about(self, item, page):
         if not item or item["state"] != "draft":
-            return ("\nThe owner is in the guided setup now, with this chat beside it. " + (
-                "Their new agent is already being created, so its setup cannot be changed any more." if item else
-                "They have no draft open yet. When you draft one it opens in front of them by itself, so do not tell them to press anything to open it."))
+            if item:
+                return "\nThe owner is in the guided setup now, with this chat beside it. Their new agent is already being created, so its setup cannot be changed any more."
+            return ("\nThe owner is in the guided setup now, with this chat beside it." + STEER + (
+                " They have no draft open yet. If you do not know what the agent is for, also when they only say hello, call ask_owner at once to ask what it should do, and offer ideas that fit their connections and the agents they have. When you draft one it opens in front of them by itself, so do not tell them to press anything to open it."))
         plan = item["plan"]
         links = {i["id"]: i["name"] for i in self.connections.items}
         data = {k: plan.get(k) for k in ("name", "instructions", "engine", "tools", "interval", "at", "task", "timezone")}
+        model = next((e["name"] for e in self.router.data["endpoints"] if e["id"] == plan["endpoint"]), None)
+        data["engine"] = "genesis (call it the Resonance engine)" if plan["engine"] == "genesis" else plan["engine"]
+        data["model"] = model or "automatic, the first one that works"
         data["internet"] = "search" if plan["search"] else "read" if plan["fetch"] else "none"
         data["connections"] = [dict(name=links[c["id"]], items=c["scope"]) for c in plan["connections"] if c["id"] in links]
         if plan.get("adopt"):
@@ -319,8 +375,15 @@ class Guided:
             " When they ask for a change to it, make it at once: call draft_agent_setup with that draft_id and only what changes."
             " The page in front of them updates by itself, so do not tell them to press anything to see it. They still confirm each page."
             " If they only ask something, answer it and change nothing. Keep answers short."
+            + STEER +
+            " When nothing important is open any more, say that the setup is complete, and that they can go through the pages with Looks good, next and then press Create agent."
             " The draft so far, as data: " + json.dumps(data, ensure_ascii=False)
         )
+
+    def seen(self, source):
+        """For an overseer elsewhere, which gets no note with the owner's message: what the owner has in front of them."""
+        item, page, until = self.looking
+        return dict(now=self.about(next((i for i in self.items if i["id"] == item), None), page).strip()) if self.team.addressed(source) and time.time() < until else {}
 
     async def ask(self, body):
         try:
@@ -346,7 +409,9 @@ class Guided:
             item["source"] = lead
             self.save()
         self.focus = item and item["id"]
-        await self.call(lead, "chat", dict(text=text, mode="chat", about=self.about(item, body.get("page")) + " The owner's time zone is " + zone + "."))
+        self.looking = (self.focus, body.get("page"), time.time() + 7200)
+        await self.call(lead, "chat", dict(text=text, mode="chat", about=self.about(item, body.get("page")) + " The owner's time zone is " + zone + "."
+            + "\nWhat Resonance already knows, as data. Never ask the owner about it: " + json.dumps(await self.facts(), ensure_ascii=False)))
         return self.public(item) if item else {}
 
     # The overseer's side
@@ -358,19 +423,21 @@ class Guided:
         away = [f"{o['title']} ({o['where']})" for o in self.machines.offers()]
         out = dict(
             elsewhere=dict(agents=away, note="These run on other machines. Only the owner can choose one, on the Engine page of the setup.") if away else "No other machines. The owner can add one in Settings, Machines.",
-            engines={"genesis": "Built in. Graph memory, protocols and file reviews. Best for most agents.",
+            engines={"genesis": "Built in. Call it the Resonance engine, its old name was Genesis. Graph memory, protocols and file reviews. Best for most agents.",
                      **{k: v["about"] for k, v in CATALOG.items()}},
-            internet={"none": "No internet", "read": "Reads public web pages", "search": "Also searches. The owner must add a Brave Search key."},
+            internet={"none": "No internet", "read": "Reads public web pages", "search": "Also searches. " + ("Uses the Brave Search key all agents share, so no key is needed." if self.access.shared() else "Needs a Brave Search key, which the owner enters on the Internet page of the setup, before the agent is created, or once for all agents under Settings, Web search.")},
             connections=[
                 dict(name=i["name"], kind=i["kind"], items=[] if i["kind"] in SINGLE else i["allow"][:60])
                 for i in self.connections.items
             ],
+            voices=await self.voices.voices() or "Not listed here. The owner can choose one on the Personality page.",
             agents=[s["name"] for s in found if s],
             open_drafts=[
-                dict(draft_id=i["id"], **{k: i["plan"].get(k) for k in ("name", "instructions", "engine", "interval", "at", "task", "timezone")})
+                dict(draft_id=i["id"], **{k: i["plan"].get(k) for k in ("name", "title", "instructions", "persona", "voice", "engine", "interval", "at", "task", "timezone")})
                 for i in self.items if i["source"] == source and i["state"] == "draft"
             ],
-            free_slots=len(self.keys) - sum(bool(s) for s in found),
+            **await self.facts(),
+            **self.seen(source),
         )
         if engine in ("genesis", *CATALOG):
             can = native_tools.switchable(engine)
@@ -402,6 +469,21 @@ class Guided:
                     plan[ours] = words(body.get(theirs), size, True)
         except ValueError:
             raise HTTPException(400, "A setup needs a name up to 48 characters and instructions")
+        if isinstance(body.get("title"), str) and body["title"].strip().isprintable():
+            plan["title"] = body["title"].strip()[:40]
+        # Also when it sent new instructions, but forgot the name in them.
+        plan["instructions"] = renamed(plan["instructions"], old["name"], plan["name"])[:12000]
+        moved = plan["name"] != old["name"] and plan["instructions"] == renamed(old["instructions"], old["name"], plan["name"])[:12000]
+        if isinstance(body.get("personality"), str):
+            plan["persona"] = body["personality"].strip()[:1200]
+        plan["persona"] = renamed(plan["persona"], old["name"], plan["name"])[:1200]
+        if isinstance(body.get("voice"), str):
+            said = body["voice"].strip()
+            named = next((v for v in await self.voices.voices() if v.casefold() == said.casefold()), None)
+            if said and not named:
+                skipped.append("voice: not one of the voices that setup_options lists. The owner can choose one on the Personality page")
+            else:
+                plan["voice"] = named or ""
         engine = body.get("engine")
         if plan.get("adopt") and engine and engine != plan["engine"]:
             skipped.append("engine: its copied memory only fits " + plan["engine"])
@@ -410,6 +492,13 @@ class Guided:
                 plan.update(engine=engine, tools=native_tools.usual(engine))
         elif engine:
             skipped.append(f"engine: {engine} is not available")
+        if body.get("model") is not None:
+            wanted = str(body["model"]).strip().casefold()
+            link = next((e for e in self.router.data["endpoints"] if wanted in (e["name"].casefold(), e["model"].casefold()) and e["enabled"]), None)
+            if link or wanted in ("", "automatic"):
+                plan["endpoint"] = link["id"] if link else ""
+            else:
+                skipped.append(f"model: {body['model']} is not set up or is switched off")
         if body.get("internet") in ("none", "read", "search"):
             plan.update(fetch=body["internet"] != "none", search=body["internet"] == "search")
         if "tools" in body:
@@ -451,26 +540,42 @@ class Guided:
             except (TypeError, ValueError, ZoneInfoNotFoundError):
                 skipped.append("timezone: use an IANA name such as Europe/Paris")
         self.repeat(plan, body, skipped)
+        plan["task"] = renamed(plan["task"], old["name"], plan["name"])[:4000]
         notes = body.get("reasons")
         notes = {p: str(notes[p])[:400] for p in PAGES if notes.get(p)} if isinstance(notes, dict) else {}
         if item:
-            fields = dict(role=("name", "instructions"), engine=("engine",), internet=("fetch", "search"), tools=("engine", "tools"),
+            fields = dict(role=("name", "title", "instructions"), personality=("persona", "voice"), engine=("engine", "endpoint"), internet=("fetch", "search"), tools=("engine", "tools"),
                           connections=("connections",), contacts=("contacts",), schedule=("interval", "at", "task", "timezone"))
             same = {p for p in PAGES if all(old.get(f) == plan.get(f) for f in fields[p])}
             item["confirmed"] = [p for p in item["confirmed"] if p in same]
             # An old reason must not describe a new value.
-            notes = {**{p: n for p, n in item["notes"].items() if p in same}, **notes}
+            notes = {**{p: renamed(n, old["name"], plan["name"]) for p, n in item["notes"].items() if p in same or p == "role" and moved}, **notes}
             item.update(plan=plan, notes=notes, t=int(time.time()))
             self.save()
         else:
             item = self.add(plan, source, notes)
         return dict(
             id=item["id"],
+            schedule=self.rhythm(plan) + " If that is not what the owner asked for, correct it now. Tell them exactly this rhythm.",
             result="The setup is ready for the owner to walk through, page by page. Nothing has been created yet."
-            " Tell the owner to press Walk through it."
+            " If the owner is in the guided setup, the pages are already open in front of them. Otherwise tell them to press Walk through it."
+            + (" Its web search needs a Brave Search key, which the owner enters on the Internet page before the agent can be created." if plan["search"] and not item["key"] and not self.access.shared() else " Its web search uses the key all agents share. No key is needed, even if you said so before." if plan["search"] and not item["key"] else "")
+            + (f" The instructions still say {old['name']}. If that is this agent's old name, send them again with the new one." if old["name"] and old["name"] != plan["name"] and re.search(r"(?<!\w)" + re.escape(old["name"]) + r"(?!\w)", plan["instructions"]) else "")
             + (" Some values were left out. If you can correct them, call this again with this draft_id." if skipped else ""),
             **({"left_out": [str(s)[:120] for s in skipped[:20]]} if skipped else {}),
         )
+
+    @staticmethod
+    def rhythm(plan):
+        """The schedule in words, so the overseer describes what it really drafted."""
+        minutes = plan["interval"]
+        if not minutes:
+            return "It works only when asked."
+        if plan.get("at"):
+            return f"It works every single day at {plan['at']}."
+        for size, word in ((1440, "days"), (60, "hours"), (1, "minutes")):
+            if minutes % size == 0:
+                return f"It works every {minutes // size} {word}, with no fixed time of day."
 
     @staticmethod
     def repeat(plan, body, skipped):
@@ -552,10 +657,10 @@ class Guided:
             if now["pending"]:
                 return None
             if now["failed"] and mine:
-                raise HTTPException(409, now["message"] or "The Genesis helper could not finish")
+                raise HTTPException(409, now["message"] or "The Resonance helper could not finish")
             return now
 
-        return await self.until(ready, limit, "The Genesis helper took too long")
+        return await self.until(ready, limit, "The Resonance helper took too long")
 
     async def do_slot(self, item, plan):
         async def look():
@@ -584,9 +689,11 @@ class Guided:
             if plan["endpoint"]:
                 self.router.find(plan["endpoint"])
             await self.call(slot, "save", dict(
-                name=plan["name"], prompt=plan["instructions"], engine="genesis", timezone=plan["timezone"],
+                name=plan["name"], title=plan.get("title", ""), prompt=plan["instructions"], persona=plan["persona"], engine="genesis", timezone=plan["timezone"],
                 interval=plan["interval"], at=plan.get("at", ""), task=plan["task"], room=True, seed=True))
             self.router.bind(slot, plan["endpoint"])
+            if plan["voice"]:
+                self.voices.give(slot, plan["voice"])
         elif now["name"] != plan["name"]:
             item["slot"] = None
             item["done"].remove("slot")
@@ -600,7 +707,7 @@ class Guided:
         await self.call(item["slot"], "pause", {})
 
     async def do_internet(self, item, plan):
-        await self.call(item["slot"], "web-settings", dict(fetch=plan["fetch"], search=plan["search"], key=item["key"]))
+        await self.call(item["slot"], "web-settings", dict(fetch=plan["fetch"], search=plan["search"], key=item["key"], **({"shared": True} if self.access.shared() else {})))
 
     async def do_connections(self, item, plan):
         async with self.connections.lock:

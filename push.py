@@ -1,6 +1,6 @@
-"""Notifications on the owner's own devices, also while Genesis is closed.
+"""Notifications on the owner's own devices, also while Resonance is closed.
 
-Modeled on Noesis. A browser gives Genesis an address at its maker's push service. What is sent there is encrypted to that
+Modeled on Noesis. A browser gives Resonance an address at its maker's push service. What is sent there is encrypted to that
 one browser (RFC 8291) and signed with this installation's own key (RFC 8292), so the service carries it but cannot read
 it. Unless the owner asks for the words, even the encrypted part only says what kind of thing happened.
 """
@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse
 
 from updater import PAGE, load
 
-# The address comes from a browser. Anything else is refused, so a page cannot make Genesis call a place of its choosing.
+# The address comes from a browser. Anything else is refused, so a page cannot make Resonance call a place of its choosing.
 SERVICES = ("fcm.googleapis.com", "push.apple.com", "push.services.mozilla.com", "notify.windows.com")
 RECORD = 4096
 DEVICES = 20
@@ -111,7 +111,7 @@ class Push:
     def add(self, who, body):
         endpoint, keys = body.get("endpoint"), body.get("keys")
         if not allowed(endpoint):
-            raise HTTPException(400, "Genesis does not know this browser's push service.")
+            raise HTTPException(400, "Resonance does not know this browser's push service.")
         if type(body.get("words")) is not bool or type(body.get("replies")) is not bool:
             raise HTTPException(400, "Choose what to be told.")
         try:
@@ -137,7 +137,7 @@ class Push:
             for endpoint, d in list(self.devices.items()):
                 if only not in (None, endpoint) or kind == "reply" and not d["replies"]:
                     continue
-                message = dict(title=title if d["words"] else {"reply": "An agent replied", "approval": "An approval is waiting", "question": "An agent has a question", "test": "Notifications work"}.get(kind, "Genesis needs a look"),
+                message = dict(title=title if d["words"] else {"reply": "An agent replied", "approval": "An approval is waiting", "question": "An agent has a question", "test": "Notifications work"}.get(kind, "Resonance needs a look"),
                                body=start_of(text) if d["words"] else "", place=place, tag=f"{kind}:{place}")
                 at = urlsplit(endpoint)
                 token = jwt.encode(dict(aud=f"https://{at.netloc}", exp=int(time.time()) + 12 * 3600, sub=PAGE), self.signer(), algorithm="ES256")
@@ -207,7 +207,7 @@ def install(app, folder, digest, signed_in, bots):
         elif action == "off":
             push.remove(body.get("endpoint"))
         elif action == "test":
-            if not isinstance(body.get("endpoint"), str) or not await push.tell("test", "Notifications work", "This is how Genesis reaches you here.", "settings", only=body["endpoint"]):
+            if not isinstance(body.get("endpoint"), str) or not await push.tell("test", "Notifications work", "This is how Resonance reaches you here.", "settings", only=body["endpoint"]):
                 raise HTTPException(502, "The browser's push service did not take it. Turn notifications off and on again.")
         else:
             raise HTTPException(400, "Unknown action.")

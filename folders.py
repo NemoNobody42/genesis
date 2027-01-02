@@ -126,3 +126,127 @@ class Watcher:
         if len(raw) > LARGEST:
             raise ValueError
         return raw
+
+
+# Choosing a folder on the settings pages. The helper shows names of folders, never files, and only while the owner looks.
+SHOWN = 300
+TAKEN = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.I)
+
+
+def starts():
+    """Where looking begins: this computer's drives, and the folder of whoever runs Resonance."""
+    home = [str(Path.home())] if watchable(str(Path.home())) else []
+    if os.name != "nt":
+        return home + [p for p in ("/mnt", "/media", "/srv") if os.path.isdir(p)]
+    import ctypes
+
+    kernel = ctypes.windll.kernel32
+    # Removable, built in, and network drives with a letter. Asking for the kind does not wake a drive.
+    return [d for d in (f"{chr(65 + i)}:\\" for i in range(26) if kernel.GetLogicalDrives() >> i & 1) if kernel.GetDriveTypeW(d) in (2, 3, 4)] + home
+
+
+def top(text):
+    return isinstance(text, str) and (re.fullmatch(r"[A-Za-z]:[\\/]?", text) is not None if os.name == "nt" else text == "/")
+
+
+def leads_away(info):
+    """A link or junction. Synced folders, such as OneDrive's, are marked differently and count as ordinary ones."""
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_reparse_tag", 0) & 0x20000000)
+
+
+def browse(text, make=""):
+    """What is in one folder: (its path, the one above, the folders inside). `make` creates one there and goes into it."""
+    if text == "" and not make:
+        return dict(path="", parent="", folders=[dict(name=p, path=p) for p in starts()], more=False, usable=False)
+    if not top(text) and not watchable(text):
+        raise ValueError("This folder belongs to the system or to a program. Choose another one.")
+    place = Path(text + "\\" if re.fullmatch("[A-Za-z]:", text) else text)
+    try:
+        if any(leads_away(os.lstat(p)) for p in (place, *place.parents)):
+            raise ValueError("This folder is a link to somewhere else. Open the real one.")
+        if make:
+            name = make.strip()
+            new = str(place / name)
+            if not name or len(name) > 80 or re.search(r'[<>:"|?*\\/]', name) or name[0] == "." or name[-1] == "." or TAKEN.fullmatch(name) or not watchable(new):
+                raise ValueError("Use another name, without any of < > : \" | ? * \\ / in it.")
+            os.mkdir(new)
+            place = Path(new)
+        found = []
+        with os.scandir(place) as entries:
+            for e in entries:
+                try:
+                    if not e.is_dir(follow_symlinks=False) or leads_away(info := e.stat(follow_symlinks=False)):
+                        continue
+                except OSError:
+                    continue
+                # Hidden or system: programs keep those for themselves.
+                if getattr(info, "st_file_attributes", 0) & 6 or not watchable(str(place / e.name)):
+                    continue
+                found.append(e.name)
+    except FileExistsError:
+        raise ValueError("There is already a folder or file with this name.") from None
+    except PermissionError:
+        raise ValueError("This computer does not allow that here. Choose another folder." if make else "This computer does not allow opening this folder.") from None
+    except OSError:
+        raise ValueError("This folder cannot be opened. Is the drive connected?") from None
+    found.sort(key=str.casefold)
+    up = str(place.parent) if place.parent != place else ""
+    if up and not top(up) and not watchable(up):
+        up = ""
+    return dict(path=str(place), parent=up, folders=[dict(name=n, path=str(place / n)) for n in found[:SHOWN]], more=len(found) > SHOWN, usable=not top(str(place)))
+
+
+def wanted(ask, now):
+    return (
+        isinstance(ask, dict) and set(ask) == {"id", "path", "make", "expires"} and isinstance(ask["id"], str) and re.fullmatch("[a-f0-9]{32}", ask["id"]) is not None
+        and isinstance(ask["path"], str) and isinstance(ask["make"], str) and len(ask["path"]) <= 240 and len(ask["make"]) <= 80
+        and type(ask["expires"]) is int and now < ask["expires"] <= now + 60
+    )
+
+
+def shown(ask, patience=8):
+    """Answers one request. A network drive that is gone can take long to say so, and the helper has other work."""
+    import threading
+
+    out = dict(id=ask["id"])
+
+    def look():
+        try:
+            out.update(browse(ask["path"], ask["make"]))
+        except ValueError as exc:
+            out["problem"] = str(exc)
+
+    work = threading.Thread(target=look, daemon=True)
+    work.start()
+    work.join(patience)
+    return dict(out) if len(out) > 1 else dict(id=ask["id"], problem="This folder takes too long to open. Is the drive connected?")
+
+
+def install(app, path, patience=20):
+    """The console side: asks the helper and waits for its answer."""
+    import asyncio
+    import time
+    import uuid
+
+    from fastapi import HTTPException
+    from updater import load, save
+
+    @app.post("/api/folders")
+    async def look(body: dict):
+        place, make = body.get("path", ""), body.get("make", "")
+        if not isinstance(place, str) or not isinstance(make, str) or len(place) > 240 or len(make) > 80 or make and not make.strip():
+            raise HTTPException(400, "Choose a folder, and give a new one a name of up to 80 characters.")
+        status = path.with_name("engines-status.json")
+        host = load(status)
+        if host.get("seen", 0) < time.time() - 90 or "can_browse" not in host:
+            raise HTTPException(409, "The Resonance helper is not running, so folders cannot be shown. You can still type one.")
+        ask = dict(id=uuid.uuid4().hex, path=place, make=make, expires=int(time.time()) + patience)
+        save(path, ask)
+        for _ in range(patience * 5):
+            await asyncio.sleep(0.2)
+            got = load(status).get("browse") or {}
+            if got.get("id") == ask["id"]:
+                if got.get("problem"):
+                    raise HTTPException(400, got["problem"])
+                return {k: got[k] for k in ("path", "parent", "folders", "more", "usable")}
+        raise HTTPException(504, "The Resonance helper is busy, such as with a backup. Try again in a minute, or type the folder.")

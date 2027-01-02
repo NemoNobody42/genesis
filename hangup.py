@@ -9,7 +9,7 @@ def watch(req):
     """An async function that tells whether the caller is gone. Call this after reading the body.
 
     Starlette's own is_disconnected gives up before the message arrives when the app has a
-    middleware, as Genesis does. It then never says yes. So this waits for the message itself.
+    middleware, as Resonance does. It then never says yes. So this waits for the message itself.
     """
 
     async def listen():

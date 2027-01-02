@@ -20,6 +20,14 @@ def reported(data):
     return tokens if any(tokens) else None
 
 
+def plain(pair):
+    """Two counts an agent's own program reported, or None."""
+    if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+        return None
+    tokens = count(pair[0]), count(pair[1])
+    return tokens if any(tokens) else None
+
+
 class Stream:
     """Finds the usage event in a passing event stream without holding the stream."""
 

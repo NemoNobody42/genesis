@@ -2,7 +2,7 @@
 
 Hermes gives its API server every tool, including a terminal, unless told
 otherwise. The first start therefore turns off everything except the owner's
-Genesis connections. After that the
+Resonance connections. After that the
 settings belong to the owner, who can change them in the panel. A surface that
 is missing from the settings goes back to that, so nothing gets every tool by
 accident, and startup stops if that cannot be written. A small managed policy,
@@ -26,7 +26,7 @@ SURFACES = ('api_server', 'cron', 'cli', 'webhook', 'telegram', 'discord', 'what
 DEFAULTS = {
     'model': {'provider': 'custom', 'default': '${GENESIS_MODEL}', 'base_url': '${GENESIS_MODEL_URL}',
               'api_key': '${GENESIS_MODEL_KEY}'},
-    # Only the owner's Genesis connections, and only for chat and schedules.
+    # Only the owner's Resonance connections, and only for chat and schedules.
     'platform_toolsets': {name: ['genesis'] if name in ('api_server', 'cron') else [] for name in SURFACES},
 }
 POLICY = {'security': {'allow_lazy_installs': False, 'redact_secrets': True}}
@@ -88,7 +88,7 @@ def service(network, token, model_url, model, model_key, tools=None):
             'API_SERVER_HOST': '0.0.0.0',
             'API_SERVER_PORT': str(PORT),
             'API_SERVER_KEY': token,
-            # The panel. Genesis signs the owner in with the session token.
+            # The panel. Resonance signs the owner in with the session token.
             'HERMES_DASHBOARD': '1',
             'HERMES_DASHBOARD_HOST': '0.0.0.0',
             'HERMES_DASHBOARD_PORT': str(PANEL_PORT),

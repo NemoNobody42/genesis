@@ -1,4 +1,4 @@
-// Shows notifications while Genesis is closed. It keeps nothing and handles no requests.
+// Shows notifications while Resonance is closed. It keeps nothing and handles no requests.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
@@ -11,7 +11,7 @@ self.addEventListener("push", (e) => {
       // Whoever is looking at that very page already sees it.
       const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       if (!m.tag?.startsWith("test") && pages.some((p) => p.focused && new URL(p.url).hash === "#" + m.place)) return;
-      await self.registration.showNotification(m.title || "Genesis", { body: m.body || "", tag: m.tag || "genesis", renotify: true, icon: "/static/icon-192.png", data: m.place || "" });
+      await self.registration.showNotification(m.title || "Resonance", { body: m.body || "", tag: m.tag || "genesis", renotify: true, icon: "/static/icon-192.png", data: m.place || "" });
     })(),
   );
 });

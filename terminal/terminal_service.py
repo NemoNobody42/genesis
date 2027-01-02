@@ -21,8 +21,8 @@ COMMANDS = {
     'kernel': ('Show the kernel name, release and architecture.', ('/bin/uname', '-srm')),
     'cpu_count': ('Show the number of available processors.', ('/usr/bin/nproc',)),
 }
-TIMEOUT = 8          # seconds; the Genesis connector gives up after 18
-MAX_OUTPUT = 6000    # bytes; the Genesis connector truncates at 8000 characters
+TIMEOUT = 8          # seconds; the Resonance connector gives up after 18
+MAX_OUTPUT = 6000    # bytes; the Resonance connector truncates at 8000 characters
 MAX_PARALLEL = 2
 CHILD_ENV = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'}  # never pass the token on
 

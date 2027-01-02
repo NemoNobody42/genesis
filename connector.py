@@ -1,17 +1,17 @@
-"""Genesis connector: lets agents on this machine work in a Genesis on another one.
+"""Resonance connector: lets agents on this machine work in a Resonance on another one.
 
-It calls out to your Genesis and opens no port. Genesis can only use what is listed by
+It calls out to your Resonance and opens no port. Resonance can only use what is listed by
 `status`: engines it installs in Docker, known agent programs found here, and what you add
 yourself with `add`. It cannot name a program, an image or a file.
 
-    pair ADDRESS CODE [--name NAME]   connect this machine, with a code from Genesis
-    status                            what is connected and what Genesis may use here
+    pair ADDRESS CODE [--name NAME]   connect this machine, with a code from Resonance
+    status                            what is connected and what Resonance may use here
     add NAME -- COMMAND [ARGS]        offer another agent program that speaks ACP
     add NAME --chat URL [--model M]   offer an OpenAI-style chat on this machine
     add NAME --a2a URL                offer an A2A agent on this machine
     folder AGENT PATH                 where a program works (the default is its own empty folder)
     remove NAME                       stop offering one you added
-    update                            get the version your Genesis has
+    update                            get the version your Resonance has
     leave                             disconnect this machine and remove the connector
     run                               run in this window, for troubleshooting
 """
@@ -41,9 +41,9 @@ HOME = Path(os.getenv("GENESIS_CONNECTOR_HOME") or Path.home() / ".genesis-conne
 # The commands below write settings.json. The running connector writes only the other two.
 SETTINGS, AGENTS, MEMORY, FILE = (HOME / n for n in ("settings.json", "agents.json", "sessions.json", "genesis-connector.pyz"))
 HIDDEN = dict(creationflags=subprocess.CREATE_NO_WINDOW) if WINDOWS else {}
-# Engines this connector installs in Docker. Antigravity runs on Genesis' own image, so here it is the program below.
+# Engines this connector installs in Docker. Antigravity runs on Resonance's own image, so here it is the program below.
 BOXED = {k: v for k, v in CATALOG.items() if not v.get("ours")}
-# Agents with an ACP mode, and how each is started. Genesis picks by the first word only.
+# Agents with an ACP mode, and how each is started. Resonance picks by the first word only.
 PROGRAMS = {
     "grok": ("Grok Build", ["grok", "agent", "stdio"]),
     "claude": ("Claude Code", ["claude-agent-acp"]),
@@ -77,12 +77,12 @@ def save(path, data):
 
 
 def address(text):
-    """Genesis' address. Keys travel here, so anything but this machine itself must be encrypted."""
+    """Resonance's address. Keys travel here, so anything but this machine itself must be encrypted."""
     at = urlsplit(text.strip().rstrip("/"))
     if at.scheme not in ("http", "https") or not at.hostname or at.path or at.query or at.username is not None:
         sys.exit("Give the address like https://genesis.example.ts.net:8443")
     if at.scheme == "http" and not inside(at.hostname):
-        sys.exit("This address is not encrypted. Share Genesis over https first, for example with Tailscale.")
+        sys.exit("This address is not encrypted. Share Resonance over https first, for example with Tailscale.")
     return f"{at.scheme}://{at.netloc}"
 
 
@@ -110,7 +110,7 @@ def details(call):
 
 
 class Gone(Exception):
-    """Genesis no longer knows this machine."""
+    """Resonance no longer knows this machine."""
 
 
 class Engine:
@@ -205,7 +205,7 @@ class Connector:
     def __init__(self, paired=True):
         self.data = load(SETTINGS, {})
         if paired and not self.data.get("token"):
-            sys.exit("This machine is not paired yet. Use the command that Genesis shows under Settings, Machines.")
+            sys.exit("This machine is not paired yet. Use the command that Resonance shows under Settings, Machines.")
         self.base, self.token = self.data.get("address", ""), self.data.get("token", "")
         self.bound, self.memory = load(AGENTS, {}), load(MEMORY, {})
         self.lock = threading.RLock()
@@ -221,7 +221,7 @@ class Connector:
             save(MEMORY, dict(list(self.memory.items())[-200:]))
 
     def agents(self):
-        """What Genesis may use. It sees these names, never the commands."""
+        """What Resonance may use. It sees these names, never the commands."""
         if time.time() > self.looked + 60:
             self.looked = time.time()
             try:
@@ -243,7 +243,7 @@ class Connector:
         except (OSError, ValueError, KeyError, AttributeError):
             return None  # not every system can be read this way
 
-    # Talking to Genesis
+    # Talking to Resonance
 
     def post(self, path, body, timeout=40, stop=None):
         with speak.request("POST", self.base + "/machine/" + path, body, {"x-genesis": "1", **speak.bearer(self.token)}, stop, timeout) as r:
@@ -253,11 +253,11 @@ class Connector:
             if r.status == 404 and path == "event":
                 return False  # nobody waits for this any more
             if r.status != 200:
-                raise speak.Trouble(f"Genesis answered with error {r.status}")
+                raise speak.Trouble(f"Resonance answered with error {r.status}")
         return json.loads(data)
 
     def tell(self, job, **event):
-        """An event that must arrive, even if Genesis is away for a moment."""
+        """An event that must arrive, even if Resonance is away for a moment."""
         for wait in (1, 2, 4, 8, 15, 30, 30, 30):
             try:
                 if self.post("event", dict(job=job, **event)) is False and job in self.jobs:
@@ -282,13 +282,13 @@ class Connector:
                 for job in answer["jobs"]:
                     self.take(job)
             except Gone:
-                print("Genesis disconnected this machine. Its agents are stopped.", flush=True)
+                print("Resonance disconnected this machine. Its agents are stopped.", flush=True)
                 self.finish(wipe=False)
                 save(SETTINGS, {k: v for k, v in load(SETTINGS, {}).items() if k != "token"})
                 return
             except (speak.Trouble, ValueError, KeyError, TypeError) as exc:
                 if fine:
-                    print("Waiting for Genesis:", exc, flush=True)
+                    print("Waiting for Resonance:", exc, flush=True)
                 fine = False
                 time.sleep(wait)
                 wait = min(wait * 2, 30)
@@ -399,7 +399,7 @@ class Connector:
     def do_ask(self, job, stop):
         kept = self.bound.get(job.get("key"))
         if not kept or not all(isinstance(job.get(k), str) for k in ("text", "system", "session")):
-            raise speak.Trouble("This machine does not know that agent any more. Choose it again in Genesis.")
+            raise speak.Trouble("This machine does not know that agent any more. Choose it again in Resonance.")
         agent, ident = kept["agent"], job["id"]
 
         def permit(call):
@@ -484,7 +484,7 @@ def background():
         return quiet("launchctl", "load", str(PLIST))
     UNIT.parent.mkdir(parents=True, exist_ok=True)
     path = os.environ.get("PATH", "").replace("%", "%%").replace('"', "")
-    UNIT.write_text(f'[Unit]\nDescription=Genesis connector\nAfter=network-online.target\n\n[Service]\nExecStart="{python}" "{FILE}" run\nEnvironment="PATH={path}"\nRestart=on-failure\nRestartSec=10\n\n[Install]\nWantedBy=default.target\n')
+    UNIT.write_text(f'[Unit]\nDescription=Resonance connector\nAfter=network-online.target\n\n[Service]\nExecStart="{python}" "{FILE}" run\nEnvironment="PATH={path}"\nRestart=on-failure\nRestartSec=10\n\n[Install]\nWantedBy=default.target\n')
     if quiet("systemctl", "--user", "daemon-reload") and quiet("systemctl", "--user", "enable", "genesis-connector") and quiet("systemctl", "--user", "restart", "genesis-connector"):
         # Without this a server would stop it when you sign out.
         if not quiet("loginctl", "enable-linger", str(os.getuid())):
@@ -557,9 +557,9 @@ def pair(args):
         with speak.request("POST", base + "/machine/pair", dict(code=args[1], name=name[:48], system=f"{platform.system()} {platform.release()}"[:80]), {"x-genesis": "1"}, None, 20) as r:
             answer = json.loads(r.read(100000) or b"{}")
             if r.status != 200:
-                sys.exit(answer.get("detail") or "Genesis did not accept the code. Make a new one and try again.")
+                sys.exit(answer.get("detail") or "Resonance did not accept the code. Make a new one and try again.")
     except (speak.Trouble, ValueError) as why:
-        sys.exit(f"Could not reach Genesis at {base}. {why}")
+        sys.exit(f"Could not reach Resonance at {base}. {why}")
     save(SETTINGS, {**{k: v for k, v in old.items() if k in ("added", "folders")}, "address": base, "token": answer["token"], "name": name})
     Connector().finish(wipe=True)  # what an earlier pairing left can no longer be used
     source = Path(sys.argv[0]).resolve()
@@ -594,7 +594,7 @@ def main(args):
                 program.close()
     elif action == "status":
         print("Paired with", data["address"], "as", data["name"]) if data.get("token") else print("Not paired.")
-        print("Genesis may use here:")
+        print("Resonance may use here:")
         for a in Connector().agents() if data.get("token") else []:
             print("  " + a["title"] + (" (in Docker, sealed off)" if a["boxed"] else " (runs directly on this machine)"))
     elif action == "add" and args:
@@ -617,7 +617,7 @@ def main(args):
             if kind == "chat" and not model:
                 entry["model"] = (found["models"] or ["default"])[0]
         save(SETTINGS, {**data, "added": {**data.get("added", {}), name: entry}})
-        print("Genesis can use it within a minute.")
+        print("Resonance can use it within a minute.")
     elif action == "remove" and len(args) == 1:
         if data.get("added", {}).pop(args[0], None) is None:
             sys.exit("Nothing with that name was added.")
@@ -633,7 +633,7 @@ def main(args):
         with speak.request("GET", data["address"] + "/connector.pyz", None, None, None, 60) as r:
             new = r.read(speak.MOST)
             if r.status != 200 or not new.startswith(b"PK"):
-                sys.exit("Genesis did not send the connector.")
+                sys.exit("Resonance did not send the connector.")
         if new == (FILE.read_bytes() if FILE.exists() else b""):
             return print("Already up to date.")
         halt()
@@ -651,7 +651,7 @@ def main(args):
             try:
                 connector.post("leave", {})
             except speak.Trouble:
-                print("Genesis could not be reached. Disconnect this machine there too, under Settings, Machines.")
+                print("Resonance could not be reached. Disconnect this machine there too, under Settings, Machines.")
             except Gone:
                 pass
         connector.finish(wipe=True)

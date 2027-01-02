@@ -31,7 +31,7 @@ class InChat(WorkerCase):
             return await self.worker.generate("Note that I like tea", None, origin)
 
     def told(self):
-        return sum("[Status from Genesis" in str(m["content"]) for m in self.requests[-1]["messages"])
+        return sum("[Status from Resonance" in str(m["content"]) for m in self.requests[-1]["messages"])
 
     async def test_told_once_and_then_delivered(self):
         self.assertEqual("I have not saved it.", await self.ask("I've saved that.", "I have not saved it."))

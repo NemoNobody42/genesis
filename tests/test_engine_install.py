@@ -1,5 +1,6 @@
 """Installing an engine for one agent: console checks, worker switch, host and Compose."""
 
+import ipaddress
 import json
 import os
 import pathlib
@@ -91,6 +92,28 @@ class Compose(unittest.TestCase):
         )
         self.assertEqual(made["services"]["hermes"]["networks"], ["bot2"])
 
+    def test_kokoro_reaches_only_the_console(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder)
+            (path / ".env").write_text("SLOTS=1\n")
+            (path / ".kokoro").write_text("1")
+            subprocess.run([sys.executable, str(ROOT / "deploy.py")], cwd=path, check=True)
+            made = json.loads((path / "compose.yaml").read_text())
+        voice = made["services"]["kokoro"]
+        self.assertTrue(made["networks"]["voice"]["internal"])
+        self.assertEqual([n for n, s in made["services"].items() if "voice" in s["networks"]], ["console", "kokoro"])
+        self.assertTrue(voice["read_only"])
+        self.assertNotIn("ports", voice)
+        self.assertIn("@sha256:", voice["image"])
+
+    def test_no_address_of_a_home_network_is_taken(self):
+        made = self.build("SLOTS=32\nLAN_IP=192.168.1.5\n")
+        nets = [ipaddress.ip_network(n["ipam"]["config"][0]["subnet"]) for n in made["networks"].values()]
+        self.assertEqual(34, len(set(nets)))
+        self.assertTrue(all(n.subnet_of(ipaddress.ip_network("198.19.0.0/16")) for n in nets))
+        self.assertFalse(any(a.overlaps(b) for a in nets for b in nets if a is not b))
+        self.assertEqual(1, len({s["labels"]["resonance.network"] for s in made["services"].values()}))
+
     def test_nothing_extra_by_default(self):
         made = self.build("SLOTS=1\n")
         self.assertEqual(set(made["services"]), {"console", "graph", "bot0"})
@@ -112,6 +135,7 @@ class Host(unittest.TestCase):
         for name, value in (
             ("CHOICES", self.file),
             ("RECEIPT", self.file.with_name("last")),
+            ("VOICE", self.file.with_name(".kokoro")),
             ("run", run),
             ("apply", lambda: run("apply", self.file.read_text())),
         ):
@@ -136,6 +160,23 @@ class Host(unittest.TestCase):
             engine_host.perform(JOB, lambda text: None)
         self.assertEqual(json.loads(self.file.read_text()), {"0": "openclaw"})
         self.assertEqual(self.calls[-1], ("apply", '{"0": "openclaw"}'))
+
+    def test_kokoro_comes_and_goes(self):
+        self.file.write_text("{}")
+        voice = self.file.with_name(".kokoro")
+        add = lambda wanted: engine_host.perform(dict(id="a" * 32, kokoro=wanted, expires=1), lambda text: None)
+        self.fail = "pull"
+        with self.assertRaises(subprocess.CalledProcessError):
+            add(True)
+        self.assertFalse(voice.exists())
+        self.assertEqual(1, len(self.calls))  # a failed download restarts nothing
+        self.fail = None
+        add(True)
+        self.assertTrue(voice.exists())
+        self.assertEqual([("docker", "pull", engine_host.KOKORO), ("apply", "{}")], self.calls[1:])
+        add(False)
+        self.assertFalse(voice.exists())
+        self.assertEqual(("docker", "image", "rm", engine_host.KOKORO), self.calls[-1])
 
     def test_restarted_helper_remembers_the_last_request(self):
         engine_host.Reporter().record(JOB["id"], True, "The helper stopped")
@@ -243,6 +284,7 @@ class Console(ServerCase):
         r = await self.choose(slot="0", engine="hermes")
         self.assertEqual(r.status_code, 200)
         self.assertIsNone(self.job())
+        self.team.machines.revoke.assert_called_once_with("0")  # a tools key was for the agent at an address
 
     async def test_failure_is_reported(self):
         self.helper()

@@ -1,4 +1,4 @@
-"""Messages leave Genesis only to people the owner chose, and never with a key in sight."""
+"""Messages leave Resonance only to people the owner chose, and never with a key in sight."""
 
 import json
 import unittest

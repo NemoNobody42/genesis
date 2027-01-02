@@ -17,7 +17,7 @@ import unicodedata
 from urllib.parse import unquote, urlsplit
 
 LEVELS = ("standard", "strict", "off")
-LAPSE = 3600  # for engines that work on their own, outside a task Genesis started
+LAPSE = 3600  # for engines that work on their own, outside a task Resonance started
 
 # Invisible or direction-changing characters. Joiners inside emoji and scripts that need them stay.
 _HIDDEN = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff0-\ufffb]|[\U000e0000-\U000e0fff]")
@@ -146,7 +146,7 @@ class Shield:
         found = carries_key(args, known)
         if found == "known":
             self.note("Stopped a saved password or key from leaving")
-            raise Refused("Not done. It contains a saved password or key, which never leaves Genesis.")
+            raise Refused("Not done. It contains a saved password or key, which never leaves Resonance.")
         return found == "likely" and "It contains something that looks like a password or key"
 
     def address(self, url):

@@ -7,7 +7,7 @@ import time
 from fastapi import HTTPException, Request
 from engines import CATALOG, adjustable
 
-# What Genesis itself writes into a new engine. These are not the owner's changes.
+# What Resonance itself writes into a new engine. These are not the owner's changes.
 STARTING = {
     "hermes": dict(model="genesis/genesis", provider="custom"),
     "openclaw": dict(model="genesis/genesis", provider="genesis", heartbeat="0m",
@@ -16,12 +16,12 @@ STARTING = {
 
 
 def differences(engine, settings, accepted, name):
-    """Changes made in the engine since the last review, or since Genesis set it up."""
+    """Changes made in the engine since the last review, or since Resonance set it up."""
     starting = {k: v for k, v in STARTING.get(engine, {}).items() if k in settings}
     before = {**starting, **accepted}
     return [dict(key=k, before=before.get(k, ""), after=settings.get(k, ""))
             for k in sorted(set(settings) | set(before))
-            # Tools shows the engine's live switches. A name Genesis already uses is not news.
+            # Tools shows the engine's live switches. A name Resonance already uses is not news.
             if k != "tools" and before.get(k) != settings.get(k) and not (k == "name" and settings.get(k) == name)]
 
 
@@ -62,7 +62,7 @@ class Reviews:
         if action == "scan":
             host = read(self.root / "engines-status.json")
             if not host.get("can_sync") or now-host.get("seen",0)>45:
-                raise HTTPException(409, "Start the updated Genesis helper to check settings")
+                raise HTTPException(409, "Start the updated Resonance helper to check settings")
             save(request, dict(slot=slot,engine=engine,id=secrets.token_hex(16),expires=int(now)+35))
         elif action not in (None, "accept"):
             raise HTTPException(400, "Unknown sync action")

@@ -1,4 +1,4 @@
-"""Installs agent engines and Genesis updates, and measures usage, on the Docker host.
+"""Installs agent engines and Resonance updates, and measures usage, on the Docker host.
 
 Runs beside Docker, never in the app. It reads one small request from the console
 and accepts only an engine listed in engines.py, an existing slot number, or a newer
@@ -28,7 +28,7 @@ import host_usage
 import adopt
 import update_host
 import vitals
-from engines import CATALOG, names, valid_browser, valid_find, valid_job, valid_slots
+from engines import CATALOG, KOKORO, names, valid_browser, valid_find, valid_job, valid_slots
 
 ROOT = Path(__file__).resolve().parent
 WINDOWS = os.name == "nt"
@@ -41,6 +41,7 @@ COMPOSE = (
 TOKEN = DATA / ".helper"
 CHOICES = DATA / ".engines"
 BROWSER = DATA / ".browser"
+VOICE = DATA / ".kokoro"
 RECEIPT = DATA / ".helper-last"
 UPDATED = DATA / ".update-last"
 IMAGE = os.getenv("GENESIS_IMAGE", "genesis-windows:local") if WINDOWS else "genesis:local"
@@ -68,12 +69,14 @@ b=s/'backups.json'
 p=s/'engines.json'
 w=s/'usage-watch'
 a=s/'watch.json'
+l=s/'browse.json'
 print(json.dumps(dict(
  scans=[json.loads(q.read_text()) for q in s.glob('scan-*.json') if q.is_file()],
  job=json.loads(p.read_text()) if p.exists() else {},
  update=json.loads(r.read_text()).get('job') if r.exists() else None,
  backup=json.loads(b.read_text()) if b.exists() else None,
  folders=json.loads(a.read_text()) if a.exists() else [],
+ browse=json.loads(l.read_text()) if l.exists() else None,
  watched=w.exists() and w.stat().st_mtime>time.time()-20)))
 """
 
@@ -88,7 +91,7 @@ def exchange(status):
     result = subprocess.run(
         [*COMPOSE, "exec", "-T", "console", "python", "-c", EXCHANGE],
         cwd=DATA,
-        input=json.dumps({**status, "can_sync": True, "can_control": True, "can_adopt": True, "can_wipe": True, "can_configure": True, "seen": int(time.time())}),
+        input=json.dumps({**status, "can_sync": True, "can_control": True, "can_adopt": True, "can_wipe": True, "can_configure": True, "can_browse": True, "seen": int(time.time())}),
         text=True,
         stdout=subprocess.PIPE,
         timeout=30,
@@ -105,7 +108,7 @@ def project():
 
 
 def shared_address():
-    """The https address this Genesis has on the owner's Tailscale network, if it is shared there."""
+    """The https address this Resonance has on the owner's Tailscale network, if it is shared there."""
     found = shutil.which("tailscale") or (r"C:\Program Files\Tailscale\tailscale.exe" if WINDOWS else "")
     try:
         port = next((r.split("=", 1)[1].strip() for r in (DATA / ".env").read_text().splitlines() if r.startswith("PORT=")), "") or "8787"
@@ -211,7 +214,37 @@ def browser(wanted, say):
         raise
 
 
+def kokoro(wanted, say):
+    """Add the Kokoro voices, or take them away. The large download comes first, while everything still runs."""
+    had = VOICE.exists()
+    if wanted:
+        say("Downloading the voices, about 1.6 GB")
+        run("docker", "pull", KOKORO, timeout=3600)
+    try:
+        if wanted:
+            VOICE.write_text("1")
+            say("Starting the voices")
+        else:
+            VOICE.unlink(missing_ok=True)
+            say("Removing the voices")
+        apply()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        if had:
+            VOICE.write_text("1")
+        else:
+            VOICE.unlink(missing_ok=True)
+        apply()
+        raise
+    if not wanted:
+        try:
+            run("docker", "image", "rm", KOKORO, timeout=120)
+        except (OSError, subprocess.SubprocessError):
+            pass  # something else on this computer uses it
+
+
 def perform(job, say):
+    if "kokoro" in job:
+        return kokoro(job["kokoro"], say)
     if "browser" in job:
         return browser(job["browser"], say)
     if "slots" in job:
@@ -263,7 +296,7 @@ def perform(job, say):
             raise ValueError("Engine no longer installed")
         name = names(slot, engine)
         module = importlib.import_module(CATALOG[engine]["module"])
-        say("Syncing the model route and Genesis tools")
+        say("Syncing the model route and Resonance tools")
         run(*COMPOSE, "exec", "-T", name, *module.SYNC, timeout=45)
         say("Restarting " + CATALOG[engine]["title"])
         run(*COMPOSE, "restart", name)
@@ -342,7 +375,7 @@ class Reporter:
         def work(*_):
             say(f"Downloading and checking {tag}")
             data = update_host.download(update_host.REPO, tag, update_host.Publisher(IMAGE, HIDDEN))
-            say(f"Installing {tag}. Genesis will restart.")
+            say(f"Installing {tag}. Resonance will restart.")
             update_host.deploy(data, tag.removeprefix("v"), HIDDEN)
 
         try:
@@ -393,7 +426,7 @@ def lock():
             return handle
         except OSError:
             time.sleep(1)
-    sys.exit("Another Genesis helper is still working. Try again in a minute.")
+    sys.exit("Another Resonance helper is still working. Try again in a minute.")
 
 
 def watch(token):
@@ -412,22 +445,32 @@ def watch(token):
         report.quietly()
 
     watcher = folders.Watcher(DATA / ".watched", DATA)
+    looked = 0  # when the owner last looked for a folder
     forget = 0  # found agents' instructions are not kept around
-    print("Genesis helper is running", flush=True)
+    print("Resonance helper is running", flush=True)
     while current(token):
         try:
             if report.state.get("vitals", {}).get("t", 0) < time.time() - 60:
                 report.state["vitals"] = vitals.measure(DATA)
             report.state["browser"] = BROWSER.exists()
+            report.state["kokoro"] = VOICE.exists()
             answer = report.send()
             job = answer["job"]
             kind = job if isinstance(job, dict) else {}
+            look = answer.get("browse")
+            if folders.wanted(look, time.time()) and look["id"] != report.state.get("browse", {}).get("id"):
+                looked = time.time()
+                report.state["browse"] = folders.shown(look)
+                report.send()
+                continue
+            if looked < time.time() - 60:
+                report.state.pop("browse", None)
             new = answer.get("update")
             if update_host.wanted(new) and new["id"] != report.updates.get("done") and not update_host.blocked():
                 print("Update to", new["tag"], flush=True)
                 report.update(new)
                 continue
-            valid = valid_slots if "slots" in kind else valid_find if "find" in kind else valid_browser if "browser" in kind else valid_job
+            valid = valid_slots if "slots" in kind else valid_find if "find" in kind else valid_browser if "browser" in kind or "kokoro" in kind else valid_job
             if time.time() > forget:
                 report.state.pop("found", None)
             if valid(job, slots(), time.time()) and job["id"] != report.state.get("done"):
@@ -479,9 +522,10 @@ def watch(token):
                 report.send()
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             print("Console unavailable:", type(exc).__name__, flush=True)
-        for _ in range(5):
+        # Someone clicking through folders should not wait for every step.
+        for _ in range(1 if looked > time.time() - 30 else 5):
             if current(token):
-                time.sleep(1)
+                time.sleep(0.3 if looked > time.time() - 30 else 1)
     held.close()
 
 

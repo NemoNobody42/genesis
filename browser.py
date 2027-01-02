@@ -2,7 +2,7 @@
 
 Modeled on Noesis. The browser runs in a container of its own that can reach only the console. Its way to the internet is
 the small proxy below, which connects to public HTTPS sites and nothing else, so no page can reach the owner's home
-network or other parts of Genesis. Each agent has its own cookies. The console drives it, and decides what an agent may
+network or other parts of Resonance. Each agent has its own cookies. The console drives it, and decides what an agent may
 do there. It does not pretend to be a person: when a site asks for proof of one, the owner can do it in the live view.
 """
 

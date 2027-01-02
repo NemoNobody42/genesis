@@ -11,10 +11,66 @@ const engineKnobs = {
   max_tokens: ["Longest reply", "In tokens, from 128 to 32768. One token is about four letters.", 128, 32768, 1],
 };
 const BRAVE = "https://api-dashboard.search.brave.com/";
+const braveLink = `<a href="${BRAVE}" target="_blank" rel="noopener noreferrer">Get a key from Brave<span class="sr-only"> (opens a new tab)</span></a>`;
+// Opens Settings at one of its cards, which are filled in after the page is there.
+const settingLink = (card, text) => `<button type="button" class="link" data-setting="${card}">${text}</button>`;
+async function openSetting(card) {
+  await load("settings");
+  for (let i = 0; i < 40 && !$(card)?.children.length; i++) await new Promise((r) => setTimeout(r, 100));
+  const node = $(card);
+  if (!node) return;
+  node.scrollIntoView({ block: "center" });
+  node.querySelector("input, button")?.focus({ preventScroll: true });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-setting]");
+  if (b) openSetting(b.dataset.setting).catch((err) => notice(err.message));
+});
+/* One key for every agent that has none of its own. */
+async function showSearchKey(state) {
+  const { has_key: has } = state || (await api("search-key"));
+  const node = $("#set-search");
+  if (!node) return;
+  node.innerHTML = `<h2 id="set-web">Web search</h2><p>One Brave Search key for all your agents. You still choose which agents may search, under their Tools. Brave counts every search toward this key and may charge for them.</p>
+ <form><label>Shared Brave Search key<input name="key" type="password" autocomplete="off" spellcheck="false" maxlength="512" placeholder="${has ? "Key saved. Enter a new one to replace it" : "Paste your key"}"></label><div class="row"><button class="primary">${has ? "Replace key" : "Save key"}</button>${has ? `<button type="button" data-try>Test key</button><button type="button" class="plain" data-drop>Remove key</button>` : braveLink}</div><p role="status"></p></form>`;
+  const save = async (key, done) => {
+    try {
+      await showSearchKey(await api("search-key", { key }));
+      notice(done);
+    } catch (e) {
+      notice(e.message);
+    }
+  };
+  node.onsubmit = (e) => {
+    e.preventDefault();
+    e.stopPropagation(); // ui.js handles every other form on the page
+    const field = e.target.elements.key;
+    if (field.value.trim()) return save(field.value.trim(), "Key saved for all agents");
+    field.focus();
+    notice("Paste a key first");
+  };
+  node.onclick = async (e) => {
+    const b = e.target.closest("button[type=button]");
+    if (!b) return;
+    if ("drop" in b.dataset) {
+      if (confirm("Remove the shared Brave key? Agents without their own key can no longer search.")) save("", "Key removed");
+      return;
+    }
+    const out = node.querySelector("[role=status]");
+    b.disabled = true;
+    out.textContent = "Testing…";
+    try {
+      out.textContent = (await api("search-key", { test: true })).result;
+    } catch (err) {
+      out.textContent = err.message;
+    }
+    b.disabled = false;
+  };
+}
 
 async function renderAccess(node, slot, engine) {
   const own = engine && engine !== "genesis",
-    title = own ? engineTitle(engine) : "Genesis",
+    title = own ? engineTitle(engine) : "Resonance",
     name = bots.find((b) => b.id === slot)?.name || "this agent",
     run = (node.accessRun = {}), // a later call takes over from this one
     live = () => node.isConnected && node.accessRun === run;
@@ -40,7 +96,7 @@ async function renderAccess(node, slot, engine) {
    "search",
    "Search the web",
    "Uses Brave Search. Search words go to Brave under your key, and Brave may charge for them.",
-   `<form data-key-form><label>Brave Search API key<input name="key" type="password" autocomplete="off" spellcheck="false" maxlength="512" placeholder="${data.has_key ? "Key saved. Enter a new one to replace it" : "Paste your key"}"></label><div class="row"><button>${data.has_key ? "Replace key" : "Save key and turn on"}</button>${data.has_key ? `<button type="button" class="plain" data-key-clear>Remove key</button>` : `<a href="${BRAVE}" target="_blank" rel="noopener noreferrer">Get a key from Brave<span class="sr-only"> (opens a new tab)</span></a>`}</div></form>${tester("search", "Test a search")}`,
+   `${data.shared_key && !data.has_key ? `<p>Uses the ${settingLink("#set-search", "shared key from Settings")}.</p><details><summary>Use a different key for ${esc(name)}</summary>` : ""}<form data-key-form><label>Brave Search API key<input name="key" type="password" autocomplete="off" spellcheck="false" maxlength="512" placeholder="${data.has_key ? "Key saved. Enter a new one to replace it" : "Paste your key"}"></label><div class="row"><button>${data.has_key ? "Replace key" : "Save key and turn on"}</button>${data.has_key ? `<button type="button" class="plain" data-key-clear>Remove key</button>` : braveLink}</div></form>${data.shared_key && !data.has_key ? "</details>" : ""}${tester("search", "Test a search")}`,
  )}</div>
  <p class="access-note">Web pages can contain text written to mislead an agent, and an agent could put details from your chats into a search or web address. Turn this on only for agents you would trust with that.</p>`;
   }
@@ -50,7 +106,7 @@ async function renderAccess(node, slot, engine) {
     try {
       const next = await api("access", { slot, fetch: data.fetch, search: data.search, ...change });
       // Keep what the engine form was drawn from: it may hold unsaved edits.
-      data = { ...data, fetch: next.fetch, search: next.search, has_key: next.has_key };
+      data = { ...data, fetch: next.fetch, search: next.search, has_key: next.has_key, shared_key: next.shared_key };
       if (live()) notice(done);
     } catch (err) {
       if (live()) notice(err.message);
@@ -98,7 +154,7 @@ async function renderAccess(node, slot, engine) {
       groups.set(g, [...(groups.get(g) || []), [t, n]]);
     });
     return `<div class="tool-library"><div class="row between"><h3>${own ? "Built-in tools" : "What it can do by itself"}</h3><small data-tool-count>${onCount(tools)}</small></div>
- ${own ? `<p>What ${title} can do by itself. Tools you turn on act without Genesis approvals.</p>${tools.some((t) => typeof t.enabled === "boolean") ? "" : `<p class="warn">${title} uses its own tool rules, so Genesis leaves them alone. Change them in its panel.</p>`}` : `<p>Connections, web access and messages to other agents have their own switches on this page.</p>`}
+ ${own ? `<p>What ${title} can do by itself. Tools you turn on act without Resonance approvals.</p>${tools.some((t) => typeof t.enabled === "boolean") ? "" : `<p class="warn">${title} uses its own tool rules, so Resonance leaves them alone. Change them in its panel.</p>`}` : `<p>Connections, web access and messages to other agents have their own switches on this page.</p>`}
  <input type="search" data-tool-search aria-label="Search built-in tools" placeholder="Search tools" autocomplete="off">
  ${[...groups].map(([g, rows]) => `<details class="tool-group"><summary><span>${esc(g)}</span><small data-group-count>${onCount(rows.map((x) => x[0]))}</small></summary><div class="tool-rows">${rows.map((x) => toolRow(...x)).join("")}</div></details>`).join("")}
  <p data-no-tools role="status" hidden>No tool matches.</p></div>`;
@@ -142,7 +198,7 @@ async function renderAccess(node, slot, engine) {
     if (data.pending)
       knobs.innerHTML = `<p class="access-wait" role="status"><span class="lamp busy" aria-hidden="true"></span>${run.applying ? `Saving and restarting ${title}. This can take a minute.` : `Reading ${title}'s settings.`}</p>`;
     else if (!data.online)
-      knobs.innerHTML = `${warn}<p>The Genesis helper is not running, so these settings cannot be read or changed. Start Genesis again on the computer it runs on.</p><button type="button" data-again>Check again</button>`;
+      knobs.innerHTML = `${warn}<p>The Resonance helper is not running, so these settings cannot be read or changed. Start Resonance again on the computer it runs on.</p><button type="button" data-again>Check again</button>`;
     else if (!data.native)
       knobs.innerHTML = `${warn}<p>Choose ${title}'s built-in tools and common settings here. Its own panel has the rest.</p><button type="button" data-read>${icon("tune")}Show settings</button>`;
     else {
@@ -171,7 +227,7 @@ async function renderAccess(node, slot, engine) {
     return out;
   }
 
-  // Name every change before a restart, since engine tools skip Genesis approvals.
+  // Name every change before a restart, since engine tools skip Resonance approvals.
   function review(diff) {
     const names = new Map(library().map((t) => [t.id, String(t.name || t.id)])),
       on = [],
@@ -269,7 +325,7 @@ async function renderAccess(node, slot, engine) {
   node.onchange = (e) => {
     const key = e.target.dataset.web;
     if (!key) return;
-    if (key === "search" && e.target.checked && !data.has_key) {
+    if (key === "search" && e.target.checked && !data.has_key && !data.shared_key) {
       e.target.checked = false;
       web.querySelector('[name="key"]').focus();
       return notice("Add a Brave Search key first");
@@ -312,7 +368,7 @@ async function renderAccess(node, slot, engine) {
     const diff = changes(form);
     if (!diff) return form.reportValidity();
     if (!Object.keys(diff).length) return;
-    // Genesis' own tools need no restart and never skip an approval.
+    // Resonance's own tools need no restart and never skip an approval.
     own ? review(diff) : native({ action: "apply", changes: diff });
   };
   node.onclick = async (e) => {
@@ -324,8 +380,8 @@ async function renderAccess(node, slot, engine) {
     }
     if ("read" in b.dataset) return native({ action: "read" });
     if ("keyClear" in b.dataset) {
-      if (confirm("Remove the saved Brave key? Web search turns off."))
-        saveWeb({ key: "", search: false }, "Key removed");
+      if (confirm(data.shared_key ? `Remove this key? ${name} then uses the shared key from Settings.` : "Remove the saved Brave key? Web search turns off."))
+        saveWeb({ key: "", ...(data.shared_key ? {} : { search: false }) }, "Key removed");
       return;
     }
     const kind = b.dataset.test;

@@ -52,7 +52,7 @@ class Wakeups:
     def list(self, slot):
         told = load(self.status)
         seen = told.get("folders") or {} if told.get("seen", 0) > time.time() - 60 else None
-        problem = lambda w: w["problem"] or (w["kind"] == "folder" and w["on"] and ("The Genesis helper is not running, so nobody is looking at this folder." if seen is None else seen.get(w["id"], ""))) or ""
+        problem = lambda w: w["problem"] or (w["kind"] == "folder" and w["on"] and ("The Resonance helper is not running, so nobody is looking at this folder." if seen is None else seen.get(w["id"], ""))) or ""
         return [{**{k: w[k] for k in ("id", "kind", "name", "task", "folder", "on", "last", "count")}, "problem": problem(w)} for w in self.items if w["slot"] == slot]
 
     def act(self, slot, body):

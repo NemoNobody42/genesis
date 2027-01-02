@@ -1,4 +1,4 @@
-// Notifications on this device. The switch is per browser, and the list of devices is kept by Genesis.
+// Notifications on this device. The switch is per browser, and the list of devices is kept by Resonance.
 const pushAble = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const pushChoice = () => ({ words: localStorage.pushWords === "1", replies: localStorage.pushReplies !== "0" });
 async function pushNow() {
@@ -6,13 +6,13 @@ async function pushNow() {
   return worker ? worker.pushManager.getSubscription() : null;
 }
 async function pushOn() {
-  if ((await Notification.requestPermission()) !== "granted") throw Error("This browser blocks notifications from Genesis. Allow them beside the address bar.");
+  if ((await Notification.requestPermission()) !== "granted") throw Error("This browser blocks notifications from Resonance. Allow them beside the address bar.");
   const { key } = await api("push");
   await navigator.serviceWorker.register("/sw.js");
   const worker = await navigator.serviceWorker.ready,
     raw = Uint8Array.from(atob(key.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
   let sub = await worker.pushManager.getSubscription();
-  // One made for another Genesis, or before its key changed, would never arrive.
+  // One made for another Resonance, or before its key changed, would never arrive.
   if (sub && String(new Uint8Array(sub.options.applicationServerKey)) !== String(raw)) {
     await sub.unsubscribe();
     sub = null;
@@ -30,8 +30,8 @@ async function showPush() {
   if (!box) return;
   const on = Boolean(await pushNow()) && Notification.permission === "granted",
     choice = pushChoice(),
-    why = pushAble ? "" : isSecureContext ? "This browser cannot show notifications. On an iPhone or iPad, add Genesis to the home screen first and open it from there." : "Browsers allow this only over HTTPS or on the computer Genesis runs on.";
-  box.innerHTML = `<h2>Notifications on this device</h2><p>${why || "Be told when an agent answers or needs you, also while Genesis is closed. They travel encrypted through your browser maker's service."}</p>
+    why = pushAble ? "" : isSecureContext ? "This browser cannot show notifications. On an iPhone or iPad, add Resonance to the home screen first and open it from there." : "Browsers allow this only over HTTPS or on the computer Resonance runs on.";
+  box.innerHTML = `<h2>Notifications on this device</h2><p>${why || "Be told when an agent answers or needs you, also while Resonance is closed. They travel encrypted through your browser maker's service."}</p>
  ${why ? "" : `<label class="check"><input type="checkbox" data-push="replies" ${choice.replies ? "checked" : ""}><span>Also for answers, not only when I am needed</span></label>
  <label class="check"><input type="checkbox" data-push="words" ${choice.words ? "checked" : ""}><span>Show who it is and what was said<small>Off: only that something happened.</small></span></label>
  <div class="row"><button type="button" class="${on ? "" : "primary"}" data-push="${on ? "off" : "on"}">${on ? "Turn off" : "Turn on"}</button>${on ? '<button type="button" data-push="test">Send a test</button>' : ""}</div>`}`;

@@ -9,6 +9,7 @@ The program runs as the same user as this file, so a question's number is random
 only ever sent to the worker: the program cannot answer its own questions.
 """
 
+import base64
 import contextlib
 import ctypes
 import hashlib
@@ -19,6 +20,7 @@ import platform
 import re
 import secrets
 import select
+import shlex
 import shutil
 import subprocess
 import sys
@@ -41,7 +43,72 @@ BUILDS = {
 }
 LINK = re.compile(r"https://accounts\.google\.com/o/oauth2/[!-~]{20,3000}")
 SIGNING = 900  # seconds to finish signing in
-WAIT = 930  # a little longer than Genesis waits for the owner
+WAIT = 930  # a little longer than Resonance waits for the owner
+
+
+LOOKS = {"ls", "cat", "head", "tail", "wc", "pwd", "grep", "stat", "du", "nl", "cut", "cmp"}  # none can write, run or send anything
+
+
+def looks(call, work):
+    """Whether a step only reads or lists files in the agent's own folder. Anything unclear is a no.
+
+    Resonance lets these go by themselves if the owner chose that. The sign-in lies next to the
+    folder, so a path that leaves it counts as more than looking.
+    """
+    def inside(path):
+        try:
+            return Path(os.path.realpath(Path(work) / path)).is_relative_to(os.path.realpath(work))
+        except (OSError, ValueError):
+            return False
+
+    raw = call.get("rawInput")
+    if not isinstance(raw, dict) or not all(isinstance(raw[k], str) and inside(raw[k]) for k in raw if k.lower() in ("cwd", "workdir", "working_directory")):
+        return False
+    if call.get("kind") == "read" and isinstance(call.get("locations"), list) and call["locations"]:
+        return all(isinstance(p, dict) and isinstance(p.get("path"), str) and inside(p["path"]) for p in call["locations"])
+    command = raw.get("command")
+    if call.get("kind") != "execute" or not isinstance(command, str) or re.search(r"[^\w ./,:=+@%*?\"'|&;^\[\]-]", command, re.A):
+        return False
+    try:
+        parts = shlex.shlex(command, posix=True, punctuation_chars="|&;")
+        parts.whitespace_split = True
+        words = list(parts)
+    except ValueError:
+        return False
+    first = True
+    for word in words:
+        if set(word) <= set("|&;"):
+            if first or word not in ("|", "||", "&&", ";"):
+                return False
+            first = True
+        elif first:
+            if word not in LOOKS:
+                return False
+            first = False
+        elif ".." in word or word.startswith("-") and "/" in word or not word.startswith("-") and not inside(word):
+            return False
+    return bool(words) and not first
+
+
+SHOW, LARGE = 5, 10_000_000  # files shown with one answer, and how large each may be
+
+
+def mentioned(text, work):
+    """The files in the agent's folder that its answer names, so that the owner gets them and not only their place.
+
+    Nothing outside the folder is ever sent, also not through a link in it.
+    """
+    root, found = Path(os.path.realpath(work)), []
+    names = re.findall(r"`([^`\n]{1,300})`|\]\(([^)\n]{1,300})\)|((?:[\w./-]*/)?[\w.-]+\.[A-Za-z0-9]{1,5})\b", text)
+    for name in (next(filter(None, n)).strip().removeprefix("file://") for n in names):
+        try:
+            file = Path(os.path.realpath(root / name))
+            inner = file.relative_to(root)
+            if file.is_file() and file not in found and 0 < file.stat().st_size <= LARGE and not any(p.startswith(".") for p in inner.parts):
+                found.append(file)
+        except (OSError, ValueError):
+            continue
+    return found[:SHOW]
 
 
 def protect():
@@ -50,13 +117,13 @@ def protect():
         ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)  # PR_SET_DUMPABLE
 
 
-def fetch(home, tell=lambda part: None):
-    """Google's program, downloaded once and checked against a fixed sum. Returns its path."""
-    place = home / "bin" / VERSION
-    file = place / "antigravity"
+def fetch(home, tell=lambda part: None, name="antigravity", version=VERSION, builds=BUILDS, member="antigravity"):
+    """The maker's program, downloaded once and checked against a fixed sum. Returns its path."""
+    place = home / "bin" / version
+    file = place / name
     if (place / "checked").exists() and file.exists():
         return file
-    url, good = BUILDS[platform.machine()]
+    url, good = builds[platform.machine()]
     shutil.rmtree(home / "bin", ignore_errors=True)
     place.mkdir(parents=True)
     packed, sum_, got = place / "packed", hashlib.sha256(), 0
@@ -69,18 +136,26 @@ def fetch(home, tell=lambda part: None):
             tell(round(100 * got / size) if size else 0)
     if sum_.hexdigest() != good:
         packed.unlink()
-        raise ValueError("The download does not match Google's published sum")
-    with tarfile.open(packed) as tar:
-        source = tar.extractfile("antigravity")
-        with file.open("wb") as out:
-            shutil.copyfileobj(source, out)
+        raise ValueError("The download does not match the published sum")
+    if member:
+        with tarfile.open(packed) as tar:
+            if member == "*":
+                tar.extractall(place, filter="data")
+            else:
+                with file.open("wb") as out:
+                    shutil.copyfileobj(tar.extractfile(member), out)
+        packed.unlink()
+    else:
+        packed.replace(file)  # it comes unpacked
     file.chmod(0o500)
-    packed.unlink()
     (place / "checked").touch()
     return file
 
 
 class Box:
+    maker, account, product, version = "Google", "Google", "Antigravity", VERSION
+    login, logout = ["acp", "--login"], ["logout"]
+
     def __init__(self, home, tools, token, command=None):
         self.home, self.tools, self.token, self.command = Path(home), tools, token, command
         self.work = self.home / "work"
@@ -91,7 +166,7 @@ class Box:
             self.kept = {}
         self.kept.setdefault("sessions", {})
         self.lock = threading.RLock()  # one change to the program or the sign-in at a time
-        self.state, self.why, self.part, self.link = "preparing", "", 0, ""
+        self.state, self.why, self.part, self.link, self.code = "preparing", "", 0, "", ""
         self.turning = threading.Lock()  # one message at a time, also while a stopped one is ending
         self.program = self.door = None
         self.options, self.permits = [], {}
@@ -105,7 +180,7 @@ class Box:
     # The program
 
     def rules(self):
-        """Genesis' own tools ask by themselves, and its own folder is its to use. Everything else asks the owner."""
+        """Resonance's own tools ask by themselves, and its own folder is its to use. Everything else asks the owner."""
         file = self.home / ".gemini/antigravity-cli/settings.json"
         try:
             now = json.loads(file.read_text())
@@ -116,17 +191,20 @@ class Box:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps(now))
 
+    def get(self, tell):
+        return fetch(self.home, tell)
+
     def prepare(self):
         try:
             self.work.mkdir(parents=True, exist_ok=True)
             if not self.command:
-                self.command = [str(fetch(self.home, lambda part: setattr(self, "part", part)))]
+                self.command = [str(self.get(lambda part: setattr(self, "part", part)))]
         except KeyError:
-            self.state, self.why = "failed", "Google has no Antigravity for this kind of computer."
+            self.state, self.why = "failed", f"{self.maker} has no {self.product} for this kind of computer."
             return
         except Exception as exc:
             print("Download failed:", type(exc).__name__, exc, flush=True)
-            self.state, self.why = "failed", "Google's program could not be downloaded. Check the internet connection, then try again."
+            self.state, self.why = "failed", f"{self.product} could not be downloaded from {self.maker}. Check the internet connection, then try again."
             return
         self.look()
 
@@ -190,16 +268,28 @@ class Box:
 
     # Signing in. The program makes the link and takes the code. This only carries them.
 
+    def find(self, said):
+        """The link to sign in at, and a code to enter there if it gave one. Only once the line is complete."""
+        found = LINK.search(said)
+        return (found[0], "") if found and said[found.end():found.end() + 1] in ("\r", "\n") else None
+
+    def refused(self, said):
+        return f"{self.maker} did not accept this. Start again and paste the new code."
+
     def begin(self):
+        import fcntl
         import pty
+        import struct
+        import termios
 
         with self.lock:
             self.stop_signing()
             self.end()
             ours, theirs = pty.openpty()
-            proc = subprocess.Popen([*self.command, "acp", "--login"], cwd=self.work, stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True, close_fds=True)
+            fcntl.ioctl(theirs, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 4000, 0, 0))  # so that no link is broken over lines
+            proc = subprocess.Popen([*self.command, *self.login], cwd=self.work, env=self.env(), stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True, close_fds=True)
             os.close(theirs)
-            self.door, self.state, self.why, self.link = (proc, ours), "opening", "", ""
+            self.door, self.state, self.why, self.link, self.code = (proc, ours), "opening", "", "", ""
             threading.Thread(target=self.follow, args=(proc, ours), daemon=True).start()
 
     def follow(self, proc, ours):
@@ -211,14 +301,11 @@ class Box:
                 part = os.read(ours, 65536)
             except OSError:
                 break
-            if not self.link:
-                said = (said + part.decode("utf8", "replace"))[-20000:]
-                # Only once the line is complete, so that no half link is shown.
-                found = LINK.search(said)
-                if found and said[found.end():found.end() + 1] in ("\r", "\n"):
-                    with self.lock:
-                        if self.door and self.door[0] is proc:
-                            self.link, self.state = found[0], "waiting"
+            said = (said + part.decode("utf8", "replace"))[-20000:]
+            if not self.link and (found := self.find(said)):
+                with self.lock:
+                    if self.door and self.door[0] is proc:
+                        (self.link, self.code), self.state = found, "waiting"
         with contextlib.suppress(subprocess.TimeoutExpired):
             proc.wait(5)
         late = proc.poll() is None
@@ -228,13 +315,16 @@ class Box:
                 return  # cancelled, or started again
             self.stop_signing()
             if proc.returncode:
-                self.state, self.why = "out", "Signing in took too long. Start again." if late else "Google did not accept this. Start again and paste the new code."
+                self.state, self.why = "out", "Signing in took too long. Start again." if late else self.refused(said)
             else:
                 self.look()
 
+    def env(self):
+        return dict(os.environ)
+
     def stop_signing(self):
         if self.door:
-            (proc, ours), self.door, self.link = self.door, None, ""
+            (proc, ours), self.door, self.link, self.code = self.door, None, "", ""
             speak.kill(proc)
             with contextlib.suppress(OSError):
                 os.close(ours)
@@ -245,10 +335,10 @@ class Box:
             raise ValueError("It is still getting ready")
         if action == "start" and self.state in ("out", "waiting", "opening"):
             self.begin()
-        elif action == "code" and self.state == "waiting":
+        elif action == "code" and self.state == "waiting" and not self.code:
             code = body.get("code")
             if not isinstance(code, str) or not re.fullmatch(r"[!-~]{4,3500}", code.strip()):
-                raise ValueError("Paste the whole code from Google's page")
+                raise ValueError(f"Paste the whole code from {self.maker}'s page")
             os.write(self.door[1], code.strip().encode() + b"\n")
             self.state = "finishing"
         elif action == "cancel":
@@ -262,9 +352,10 @@ class Box:
         elif action == "out" and self.state == "in":
             with self.lock:
                 self.end()
-                subprocess.run([*self.command, "logout"], cwd=self.work, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True)
+                subprocess.run([*self.command, *self.logout], cwd=self.work, env=self.env(), stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True)
                 self.options = []
                 self.kept.pop("model", None)
+                self.signed_out()
                 self.save()
                 self.look()
         elif action == "model" and self.state == "in":
@@ -277,22 +368,25 @@ class Box:
         else:
             raise ValueError("That is not possible right now")
 
+    def signed_out(self):
+        pass
+
     def view(self):
-        return dict(state=self.state, why=self.why, part=self.part, link=self.link, version=VERSION, model=self.model(), models=self.models())
+        return dict(state=self.state, why=self.why, part=self.part, link=self.link, code=self.code, version=self.version, model=self.model(), models=self.models())
 
     # Chat
 
     def turn(self, ask, say, stop):
         """One message. `say` passes an event on."""
         if self.state != "in":
-            say(dict(failed="It is not signed in to Google. Open this agent and select Sign in.", locked=True))
+            say(dict(failed=f"It is not signed in to {self.account}. Open this agent and select Sign in.", locked=True))
             return
 
         def permit(call):
             ident, answer = secrets.token_hex(16), threading.Event()
             self.permits[ident] = row = dict(event=answer, allow=False)
             stop.then(answer.set)
-            say(dict(permit=dict(id=ident, title=str(call.get("title") or "A step")[:300], kind=str(call.get("kind") or "")[:40], details=details(call))))
+            say(dict(permit=dict(id=ident, title=str(call.get("title") or "A step")[:300], kind=str(call.get("kind") or "")[:40], details=details(call), looks=looks(call, self.work))))
             answer.wait(WAIT)
             self.permits.pop(ident, None)
             return row["allow"]
@@ -303,12 +397,15 @@ class Box:
                 with self.lock:
                     program = self.start()
                 text = program.say(ask, stop, self.kept["sessions"], permit, lambda title, ok: say(dict(step=dict(title=title, ok=ok))))
-            say(dict(done=text))
+            for file in mentioned(text, self.work):
+                with contextlib.suppress(OSError):
+                    say(dict(file=file.name, data=base64.b64encode(file.read_bytes()).decode()))
+            say(dict(done=text, used=ask.get("used")))
         except speak.Stopped:
             return
         except speak.Locked:
             self.state = "out"
-            say(dict(failed="Its Google sign-in ended. Open this agent and select Sign in.", locked=True))
+            say(dict(failed=f"Its {self.account} sign-in ended. Open this agent and select Sign in.", locked=True))
         except speak.Trouble as why:
             say(dict(failed=str(why)[:400]))
         finally:
@@ -364,6 +461,8 @@ def serve(box, port=8000):
                     row["allow"] = body.get("allow") is True
                     row["event"].set()
                     return self.reply(True)
+                if self.path == "/ask" and hasattr(box, "asked"):
+                    return box.asked(self, body)
                 if self.path != "/turn":
                     return self.reply(dict(detail="Not found"), 404)
                 if not all(isinstance(body.get(k), str) for k in ("system", "text", "session")) or not isinstance(body.get("history", []), list):
@@ -399,13 +498,17 @@ def serve(box, port=8000):
     return http.server.ThreadingHTTPServer(("0.0.0.0", port), Handler)
 
 
-if __name__ == "__main__":
+def run(kind):
     protect()
     os.umask(0o077)
-    main = Box(os.environ["HOME"], os.environ["GENESIS_TOOLS"], os.environ.pop("BOX_TOKEN"))
+    main = kind(os.environ["HOME"], os.environ["GENESIS_TOOLS"], os.environ.pop("BOX_TOKEN"))
     threading.Thread(target=main.prepare, daemon=True).start()
-    print("Antigravity box is ready", flush=True)
+    print(main.product, "box is ready", flush=True)
     try:
         serve(main).serve_forever()
     except KeyboardInterrupt:
         sys.exit()
+
+
+if __name__ == "__main__":
+    run(Box)

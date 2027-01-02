@@ -2,17 +2,17 @@ let teamState={}
 function shell(id,active,free){
  const n=active.reduce((sum,b)=>sum+(b.pending||0),0)
  const link=(key,title,ico,on=id===key)=>btn(key,title,ico,on?"selected":"")
- const agent=b=>`<div class="agent-link"><button type="button" data-act="bot:${b.id}" class="${id===b.id?"selected":""}">${lamp(b)}<span>${esc(b.name)}<small data-status>${quietText(b)}</small></span></button>${agentConfig(b)}</div>`
- const lead=active.find(b=>b.id===teamState.overseer)
+ const agent=b=>`<div class="agent-link"><button type="button" data-act="bot:${b.id}" class="${id===b.id?"selected":""}">${lamp(b)}<span><span class="with-origin">${esc(b.name)}${originMark(b,false)}</span><small data-status>${esc(quietText(b))}</small></span></button>${agentConfig(b)}</div>`
  const titles={templates:"Templates",approvals:"Approvals",settings:"Settings",endpoints:"Endpoints",comms:"Communications",connections:"Connections",guided:"Set up an agent",handbook:"Handbook",insights:"Insights",machines:"Machines",control:"Overseer access"}
- app.innerHTML=`<aside><button type="button" class="brand" data-act="home" title="Overview">${icon("genesis")}Genesis</button><button type="button" class="ask-side" data-side="open" hidden></button><button type="button" class="menu" data-menu aria-expanded="false">Menu</button>
+ app.innerHTML=`<aside><button type="button" class="brand" data-act="home" title="Overview">${icon("genesis")}Resonance</button><button type="button" class="fold" data-fold>${icon("panelleft")}</button><button type="button" class="ask-side" data-side="open" hidden></button><button type="button" class="menu" data-menu aria-expanded="false">Menu</button>
  <div class="rail"><div class="rail-group">
  ${link("home","Overview","grid",id===null)}${link("approvals",`Approvals <b>${n||""}</b>`,"key")}${link("comms",`Communications <b>${mail.waiting.length||""}</b>`,"mail")}${link("insights","Insights","chart")}</div>
- <div class="rail-group"><small>Agents</small>${[lead,...active.filter(b=>b!==lead)].filter(Boolean).map(agent).join("")}
+ <div class="rail-group"><small>Agents</small>${inOrder(active).map(agent).join("")}
  ${link("new","Deploy agent","add",id==="guided")}</div>
  <div class="rail-group"><small>Workspace</small>${link("templates","Templates","web")}${link("handbook","Handbook","book",id==="handbook")}${link("settings",`Settings <b>${release?.newer?1:""}</b>`,"genesis",["settings","endpoints","connections","machines","control"].includes(id))}</div>
  <div class="rail-foot">${btn("profile",`<span class="avatar" aria-hidden="true">${esc([...profile.name][0].toUpperCase())}</span><span>${esc(profile.name)}</span>`)}<button type="button" data-act="logout" title="Sign out" aria-label="Sign out">${icon("exit")}</button></div></div></aside>
  <main><header><span class="sr-only">${esc(bots[id]?.name||titles[id]||"Overview")}</span>${["endpoints","connections","machines","control"].includes(id)?btn("settings","Back to settings"):""}</header><section></section></main>`
+ foldRail()
  showSide()
 }
 function workspaceSettings(){
@@ -20,13 +20,15 @@ function workspaceSettings(){
  showSession()
  showLinks().catch(e=>notice(e.message))
  showStations()
+ showSearchKey().catch(e=>notice(e.message))
  showSafety().catch(e=>notice(e.message))
  showVoice().catch(e=>notice(e.message))
  $(".settings").insertAdjacentHTML("beforeend",`<form class="box" id="team"><h2>Overseer</h2>
- <p>Choose one Genesis agent to see team status and delegate tasks from chat. Each recipient uses its own permissions. Results return to the overseer.</p>
- <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&b.engine==="genesis").map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><div class="row"><button class="primary">Save overseer</button>${btn("control","Manage access","key")}</div><small>Manage access sets which agents’ OpenClaw and Hermes settings it may change.</small></form>
- <section class="box" id="backups"></section><section class="box" id="updates"></section>`)
+ <p>Choose one agent to see team status and delegate tasks from chat. Each recipient uses its own permissions. Results return to the overseer.</p>
+ <label>Coordinator<select name="lead"><option value="">None</option>${bots.filter(b=>b.name&&(b.engine==="genesis"||atAddress(b))).map(b=>`<option value="${b.id}" ${b.id===teamState.overseer?"selected":""}>${esc(b.name)}${twin(b.id) ? ", slot " + b.id : ""}</option>`).join("")}</select></label><div class="row"><button class="primary">Save overseer</button>${btn("control","Manage access","key")}</div><small>Manage access sets which agents’ OpenClaw and Hermes settings it may change.${bots.some(atAddress) ? " An agent at an address also needs a key from its Tools page to lead. Connect it again after you choose it, so it sees its new tools." : ""}</small></form>
+ <section class="box" id="set-replies"></section><section class="box" id="backups"></section><section class="box" id="updates"></section>`)
  showPush().catch(e=>notice(e.message))
+ showReplyRules().catch(e=>notice(e.message))
  showBackups().catch(e=>notice(e.message))
  paintUpdates()
  followUpdate()
@@ -35,10 +37,30 @@ async function saveTeam(f){
  await api("team",{overseer:f.elements.lead.value||null})
  await load("settings");notice("Overseer saved")
 }
-function roster(){
- if(current!==teamState.overseer)return ""
- return `<details class="box"><summary>Overseer · Team status</summary><p>Ask me to coordinate work or open any agent directly.</p>${bots.filter(b=>b.name&&b.id!==current).map(b=>`<div class="row between">${btn("bot:"+b.id,esc(b.name))}${status(b)}</div>`).join("")}</details>`
+// The overseer's label next to its name opens who it leads and how they are doing.
+function teamMenu(b){
+ const label=esc(titles(b)),peers=bots.some(x=>x.name&&x.id!==b.id)
+ if(!label)return ""
+ return b.id===teamState.overseer&&peers?`<details class="switch team"><summary class="title" aria-label="${label}, show its team">${label}</summary><div></div></details>`:`<small class="title">${label}</small>`
 }
+function teamRows(){
+ return bots.filter(b=>b.name&&b.id!==teamState.overseer).map(b=>btn("bot:"+b.id,`${lamp(b)}<span>${esc(b.name)}</span>${status(b)}`)).join("")
+}
+addEventListener("toggle",async e=>{
+ const menu=e.target
+ if(!menu.matches?.(".switch.team")||!menu.open)return
+ const list=menu.querySelector("div")
+ list.innerHTML=teamRows()
+ try{bots=await api("bots");if(list.isConnected)list.innerHTML=teamRows()}catch{}
+},true)
+addEventListener("click",e=>{
+ const menu=document.querySelector(".switch.team[open]")
+ if(menu&&!menu.contains(e.target))menu.open=false
+})
+addEventListener("keydown",e=>{
+ const menu=e.key==="Escape"&&document.querySelector(".switch.team[open]")
+ if(menu){menu.open=false;menu.querySelector("summary").focus()}
+})
 function removalCards(slot){
  return (bots.find(b=>b.id===slot)?.removals||[]).map(r=>`<article class="box review"><h3>Delete ${esc(r.name)}?</h3>
  <p>${esc(bots.find(b=>b.id===slot).name)} asks to delete this agent for good.${twin(r.slot)?` Another agent has the same name. This is the one in slot ${r.slot}, on ${engineTitle(bots.find(b=>b.id===r.slot).engine)}.`:""} Its reason:</p><pre>${esc(r.reason)}</pre><p>Nothing is deleted until you approve this and then type its name.</p>

@@ -34,10 +34,10 @@ const trackPanel = (() => {
           ? JSON.stringify(x, null, 2)
           : String(x),
     );
-  // The engine calls Genesis' own model route by an internal name.
+  // The engine calls Resonance's own model route by an internal name.
   const shown = (key, x) =>
     key === "model" && x === "genesis/genesis"
-      ? "Chosen by Genesis"
+      ? "Chosen by Resonance"
       : value(x);
   const label = (key) => esc(key.replaceAll("_", " "));
   const read = (slot) => api("sync?slot=" + encodeURIComponent(slot));
@@ -80,8 +80,8 @@ const trackPanel = (() => {
         message || result.error
           ? `<p role="status">${esc(message || result.error)}</p>`
           : changes.length
-            ? `<p>These settings changed in ${esc(engineTitle(engine))} and are already in use there. Accepting only notes them here, so you are not asked again. It does not change ${esc(engineTitle(engine))} or how Genesis is set up${changes.some((c) => c.key === "name" && c.after) ? ", apart from the agent’s name" : ""}.</p>
-      ${changes.some((c) => c.key === "model" && c.after && c.after !== "genesis/genesis") ? `<p class="warn">This agent no longer uses the model chosen in Genesis. To go back, open Runs on and choose Sync settings.</p>` : ""}
+            ? `<p>These settings changed in ${esc(engineTitle(engine))} and are already in use there. Accepting only notes them here, so you are not asked again. It does not change ${esc(engineTitle(engine))} or how Resonance is set up${changes.some((c) => c.key === "name" && c.after) ? ", apart from the agent’s name" : ""}.</p>
+      ${changes.some((c) => c.key === "model" && c.after && c.after !== "genesis/genesis") ? `<p class="warn">This agent no longer uses the model chosen in Resonance. To go back, open Runs on and choose Sync settings.</p>` : ""}
       ${changes
         .map(
           (

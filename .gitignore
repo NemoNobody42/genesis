@@ -22,3 +22,4 @@ genesis-root.crt
 .backup-last
 .watched
 .browser
+.kokoro

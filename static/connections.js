@@ -7,9 +7,10 @@ const kinds = {
   browser: ["Web browser", "Agents open web pages, read them, click and fill in forms. Passwords and payments stay with you."],
   google: ["Google", "Your Gmail, calendar, Drive and tasks. Tick what agents may do, then sign in."],
   microsoft: ["Microsoft", "Your Outlook mail, calendar, OneDrive and To Do. Tick what agents may do, then sign in."],
-  telegram: ["Telegram", "A bot of yours writes to people who have messaged it."],
+  workspace: ["Slack workspace", "Your Slack channels: search, read and write as you. Tick what agents may do, then paste your app's token."],
+  telegram: ["Telegram", "Talk with your agents through a bot of yours. It can write to people who have messaged it."],
   discord: ["Discord", "Posts in one channel on your server."],
-  slack: ["Slack", "Posts in one channel in your workspace."],
+  slack: ["Slack channel", "Posts in one channel in your workspace."],
   ntfy: ["Phone notifications", "Pops up on your phone through the free ntfy app.", "https://ntfy.sh/a-long-random-name"],
   email: ["Email", "Sends from your own mail account."],
 };
@@ -81,14 +82,16 @@ function redrawGrants(focus) {
   if (focus)
     document.querySelector(`[data-scope="${focus}"]`)?.focus();
 }
+// Whether the owner can answer from there.
+const wayBack = (i) => (i.kind !== "telegram" ? "" : i.trouble ? ` <span class="warn">${esc(i.trouble)}</span>` : i.listen ? ` ${esc(i.listen.split(" <")[0])} can write back.` : " One way. To write back, press Edit and choose yourself.");
 const usersOf = (i) => bots.filter((b) => b.name && access(i, b.id)).map((b) => esc(b.name)).join(", ");
-// On Communications: how agents reach people outside Genesis.
+// On Communications: how agents reach people outside Resonance.
 function drawChannels() {
   const node = $("#channels");
   if (!node) return;
   const list = links.filter(isChannel);
-  node.innerHTML = `<div class="row between"><h2>Reach people outside Genesis</h2><div class="row">${list.length ? btn("connections", "Choose who uses them", "link") : ""}<button type="button" data-link-edit="" data-kind="telegram">${icon("add")}Add channel</button></div></div>${
-    list.map((i) => `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${esc(covers(i))}. ${usersOf(i) ? "Used by " + usersOf(i) : "No agent uses it yet"}.</p></div><button type="button" data-link-edit="${i.id}">Edit<span class="sr-only"> ${esc(i.name)}</span></button></div>`).join("") ||
+  node.innerHTML = `<div class="row between"><h2>Reach people outside Resonance</h2><div class="row">${list.length ? btn("connections", "Choose who uses them", "link") : ""}<button type="button" data-link-edit="" data-kind="telegram">${icon("add")}Add channel</button></div></div>${
+    list.map((i) => `<div class="setting"><div><h3>${esc(i.name)}</h3><p>${esc(covers(i))}. ${usersOf(i) ? "Used by " + usersOf(i) : "No agent uses it yet"}.${wayBack(i)}</p></div><button type="button" data-link-edit="${i.id}">Edit<span class="sr-only"> ${esc(i.name)}</span></button></div>`).join("") ||
     "<p>Let agents send you, or people you choose, a message by Telegram, Discord, Slack, email or a phone notification.</p>"
   }`;
 }
@@ -131,13 +134,17 @@ async function toolsPanel(node) {
   const b = bots.find((x) => x.id === slot),
     engine = state.config.engine,
     own = engine && engine !== "genesis";
+  if (!usesTools(slot) && atAddress(b)) {
+    node.innerHTML = keyBox(b);
+    return;
+  }
   if (!usesTools(slot)) {
-    node.innerHTML = `<div class="box"><h2>Tools</h2><p>${esc(runsOn(slot))} works by itself, with its own tools. It cannot use Genesis tools, connections or other agents. Set its tools where it runs.</p></div>`;
+    node.innerHTML = `<div class="box"><h2>Tools</h2><p>${esc(runsOn(slot))} works by itself, with its own tools. It cannot use Resonance tools, connections or other agents. Set its tools where it runs.</p></div>`;
     return;
   }
   node.innerHTML = `<div id="agent-access"></div><div class="settings panels"><div class="box"><div class="row between"><h2>Connections</h2><div class="row">${btn("connections", "Manage all", "", "plain")}<button type="button" data-link-edit="" data-for-agent="${slot}">${icon("add")}Add connection</button></div></div><p>Choose exactly what ${esc(b.name)} may use. Changes apply from the next message.</p><div id="agent-links"></div></div>
  <div class="box"><h2>Other agents</h2><p>${esc(b.name)} can message the agents you choose.</p>${btn("comms", "Choose who it can message")}</div>
- ${engine === "outside" ? `<div class="box"><h2>Its own tools</h2><p>${esc(runsOn(slot))} also has tools of its own, such as running commands. Set those on that machine. When it asks before using one, the question appears here and under Approvals.</p></div>` : hasAccount(engine) ? `<div class="box"><h2>Its own tools</h2><p>${engineTitle(engine)} can also write files and run commands in its own sealed container, which cannot reach your files. It asks before it runs a command or opens a web page. The question appears in its chat and under Approvals.</p></div>` : own ? `<div class="box"><h2>${engineTitle(engine)}'s own panel</h2><p>Chat apps, search providers and anything not listed above are set up in its own panel. Tools you turn on there act without Genesis approvals.</p><button type="button" class="panel-open" data-panel="${slot}">${icon("tune")}${engineTitle(engine)} settings</button></div>` : ""}</div>`;
+ ${atAddress(b) ? keyBox(b) : engine === "outside" ? `<div class="box"><h2>Its own tools</h2><p>${esc(runsOn(slot))} also has tools of its own, such as running commands. Set those on that machine. When it asks before using one, the question appears here and under Approvals.</p></div>` : hasAccount(engine) ? `<div class="box"><h2>Its own tools</h2><p>${engineTitle(engine)} can also write files and run commands in its own sealed container, which cannot reach your files. Questions appear in its chat and under Approvals.</p>${trustChoice(b)}</div>` : own ? `<div class="box"><h2>${engineTitle(engine)}'s own panel</h2><p>Chat apps, search providers and anything not listed above are set up in its own panel. Tools you turn on there act without Resonance approvals.</p><button type="button" class="panel-open" data-panel="${slot}">${icon("tune")}${engineTitle(engine)} settings</button></div>` : ""}</div>`;
   drawAgentLinks();
   await renderAccess($("#agent-access"), slot, engine);
 }
@@ -204,7 +211,7 @@ function linkEditor(id, slot, kind = "ha") {
   const port = mail ? i.url.match(/:(\d+)$/)?.[1] : ""; // URL() drops port 80
   const option = (k) => `<option value="${k}" ${k === i.kind ? "selected" : ""}>${kinds[k][0]}</option>`;
   modal.innerHTML = `<form id="link-form" data-id="${i.id || ""}" data-slot-next="${slot || ""}"><div class="row between"><h2>${i.id ? "Edit connection" : "Add connection"}</h2>${btn("close", "Cancel", "", "plain")}</div>
- <div class="split"><div><label>Type<select name="kind" ${i.id ? "disabled" : ""}><optgroup label="Tools and devices">${["ha", "mcp", "api", "browser"].map(option).join("")}</optgroup><optgroup label="Your accounts">${["google", "microsoft"].map(option).join("")}</optgroup><optgroup label="Messages">${channels.map(option).join("")}</optgroup></select></label><p id="kind-help"></p>
+ <div class="split"><div><label>Type<select name="kind" ${i.id ? "disabled" : ""}><optgroup label="Tools and devices">${["ha", "mcp", "api", "browser"].map(option).join("")}</optgroup><optgroup label="Your accounts">${cloudKinds.map(option).join("")}</optgroup><optgroup label="Messages">${channels.map(option).join("")}</optgroup></select></label><p id="kind-help"></p>
  <label>Name<input name="name" maxlength="48" value="${esc(i.name)}"></label>
  <label data-for="ha mcp api ntfy">Address<input name="url" type="url" required value="${esc(mail ? "" : i.url)}"></label>
  <div data-for="email"><label>Mail server and port<input name="server" required placeholder="smtp.gmail.com:465" pattern="[A-Za-z0-9.\\-]+:[0-9]+" title="For example smtp.gmail.com:465" value="${esc(mail ? mail.hostname + ":" + port : "")}"></label><label>Your email address<input name="account" type="email" required autocomplete="off" value="${esc(mail ? decodeURIComponent(mail.username) : "")}"></label></div>
@@ -215,7 +222,7 @@ function linkEditor(id, slot, kind = "ha") {
  <div data-for="ha"><label class="check"><input type="checkbox" name="write" ${i.write ? "checked" : ""}> Let agents turn chosen lights and switches on and off</label></div>
  <div data-for="api"><label>Method<select name="method"><option>GET</option><option ${i.method === "POST" ? "selected" : ""}>POST</option></select></label><label>What it does, and what to send<textarea name="description" maxlength="500">${esc(i.description)}</textarea></label></div></div>
  <div data-for="email"><label>People agents may write to, one address on each line<textarea name="people" rows="6" required spellcheck="false" placeholder="ann@example.com">${esc(i.kind === "email" ? i.allow.join("\n") : "")}</textarea></label></div>
- <div data-for="ha mcp telegram google microsoft browser"><div class="row between"><h3 id="pick-title"></h3><button type="button" data-discover>Load list</button></div><div class="picker"></div></div></div>
+ <div data-for="ha mcp telegram google microsoft workspace browser"><div class="row between"><h3 id="pick-title"></h3><button type="button" data-discover>Load list</button></div><div class="picker"></div><div data-for="telegram"><label>Who may write back to your agents<select name="listen"></select><small>Choose yourself. Anyone with that Telegram account can then give your agents tasks. Approvals still need you to open Resonance.</small></label></div></div></div>
  <div class="row finish"><button class="primary">${i.id ? "Save changes" : "Add connection"}</button></div></form>`;
   const f = $("#link-form"),
     chosen = new Set(i.allow);
@@ -242,6 +249,15 @@ function linkEditor(id, slot, kind = "ha") {
     }
   };
   f.box = picker(f.querySelector(".picker"), { chosen, empty: "Fill in the boxes, then load the list." });
+  // Only a person who is ticked above can write back, and never a group.
+  const writers = () => {
+    const pick = f.elements.listen,
+      now = pick.options.length ? pick.value : i.listen || "";
+    pick.innerHTML = `<option value="">Nobody</option>${[...chosen].filter((p) => /<\d+>$/.test(p)).map((p) => `<option value="${esc(p)}" ${p === now ? "selected" : ""}>${esc(p.split(" <")[0])}</option>`).join("")}`;
+  };
+  writers();
+  f.querySelector(".picker").addEventListener("change", writers);
+  f.querySelector(".picker").addEventListener("click", () => setTimeout(writers));
   f.elements.kind.onchange();
   f.box.show(sorted(i.allow, catalog[i.id]));
   if (!modal.open) modal.showModal();
@@ -269,6 +285,7 @@ function linkBody(f, action) {
     allow: single({ kind: v.kind.value }) ? [] : v.kind.value === "email" ? v.people.value.split("\n") : [...f.chosen],
     write: v.kind.value === "ha" && v.write.checked,
     method: v.method.value,
+    listen: v.kind.value === "telegram" ? v.listen.value : "",
     description: v.description.value,
   };
 }

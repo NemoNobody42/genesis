@@ -102,7 +102,7 @@ class Provider:
             time.sleep(0.02)
 
     def allow(self, link):
-        """The owner clicks Allow. Returns what comes back to Genesis."""
+        """The owner clicks Allow. Returns what comes back to Resonance."""
         ask = {k: v[0] for k, v in parse_qs(urlsplit(link).query).items()}
         self.codes["code1"] = ask
         return ask

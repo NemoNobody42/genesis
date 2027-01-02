@@ -359,7 +359,7 @@ class Goals:
         command, ident = body.get("command"), body.get("id")
         if command == "create":
             if self.get("config").get("engine", "genesis") != "genesis":
-                raise HTTPException(409, "Goals need the Genesis engine")
+                raise HTTPException(409, "Goals need the Resonance engine")
             if not self.get("approved"):
                 raise HTTPException(409, "Approve this agent's instructions first")
             try:
